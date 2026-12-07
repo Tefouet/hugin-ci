@@ -2,12 +2,15 @@ package checks
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Tefouet/hugin-ci/internal/config"
 	"github.com/Tefouet/hugin-ci/internal/gitx"
+	"github.com/Tefouet/hugin-ci/internal/testutil"
 )
 
 func write(t *testing.T, root string, files map[string]string) {
@@ -132,5 +135,53 @@ func TestRequirements(t *testing.T) {
 	c.Disabled["go"] = true
 	if got := Requirements(gitx.Repo{Root: root}, c); len(got) != 3 {
 		t.Fatalf("disabled go still listed: %+v", got)
+	}
+}
+
+func TestGoCoverProfileInArtifacts(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go not on PATH")
+	}
+	root := testutil.NewRepo(t)
+	testutil.Commit(t, root, map[string]string{
+		"go.mod":       "module example.com/tiny\n\ngo 1.21\n",
+		"tiny.go":      "package tiny\n\nfunc One() int { return 1 }\n",
+		"tiny_test.go": "package tiny\n\nimport \"testing\"\n\nfunc TestOne(t *testing.T) {\n\tif One() != 1 {\n\t\tt.Fatal(\"x\")\n\t}\n}\n",
+	})
+	art := t.TempDir()
+	c := newConfig()
+	var buf syncBuf
+	list := PrePushIn(gitx.Repo{Root: root}, c, Workspace{Artifacts: art})
+	if got := ids(list); !reflect.DeepEqual(got, []string{"go"}) {
+		t.Fatalf("ids = %v", got)
+	}
+	if o := list[0].Run(t.Context(), &buf); o.Status != Passed {
+		t.Fatalf("outcome = %+v\n%s", o, buf.String())
+	}
+	b, err := os.ReadFile(filepath.Join(art, GoCoverFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(b), "mode:") {
+		t.Fatalf("profile = %q", b)
+	}
+	if st := testutil.Git(t, root, "status", "--porcelain"); strings.TrimSpace(st) != "" {
+		t.Fatalf("working tree dirty: %q", st)
+	}
+}
+
+func TestGoCommandOverrideGetsNoCoverFlag(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{"go.mod": "module x\n"})
+	art := t.TempDir()
+	c := newConfig()
+	c.Commands["go"] = []string{"echo hi"}
+	var buf syncBuf
+	list := PrePushIn(gitx.Repo{Root: root}, c, Workspace{Artifacts: art})
+	if o := list[0].Run(t.Context(), &buf); o.Status != Passed {
+		t.Fatalf("outcome = %+v", o)
+	}
+	if fileExists(filepath.Join(art, GoCoverFile)) {
+		t.Fatal("override produced a profile")
 	}
 }

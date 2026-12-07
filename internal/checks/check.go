@@ -20,7 +20,17 @@ const (
 	// Started is an event-only value passed to RunAll's onEvent when a check
 	// begins. It is never the Status of an Outcome.
 	Started
+
+	// Skipped marks a check that did not apply (nothing to measure). It is
+	// never blocking and never cached.
+	Skipped
 )
+
+// Workspace is per-run scratch space shared with the checks.
+type Workspace struct {
+	// Artifacts is a per-run temp directory outside the repository, "" if none.
+	Artifacts string
+}
 
 // Outcome is what a check reports. Reason is a user-facing, already
 // translated explanation (empty for a plain pass).

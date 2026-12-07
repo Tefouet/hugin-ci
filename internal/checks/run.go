@@ -23,7 +23,7 @@ type Result struct {
 type Report struct{ Results []Result }
 
 // Blocking reports whether the run must stop the git operation: any Failed
-// check, and with strict also any NotRun check.
+// check, and with strict also any NotRun check. Skipped never blocks.
 func (r Report) Blocking(strict bool) bool {
 	for _, res := range r.Results {
 		switch res.Outcome.Status {
@@ -178,6 +178,11 @@ func statusLine(o Outcome, d time.Duration) string {
 		return i18n.T("checks.status.passed", dur)
 	case Cached:
 		return i18n.T("checks.status.cached", dur)
+	case Skipped:
+		if o.Reason == "" {
+			return i18n.T("checks.status.skipped", dur)
+		}
+		return i18n.T("checks.status.skipped.reason", o.Reason, dur)
 	case NotRun:
 		if o.Reason == "" {
 			return i18n.T("checks.status.notrun", dur)

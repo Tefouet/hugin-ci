@@ -25,15 +25,22 @@ type language struct {
 	id     string
 	detect func(root string) bool
 	tools  func(root string) []string
-	run    func(ctx context.Context, root string, out io.Writer) Outcome
+	run    func(ctx context.Context, root string, ws Workspace, out io.Writer) Outcome
 }
 
 // languages is in pre-push execution order.
 var languages = []language{
-	{"node", detectNode, nodeTools, runNode},
-	{"rust", detectRust, rustTools, runRust},
+	{"node", detectNode, nodeTools, plain(runNode)},
+	{"rust", detectRust, rustTools, plain(runRust)},
 	{"go", detectGo, goTools, runGo},
-	{"python", detectPython, pythonTools, runPython},
+	{"python", detectPython, pythonTools, plain(runPython)},
+}
+
+// plain adapts a language runner that does not use the workspace.
+func plain(f func(context.Context, string, io.Writer) Outcome) func(context.Context, string, Workspace, io.Writer) Outcome {
+	return func(ctx context.Context, root string, _ Workspace, out io.Writer) Outcome {
+		return f(ctx, root, out)
+	}
 }
 
 // PreCommit returns the checks of the pre-commit hook: a Gitleaks scan of the
@@ -64,7 +71,11 @@ func PreCommit(r gitx.Repo, c config.Config) []Check {
 // PrePush returns the checks of the pre-push hook: Actionlint when the repo
 // has workflows, then node, rust, go and python when detected. Disabled
 // checks are left out.
-func PrePush(r gitx.Repo, c config.Config) []Check {
+func PrePush(r gitx.Repo, c config.Config) []Check { return PrePushIn(r, c, Workspace{}) }
+
+// PrePushIn is PrePush with a run workspace. With an Artifacts directory the
+// Go check also writes its coverage profile there.
+func PrePushIn(r gitx.Repo, c config.Config, ws Workspace) []Check {
 	var list []Check
 	if !c.Disabled["actionlint"] && workflows.Present(r.Root) {
 		list = append(list, Check{
@@ -86,7 +97,7 @@ func PrePush(r gitx.Repo, c config.Config) []Check {
 		})
 	}
 	for _, l := range detected(r, c) {
-		list = append(list, languageCheck(r, c, l))
+		list = append(list, languageCheck(r, c, ws, l))
 	}
 	return list
 }
@@ -116,7 +127,7 @@ func detected(r gitx.Repo, c config.Config) []language {
 	return found
 }
 
-func languageCheck(r gitx.Repo, c config.Config, l language) Check {
+func languageCheck(r gitx.Repo, c config.Config, ws Workspace, l language) Check {
 	return Check{
 		ID:    l.id,
 		Title: i18n.T("checks." + l.id + ".title"),
@@ -133,7 +144,7 @@ func languageCheck(r gitx.Repo, c config.Config, l language) Check {
 				}
 				return runSteps(ctx, steps)
 			}
-			return l.run(ctx, r.Root, out)
+			return l.run(ctx, r.Root, ws, out)
 		},
 	}
 }

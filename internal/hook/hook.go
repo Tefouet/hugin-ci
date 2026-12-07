@@ -36,7 +36,7 @@ type Env struct {
 // mode describes one kind of run.
 type mode struct {
 	kind, source string
-	plan         func(gitx.Repo, config.Config) []checks.Check
+	plan         func(gitx.Repo, config.Config, checks.Workspace) []checks.Check
 	worktree     bool // warn about uncommitted changes, mark the tree passed on success
 	readCache    bool
 	// notification returns the body to notify, if any, for a run that
@@ -46,23 +46,28 @@ type mode struct {
 
 var (
 	preCommitMode = mode{
-		kind: "pre-commit", source: "git", plan: checks.PreCommit,
+		kind: "pre-commit", source: "git", plan: preCommitPlan,
 		notification: func(cfg config.Config, failed bool) (string, bool) {
 			return i18n.T("notify.commit.failed"), failed && cfg.Notify != "never"
 		},
 	}
 	prePushMode = mode{
-		kind: "pre-push", source: "git", plan: checks.PrePush,
+		kind: "pre-push", source: "git", plan: checks.PrePushIn,
 		worktree: true, readCache: true, notification: pushNotification,
 	}
 	// verifyMode does not notify: the user is at the terminal, and the fixed
 	// notification copy speaks of a push that is not happening.
 	verifyMode = mode{
-		kind: "verify", source: "manual", plan: checks.PrePush,
+		kind: "verify", source: "manual", plan: checks.PrePushIn,
 		worktree:     true,
 		notification: func(config.Config, bool) (string, bool) { return "", false },
 	}
 )
+
+// preCommitPlan has no use for the run workspace.
+func preCommitPlan(r gitx.Repo, c config.Config, _ checks.Workspace) []checks.Check {
+	return checks.PreCommit(r, c)
+}
 
 func pushNotification(cfg config.Config, failed bool) (string, bool) {
 	if failed {
@@ -140,7 +145,16 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 		fmt.Fprintln(h.output(), msg)
 	}
 
-	cs := m.plan(repo, cfg)
+	// Per-run scratch dir for check artifacts (the Go coverage profile). It
+	// is created after the HUGIN_CI_SKIP return and removed by the defer on
+	// every later path, cache hit included.
+	artifacts, err := os.MkdirTemp("", "hugin-ci-run-")
+	if err != nil {
+		artifacts = "" // no workspace: checks run without artifacts
+	} else {
+		defer os.RemoveAll(artifacts)
+	}
+	cs := m.plan(repo, cfg, checks.Workspace{Artifacts: artifacts})
 	if len(cs) == 0 {
 		// Nothing to check is not a success worth notifying or caching.
 		fmt.Fprintln(out, i18n.T("hook.noplan"))
@@ -193,7 +207,7 @@ func allPassed(rep checks.Report) bool {
 		return false
 	}
 	for _, r := range rep.Results {
-		if r.Outcome.Status != checks.Passed {
+		if r.Outcome.Status != checks.Passed { // Skipped is not a pass either
 			return false
 		}
 	}
@@ -229,6 +243,8 @@ func recordStatus(st checks.Status) record.Status {
 		return record.StatusCached
 	case checks.Started:
 		return record.StatusStarted
+	case checks.Skipped:
+		return record.StatusNotApplicable
 	default:
 		return record.StatusFailed
 	}
@@ -239,7 +255,7 @@ func summaryMark(st checks.Status) string {
 	switch st {
 	case checks.Passed, checks.Cached:
 		return "✓"
-	case checks.NotRun:
+	case checks.NotRun, checks.Skipped:
 		return "–"
 	default:
 		return "✗"

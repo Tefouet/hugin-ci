@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/notify"
 	"github.com/Tefouet/hugin-ci/internal/record"
@@ -606,5 +607,17 @@ func TestEmptyPlanNoChecksApply(t *testing.T) {
 			t.Errorf("%s: notified %q", run.name, h.rec.Calls)
 		}
 		wantOneRun(t, h.env.DataDir, 0)
+	}
+}
+
+func TestSkippedMapping(t *testing.T) {
+	if got := recordStatus(checks.Skipped); got != record.StatusNotApplicable {
+		t.Fatalf("recordStatus(Skipped) = %q", got)
+	}
+	if got := summaryMark(checks.Skipped); got != "–" {
+		t.Fatalf("summaryMark(Skipped) = %q", got)
+	}
+	if allPassed(checks.Report{Results: []checks.Result{{Outcome: checks.Outcome{Status: checks.Skipped}}}}) {
+		t.Fatal("Skipped must not count as a pass")
 	}
 }

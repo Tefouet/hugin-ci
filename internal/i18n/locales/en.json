@@ -39,6 +39,8 @@
   "checks.status.failed.reason": "✗ failed: %s (%s)",
   "checks.status.notrun": "– not run (%s)",
   "checks.status.notrun.reason": "– not run: %s (%s)",
+  "checks.status.skipped": "– skipped (%s)",
+  "checks.status.skipped.reason": "– skipped: %s (%s)",
   "checks.err.panic": "internal error: %v",
   "checks.started": "▶ %s",
   "hook.err.notrepo": "%s: not a Git repository",
