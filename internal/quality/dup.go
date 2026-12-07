@@ -1,0 +1,343 @@
+package quality
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"hash/fnv"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// maxDupFileSize is the largest file considered for duplicate detection.
+const maxDupFileSize = 1 << 20
+
+var sourceExts = map[string]bool{
+	".go": true, ".js": true, ".jsx": true, ".mjs": true, ".cjs": true, ".ts": true, ".tsx": true,
+	".py": true, ".rs": true, ".java": true, ".kt": true, ".swift": true, ".c": true, ".h": true,
+	".cc": true, ".cpp": true, ".hpp": true, ".cs": true, ".rb": true, ".php": true,
+}
+
+// Token is one lexical token and the 1-based line it starts on.
+type Token struct {
+	Text string
+	Line int
+}
+
+// Tokenize splits source into identifiers/keywords, numbers, string literals
+// (one token each) and single punctuation runes. Whitespace and //, # and
+// /* */ comments are skipped.
+func Tokenize(src []byte) []Token {
+	s := string(src)
+	var toks []Token
+	line := 1
+	for i := 0; i < len(s); {
+		r, w := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r == '\n':
+			line++
+			i += w
+		case unicode.IsSpace(r):
+			i += w
+		case r == '#' || strings.HasPrefix(s[i:], "//"):
+			for i < len(s) && s[i] != '\n' {
+				i++
+			}
+		case strings.HasPrefix(s[i:], "/*"):
+			end := strings.Index(s[i+2:], "*/")
+			stop := len(s)
+			if end >= 0 {
+				stop = i + 2 + end + 2
+			}
+			line += strings.Count(s[i:stop], "\n")
+			i = stop
+		case r == '"' || r == '\'' || r == '`':
+			j := i + 1
+			for j < len(s) && rune(s[j]) != r {
+				if s[j] == '\\' && r != '`' && j+1 < len(s) {
+					j++
+				}
+				j++
+			}
+			if j < len(s) {
+				j++
+			}
+			toks = append(toks, Token{s[i:j], line})
+			line += strings.Count(s[i:j], "\n")
+			i = j
+		case isWordRune(r):
+			j := i
+			for j < len(s) {
+				c, cw := utf8.DecodeRuneInString(s[j:])
+				if !isWordRune(c) {
+					break
+				}
+				j += cw
+			}
+			toks = append(toks, Token{s[i:j], line})
+			i = j
+		default:
+			toks = append(toks, Token{s[i : i+w], line})
+			i += w
+		}
+	}
+	return toks
+}
+
+func isWordRune(r rune) bool {
+	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+// SourceFile reports whether p has a known source extension and matches none
+// of the ignore globs. See globMatch for the glob syntax.
+func SourceFile(p string, ignore []string) bool {
+	p = filepath.ToSlash(p)
+	if !sourceExts[strings.ToLower(path.Ext(p))] {
+		return false
+	}
+	for _, g := range ignore {
+		if globMatch(g, p) {
+			return false
+		}
+	}
+	return true
+}
+
+// globMatch matches a slash path against a pattern anchored at the root.
+// Each segment is matched with path.Match; a segment equal to "**" matches
+// any number of path segments, including zero.
+func globMatch(pattern, p string) bool {
+	return matchSegs(strings.Split(pattern, "/"), strings.Split(p, "/"))
+}
+
+func matchSegs(pat, segs []string) bool {
+	for len(pat) > 0 {
+		if pat[0] == "**" {
+			rest := pat[1:]
+			for i := 0; i <= len(segs); i++ {
+				if matchSegs(rest, segs[i:]) {
+					return true
+				}
+			}
+			return false
+		}
+		if len(segs) == 0 {
+			return false
+		}
+		if ok, err := path.Match(pat[0], segs[0]); err != nil || !ok {
+			return false
+		}
+		pat, segs = pat[1:], segs[1:]
+	}
+	return len(segs) == 0
+}
+
+// Block is a maximal run of duplicated tokens that is new in the change.
+type Block struct {
+	File        string
+	Line        int
+	EndLine     int
+	Tokens      int
+	Fingerprint string
+	OtherFile   string
+	OtherLine   int
+}
+
+type occurrence struct {
+	file  string
+	start int
+}
+
+type dupFile struct {
+	toks   []Token
+	hashes []uint64 // hash of the window starting at each index
+}
+
+func loadDupFiles(files map[string][]byte, minTokens int) map[string]*dupFile {
+	out := make(map[string]*dupFile, len(files))
+	for name, src := range files {
+		if len(src) > maxDupFileSize || !utf8.Valid(src) {
+			continue
+		}
+		toks := Tokenize(src)
+		f := &dupFile{toks: toks}
+		for i := 0; i+minTokens <= len(toks); i++ {
+			f.hashes = append(f.hashes, windowHash(toks[i:i+minTokens]))
+		}
+		out[name] = f
+	}
+	return out
+}
+
+func windowHash(w []Token) uint64 {
+	h := fnv.New64a()
+	for _, t := range w {
+		h.Write([]byte(t.Text))
+		h.Write([]byte{0})
+	}
+	return h.Sum64()
+}
+
+// occurrences groups window positions by hash, in sorted file order.
+func occurrences(files map[string]*dupFile) map[uint64][]occurrence {
+	names := make([]string, 0, len(files))
+	for n := range files {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	occ := map[uint64][]occurrence{}
+	for _, n := range names {
+		for i, h := range files[n].hashes {
+			occ[h] = append(occ[h], occurrence{n, i})
+		}
+	}
+	return occ
+}
+
+// countOcc counts occurrences; two in the same file count separately only if
+// their starts are at least minTokens apart (positions are in ascending order
+// per file).
+func countOcc(occs []occurrence, minTokens int) int {
+	n := 0
+	lastFile, lastStart := "", 0
+	for _, o := range occs {
+		if n > 0 && o.file == lastFile && o.start-lastStart < minTokens {
+			continue
+		}
+		n++
+		lastFile, lastStart = o.file, o.start
+	}
+	return n
+}
+
+// NewDuplicates finds blocks of at least minTokens duplicated tokens that the
+// change introduced. A window of minTokens tokens is newly duplicated when
+// its current count is at least 2 and exceeds its count at the base. A
+// maximal run of duplicated tokens in a file is reported as a block when it
+// touches a changed line and holds a newly duplicated window. Files that are
+// not valid UTF-8 or exceed 1 MiB are skipped. Output is sorted by file and
+// line.
+func NewDuplicates(cur, base map[string][]byte, changed map[string][]int, minTokens int) []Block {
+	if minTokens <= 0 {
+		return nil
+	}
+	curFiles := loadDupFiles(cur, minTokens)
+	curOcc := occurrences(curFiles)
+	baseOcc := occurrences(loadDupFiles(base, minTokens))
+
+	names := make([]string, 0, len(curFiles))
+	for n := range curFiles {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+
+	var blocks []Block
+	for _, name := range names {
+		f := curFiles[name]
+		if len(f.hashes) == 0 {
+			continue
+		}
+		dup := make([]bool, len(f.toks))
+		fresh := make([]bool, len(f.hashes))
+		for i, h := range f.hashes {
+			c := countOcc(curOcc[h], minTokens)
+			if c < 2 {
+				continue
+			}
+			for k := i; k < i+minTokens; k++ {
+				dup[k] = true
+			}
+			fresh[i] = countOcc(baseOcc[h], minTokens) < c
+		}
+		changedSet := map[int]bool{}
+		for _, l := range changed[name] {
+			changedSet[l] = true
+		}
+		for start := 0; start < len(dup); {
+			if !dup[start] {
+				start++
+				continue
+			}
+			end := start
+			for end < len(dup) && dup[end] {
+				end++
+			}
+			if b, ok := buildBlock(name, f, start, end, fresh, changedSet, curFiles, curOcc, minTokens); ok {
+				blocks = append(blocks, b)
+			}
+			start = end
+		}
+	}
+	sort.SliceStable(blocks, func(i, j int) bool {
+		if blocks[i].File != blocks[j].File {
+			return blocks[i].File < blocks[j].File
+		}
+		return blocks[i].Line < blocks[j].Line
+	})
+	return blocks
+}
+
+// buildBlock turns the token run [start,end) into a Block when it touches a
+// changed line and holds a newly duplicated window.
+func buildBlock(name string, f *dupFile, start, end int, fresh []bool, changed map[int]bool, files map[string]*dupFile, curOcc map[uint64][]occurrence, minTokens int) (Block, bool) {
+	touches := false
+	for k := start; k < end; k++ {
+		if changed[f.toks[k].Line] {
+			touches = true
+			break
+		}
+	}
+	if !touches {
+		return Block{}, false
+	}
+	b := Block{File: name, Line: f.toks[start].Line, EndLine: f.toks[end-1].Line, Tokens: end - start}
+	found := false
+	for i := start; i+minTokens <= end; i++ {
+		if !fresh[i] {
+			continue
+		}
+		found = true
+		if b.OtherFile == "" {
+			b.OtherFile, b.OtherLine = otherLocation(files, name, i, f.hashes[i], curOcc, minTokens)
+		}
+	}
+	if !found {
+		return Block{}, false
+	}
+	parts := make([]string, 0, end-start)
+	for _, t := range f.toks[start:end] {
+		parts = append(parts, t.Text)
+	}
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	b.Fingerprint = hex.EncodeToString(sum[:])
+	return b, true
+}
+
+// otherLocation returns another occurrence of the window at name:start,
+// preferring a different file, else the same file at a non-overlapping
+// position. It returns zero values when there is none.
+func otherLocation(files map[string]*dupFile, name string, start int, h uint64, curOcc map[uint64][]occurrence, minTokens int) (string, int) {
+	var same *occurrence
+	for i, o := range curOcc[h] {
+		if o.file != name {
+			return o.file, files[o.file].toks[o.start].Line
+		}
+		if same == nil && abs(o.start-start) >= minTokens {
+			same = &curOcc[h][i]
+		}
+	}
+	if same != nil {
+		return same.file, files[same.file].toks[same.start].Line
+	}
+	return "", 0
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
