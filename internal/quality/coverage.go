@@ -1,0 +1,352 @@
+package quality
+
+import (
+	"bufio"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Tefouet/hugin-ci/internal/checks"
+	"github.com/Tefouet/hugin-ci/internal/i18n"
+)
+
+// LineHits: repo-relative slash path -> line -> covered.
+// Only instrumented lines are present.
+type LineHits map[string]map[int]bool
+
+// mark records one instrumented line; a line covered once stays covered.
+func (h LineHits) mark(file string, line int, covered bool) {
+	m := h[file]
+	if m == nil {
+		m = map[int]bool{}
+		h[file] = m
+	}
+	m[line] = m[line] || covered
+}
+
+func (h LineHits) merge(o LineHits) {
+	for f, lines := range o {
+		for l, c := range lines {
+			h.mark(f, l, c)
+		}
+	}
+}
+
+// relToRoot makes p repo-relative with forward slashes. Absolute paths are
+// taken relative to root; paths outside root are dropped (ok=false).
+func relToRoot(root, p string) (string, bool) {
+	p = filepath.FromSlash(strings.ReplaceAll(p, `\`, "/"))
+	if filepath.IsAbs(p) {
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return "", false
+		}
+		p = rel
+	}
+	p = filepath.Clean(p)
+	if p == "." || p == ".." || strings.HasPrefix(p, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return filepath.ToSlash(p), true
+}
+
+func newScanner(r io.Reader) *bufio.Scanner {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	return sc
+}
+
+// ParseGoProfile reads a Go cover profile. File names look like
+// "module/path/x.go" and are mapped to "path/x.go"; files outside the module
+// are dropped. A line is covered if any block spanning it has count > 0.
+func ParseGoProfile(r io.Reader, modulePath string) (LineHits, error) {
+	hits := LineHits{}
+	prefix := modulePath + "/"
+	sc := newScanner(r)
+	for n := 1; sc.Scan(); n++ {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "mode:") {
+			continue
+		}
+		colon := strings.LastIndex(line, ":")
+		f := strings.Fields(line)
+		if colon < 0 || len(f) != 3 {
+			return nil, fmt.Errorf("go profile line %d: malformed %q", n, line)
+		}
+		var sl, sc2, el, ec int
+		if _, err := fmt.Sscanf(line[colon+1:], "%d.%d,%d.%d", &sl, &sc2, &el, &ec); err != nil {
+			return nil, fmt.Errorf("go profile line %d: %w", n, err)
+		}
+		count, err := strconv.Atoi(f[2])
+		if err != nil {
+			return nil, fmt.Errorf("go profile line %d: %w", n, err)
+		}
+		name := line[:colon]
+		if !strings.HasPrefix(name, prefix) {
+			continue
+		}
+		file := filepath.ToSlash(strings.TrimPrefix(name, prefix))
+		for l := sl; l <= el; l++ {
+			hits.mark(file, l, count > 0)
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	return hits, nil
+}
+
+// ParseLCOV reads SF:/DA: records. Absolute paths are made relative to root.
+func ParseLCOV(r io.Reader, root string) (LineHits, error) {
+	hits := LineHits{}
+	file, keep := "", false
+	sc := newScanner(r)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		switch {
+		case strings.HasPrefix(line, "SF:"):
+			file, keep = relToRoot(root, line[3:])
+		case strings.HasPrefix(line, "DA:") && keep:
+			parts := strings.Split(line[3:], ",")
+			if len(parts) < 2 {
+				continue
+			}
+			ln, err1 := strconv.Atoi(parts[0])
+			cnt, err2 := strconv.ParseFloat(parts[1], 64)
+			if err1 != nil || err2 != nil {
+				continue
+			}
+			hits.mark(file, ln, cnt > 0)
+		case line == "end_of_record":
+			file, keep = "", false
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	return hits, nil
+}
+
+type coberturaDoc struct {
+	Sources []string `xml:"sources>source"`
+	Classes []struct {
+		Filename string `xml:"filename,attr"`
+		Lines    []struct {
+			Number int `xml:"number,attr"`
+			Hits   int `xml:"hits,attr"`
+		} `xml:"lines>line"`
+	} `xml:"packages>package>classes>class"`
+}
+
+// ParseCobertura reads a Cobertura XML report. Each class filename is joined
+// to the <source> prefixes; the first source under root where the file exists
+// wins, else the first one under root. With no source, filename is used as is.
+func ParseCobertura(r io.Reader, root string) (LineHits, error) {
+	var doc coberturaDoc
+	if err := xml.NewDecoder(r).Decode(&doc); err != nil {
+		return nil, err
+	}
+	hits := LineHits{}
+	for _, c := range doc.Classes {
+		file, ok := coberturaPath(root, doc.Sources, c.Filename)
+		if !ok {
+			continue
+		}
+		for _, l := range c.Lines {
+			hits.mark(file, l.Number, l.Hits > 0)
+		}
+	}
+	return hits, nil
+}
+
+func coberturaPath(root string, sources []string, filename string) (string, bool) {
+	if len(sources) == 0 || filepath.IsAbs(filename) {
+		return relToRoot(root, filename)
+	}
+	first := ""
+	for _, s := range sources {
+		src := filepath.FromSlash(strings.ReplaceAll(s, `\`, "/"))
+		if !filepath.IsAbs(src) {
+			src = filepath.Join(root, src)
+		}
+		rel, ok := relToRoot(root, filepath.Join(src, filename))
+		if !ok {
+			continue
+		}
+		if first == "" {
+			first = rel
+		}
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err == nil {
+			return rel, true
+		}
+	}
+	return first, first != ""
+}
+
+// defaultReports are tried in order when no report is configured.
+var defaultReports = []string{
+	"coverage/lcov.info", "lcov.info", "coverage.xml", "cobertura.xml",
+	"coverage/cobertura-coverage.xml",
+}
+
+// LoadCoverage reads <artifacts>/go.cover (module path from root/go.mod),
+// then each configured report, or else the first existing of
+// coverage/lcov.info, lcov.info, coverage.xml, cobertura.xml,
+// coverage/cobertura-coverage.xml. A non-Go report older than since is
+// ignored. ok=false when nothing usable was found; reason is translated.
+// When several reports are usable they are merged: a line covered in any of
+// them counts as covered.
+func LoadCoverage(root, artifacts string, reports []string, since time.Time) (hits LineHits, ok bool, reason string) {
+	hits = LineHits{}
+	if h, found := loadGoProfile(root, artifacts); found {
+		hits.merge(h)
+		ok = true
+	}
+
+	candidates := reports
+	if len(candidates) == 0 {
+		for _, c := range defaultReports {
+			if st, err := os.Stat(filepath.Join(root, filepath.FromSlash(c))); err == nil && !st.IsDir() {
+				candidates = []string{c}
+				break
+			}
+		}
+	}
+	stale := ""
+	for _, c := range candidates {
+		path := c
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(root, filepath.FromSlash(c))
+		}
+		st, err := os.Stat(path)
+		if err != nil || st.IsDir() {
+			continue
+		}
+		if st.ModTime().Before(since) {
+			if stale == "" {
+				stale = c
+			}
+			continue
+		}
+		if h, err := parseReport(path, root); err == nil {
+			hits.merge(h)
+			ok = true
+		}
+	}
+	if ok {
+		return hits, true, ""
+	}
+	if stale != "" {
+		return nil, false, i18n.T("quality.coverage.stale", stale)
+	}
+	return nil, false, i18n.T("quality.coverage.none")
+}
+
+func parseReport(path, root string) (LineHits, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if strings.EqualFold(filepath.Ext(path), ".xml") {
+		return ParseCobertura(f, root)
+	}
+	return ParseLCOV(f, root)
+}
+
+func loadGoProfile(root, artifacts string) (LineHits, bool) {
+	if artifacts == "" {
+		return nil, false
+	}
+	f, err := os.Open(filepath.Join(artifacts, checks.GoCoverFile))
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	mod := modulePath(root)
+	if mod == "" {
+		return nil, false
+	}
+	h, err := ParseGoProfile(f, mod)
+	if err != nil {
+		return nil, false
+	}
+	return h, true
+}
+
+// modulePath returns the module line of root/go.mod, or "" when absent.
+func modulePath(root string) string {
+	f, err := os.Open(filepath.Join(root, "go.mod"))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	sc := newScanner(f)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if !strings.HasPrefix(line, "module") {
+			continue
+		}
+		rest := strings.TrimPrefix(line, "module")
+		if rest == "" || (rest[0] != ' ' && rest[0] != '\t') {
+			continue
+		}
+		if i := strings.Index(rest, "//"); i >= 0 {
+			rest = rest[:i]
+		}
+		return strings.Trim(strings.TrimSpace(rest), "\"`")
+	}
+	return ""
+}
+
+// Loc is a file:line location.
+type Loc struct {
+	File string
+	Line int
+}
+
+// CoverageResult is the changed-line coverage. Total counts only changed
+// lines that are instrumented.
+type CoverageResult struct {
+	Covered, Total int
+	Percent        float64
+	Uncovered      []Loc
+}
+
+// ChangedCoverage measures coverage of the changed lines. Lines that are not
+// instrumented are ignored; Total==0 gives Percent 100.
+func ChangedCoverage(changed map[string][]int, hits LineHits) CoverageResult {
+	var res CoverageResult
+	files := make([]string, 0, len(changed))
+	for f := range changed {
+		files = append(files, f)
+	}
+	sort.Strings(files)
+	for _, f := range files {
+		lines := append([]int(nil), changed[f]...)
+		sort.Ints(lines)
+		for _, l := range lines {
+			covered, instrumented := hits[f][l]
+			if !instrumented {
+				continue
+			}
+			res.Total++
+			if covered {
+				res.Covered++
+			} else {
+				res.Uncovered = append(res.Uncovered, Loc{File: f, Line: l})
+			}
+		}
+	}
+	res.Percent = 100
+	if res.Total > 0 {
+		res.Percent = float64(res.Covered) * 100 / float64(res.Total)
+	}
+	return res
+}
