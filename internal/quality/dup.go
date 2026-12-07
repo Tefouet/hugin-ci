@@ -30,7 +30,11 @@ type Token struct {
 // Tokenize splits source into identifiers/keywords, numbers, string literals
 // (one token each) and single punctuation runes. Whitespace and //, # and
 // /* */ comments are skipped.
-func Tokenize(src []byte) []Token {
+func Tokenize(src []byte) []Token { return tokenize(src, false) }
+
+// tokenize is Tokenize; with rustLifetimes, a ' that starts a lifetime is a
+// plain punctuation token instead of opening a character literal.
+func tokenize(src []byte, rustLifetimes bool) []Token {
 	s := string(src)
 	var toks []Token
 	line := 1
@@ -55,7 +59,7 @@ func Tokenize(src []byte) []Token {
 			line += strings.Count(s[i:stop], "\n")
 			i = stop
 		case r == '"' || r == '\'' || r == '`':
-			j := quoteEnd(s, i)
+			j := quoteEnd(s, i, rustLifetimes)
 			if j == i+1 {
 				// Not a string: a lifetime tick or an unterminated quote.
 				toks = append(toks, Token{s[i : i+1], line})
@@ -87,9 +91,9 @@ func Tokenize(src []byte) []Token {
 // quoteEnd returns the end of the string literal starting at s[i], or i+1
 // when the quote does not open one. Only backtick and triple-quoted strings
 // may span lines; "..." and '...' end at an unescaped newline (unterminated
-// means not a string). A ' directly followed by an identifier that is not
-// closed by ' right after it is a Rust lifetime, not a string.
-func quoteEnd(s string, i int) int {
+// means not a string). With rustLifetimes, a ' directly followed by an identifier that is
+// not closed by ' right after it is a lifetime, not a string.
+func quoteEnd(s string, i int, rustLifetimes bool) int {
 	q := s[i]
 	if q != '`' && strings.HasPrefix(s[i:], strings.Repeat(string(q), 3)) {
 		if e := strings.Index(s[i+3:], s[i:i+3]); e >= 0 {
@@ -97,7 +101,7 @@ func quoteEnd(s string, i int) int {
 		}
 		return i + 1
 	}
-	if q == '\'' && i+1 < len(s) && isWordRune(rune(s[i+1])) {
+	if rustLifetimes && q == '\'' && i+1 < len(s) && isWordRune(rune(s[i+1])) {
 		j := i + 1
 		for j < len(s) && isWordRune(rune(s[j])) {
 			j++
@@ -197,7 +201,7 @@ func loadDupFiles(files map[string][]byte, minTokens int) map[string]*dupFile {
 		if len(src) > maxDupFileSize || !utf8.Valid(src) {
 			continue
 		}
-		toks := Tokenize(src)
+		toks := tokenize(src, strings.EqualFold(path.Ext(name), ".rs"))
 		f := &dupFile{toks: toks}
 		for i := 0; i+minTokens <= len(toks); i++ {
 			f.hashes = append(f.hashes, windowHash(toks[i:i+minTokens]))
