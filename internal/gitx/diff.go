@@ -48,12 +48,15 @@ func (r Repo) ChangedLines(ctx context.Context, base string) (map[string][]int, 
 	if base == "" {
 		base = EmptyTree
 	}
-	diff, err := r.Git(ctx, "-c", "core.quotePath=false", "diff", "--no-ext-diff", "--no-color", "--no-renames", "--unified=0", base, "--")
+	diff, err := r.Git(ctx, "-c", "core.quotePath=false", "diff", "--no-ext-diff", "--no-color", "--no-renames", "--unified=0", "--src-prefix=a/", "--dst-prefix=b/", base, "--")
 	if err != nil {
 		return nil, err
 	}
 	out := map[string][]int{}
 	for _, sec := range splitDiff(diff) {
+		if sec.badHeader != "" {
+			return nil, fmt.Errorf("unrecognised diff header %q", sec.badHeader)
+		}
 		if sec.path == "" {
 			continue
 		}
@@ -70,7 +73,11 @@ func (r Repo) ChangedLines(ctx context.Context, base string) (map[string][]int, 
 
 type diffSection struct {
 	path string // "" for deleted or binary files
-	body []byte // the section text, for addedLines
+	// badHeader is a "+++" line that is neither /dev/null nor "b/<path>",
+	// seen on a section that has hunks: dropping it would hide changes.
+	badHeader string
+	header    string
+	body      []byte // the section text, for addedLines
 }
 
 // splitDiff cuts a multi-file diff into per-file sections. The "+++" header
@@ -88,8 +95,13 @@ func splitDiff(diff []byte) []diffSection {
 		case inHunk:
 		case bytes.HasPrefix(line, []byte("@@ ")):
 			inHunk = true
+			if s := &secs[len(secs)-1]; s.path == "" && s.header != "" && s.header != "/dev/null" {
+				s.badHeader = s.header
+			}
 		case bytes.HasPrefix(line, []byte("+++ ")):
-			secs[len(secs)-1].path = headerPath(string(line[4:]))
+			s := &secs[len(secs)-1]
+			s.header = strings.TrimRight(string(line[4:]), "\r\n")
+			s.path = headerPath(s.header)
 		}
 		if len(secs) > 0 {
 			s := &secs[len(secs)-1]

@@ -157,3 +157,20 @@ func TestShowAbsent(t *testing.T) {
 		t.Fatalf("Show = %q, %v, %v; want absent without error", b, ok, err)
 	}
 }
+
+func TestChangedLinesIgnoresPrefixConfig(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{"a.go": "one\ntwo\n"})
+	testutil.Write(t, dir, map[string]string{"a.go": "one\nTWO\nthree\n"})
+	r := openRepo(t, dir)
+	base, _ := r.HeadSHA(ctx)
+	want := map[string][]int{"a.go": {2, 3}}
+	for _, key := range []string{"diff.noprefix", "diff.mnemonicPrefix"} {
+		testutil.Git(t, dir, "config", key, "true")
+		got, err := r.ChangedLines(ctx, base)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: got %v, %v; want %v", key, got, err, want)
+		}
+		testutil.Git(t, dir, "config", "--unset", key)
+	}
+}
