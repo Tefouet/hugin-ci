@@ -234,6 +234,9 @@ func TestQualityInvalid(t *testing.T) {
 	for _, body := range []string{
 		"quality: {coverage: 120}\n",
 		"quality: {coverage: -1}\n",
+		"quality: {coverage: .nan}\n",
+		"quality: {coverage: .inf}\n",
+		"quality: {coverage: -.inf}\n",
 		"quality: {complexity: -3}\n",
 		"quality: {duplication: -1}\n",
 		"budgets: {files: [{path: \"a\", max: 12XB}]}\n",

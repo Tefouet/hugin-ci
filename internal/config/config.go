@@ -223,7 +223,7 @@ func apply(cfg *Config, path string) error {
 // applyQuality validates and applies the numeric thresholds.
 func applyQuality(cfg *Config, path string, coverage *float64, complexity, duplication *int) error {
 	if coverage != nil {
-		if *coverage < 0 || *coverage > 100 {
+		if !(*coverage >= 0 && *coverage <= 100) { // also rejects NaN and ±Inf
 			return errors.New(i18n.T("config.err.quality", path, "quality.coverage", strconv.FormatFloat(*coverage, 'g', -1, 64)))
 		}
 		cfg.Quality.Coverage = *coverage
@@ -265,9 +265,10 @@ func parseSize(s string) (int64, error) {
 
 // Hash returns the sha256 hex of the canonical JSON of c. Map keys are sorted
 // by encoding/json and Timeout is serialised as nanoseconds, so the result is
-// deterministic.
+// deterministic. Marshal cannot fail: the only float, Quality.Coverage, is
+// validated to be finite in apply.
 func (c Config) Hash() string {
-	b, _ := json.Marshal(c) // plain strings, bools, maps and ints: cannot fail
+	b, _ := json.Marshal(c) // no NaN/Inf possible, see above
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
