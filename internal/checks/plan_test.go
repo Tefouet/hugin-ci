@@ -1,0 +1,136 @@
+package checks
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/Tefouet/hugin-ci/internal/config"
+	"github.com/Tefouet/hugin-ci/internal/gitx"
+)
+
+func write(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for name, content := range files {
+		p := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func ids(list []Check) []string {
+	out := []string{}
+	for _, c := range list {
+		out = append(out, c.ID)
+	}
+	return out
+}
+
+func newConfig() config.Config {
+	return config.Config{Disabled: map[string]bool{}, Commands: map[string][]string{}}
+}
+
+const wf = "name: ci\non: push\njobs: {}\n"
+
+func projectFiles() map[string]string {
+	return map[string]string{
+		".github/workflows/ci.yml": wf,
+		"package.json":             `{"scripts":{"test":"x"}}`,
+		"go.mod":                   "module x\n",
+	}
+}
+
+func TestPrePushOrderAndDetection(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, projectFiles())
+	got := ids(PrePush(gitx.Repo{Root: root}, newConfig()))
+	if want := []string{"actionlint", "node", "go"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ids = %v, want %v", got, want)
+	}
+}
+
+func TestPrePushAllLanguagesOrder(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{"requirements.txt": "", "Cargo.toml": "", "go.mod": "", "package.json": "{}"})
+	got := ids(PrePush(gitx.Repo{Root: root}, newConfig()))
+	if want := []string{"node", "rust", "go", "python"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ids = %v, want %v", got, want)
+	}
+}
+
+func TestDisabled(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, projectFiles())
+	c := newConfig()
+	c.Disabled["node"] = true
+	got := ids(PrePush(gitx.Repo{Root: root}, c))
+	if want := []string{"actionlint", "go"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ids = %v, want %v", got, want)
+	}
+	c.Disabled["actionlint"] = true
+	if got := ids(PrePush(gitx.Repo{Root: root}, c)); !reflect.DeepEqual(got, []string{"go"}) {
+		t.Fatalf("ids = %v", got)
+	}
+}
+
+func TestPreCommit(t *testing.T) {
+	r := gitx.Repo{Root: t.TempDir()}
+	if got := ids(PreCommit(r, newConfig())); !reflect.DeepEqual(got, []string{"gitleaks"}) {
+		t.Fatalf("ids = %v", got)
+	}
+	c := newConfig()
+	c.Disabled["gitleaks"] = true
+	if got := PreCommit(r, c); len(got) != 0 {
+		t.Fatalf("checks = %v, want none", ids(got))
+	}
+}
+
+func TestPythonDetection(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{"pyproject.toml": "[tool.ruff]\nline-length = 100\n"})
+	if !hasRuff(root) || hasPytest(root) {
+		t.Fatalf("ruff=%v pytest=%v, want true,false", hasRuff(root), hasPytest(root))
+	}
+	write(t, root, map[string]string{"tests/test_a.py": ""})
+	if !hasPytest(root) {
+		t.Fatal("tests/ dir should enable pytest")
+	}
+}
+
+func TestPythonNoTools(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{"setup.py": ""})
+	out := PrePush(gitx.Repo{Root: root}, newConfig())[0].Run(t.Context(), &syncBuf{})
+	if out.Status != Passed || out.Reason == "" {
+		t.Fatalf("outcome = %+v, want Passed with reason", out)
+	}
+}
+
+func TestRequirements(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"package.json": `{"packageManager":"pnpm@9.1.0"}`, "go.mod": "",
+		"pyproject.toml": "[tool.ruff]\n", "Cargo.toml": "",
+	})
+	c := newConfig()
+	c.Commands["rust"] = []string{"cargo test"}
+	got := Requirements(gitx.Repo{Root: root}, c)
+	want := []Requirement{
+		{"node", []string{"pnpm"}},
+		{"rust", nil},
+		{"go", []string{"go"}},
+		{"python", []string{"ruff"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("requirements = %+v, want %+v", got, want)
+	}
+	c.Disabled["go"] = true
+	if got := Requirements(gitx.Repo{Root: root}, c); len(got) != 3 {
+		t.Fatalf("disabled go still listed: %+v", got)
+	}
+}

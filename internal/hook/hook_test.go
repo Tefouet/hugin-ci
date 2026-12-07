@@ -1,0 +1,610 @@
+package hook
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/Tefouet/hugin-ci/internal/i18n"
+	"github.com/Tefouet/hugin-ci/internal/notify"
+	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/testutil"
+)
+
+// Obviously fake key, taken from the fixtures of gitleaks' own tests.
+// Split so that secret scanners do not flag this source file itself.
+const fakeKey = "AKIA" + "Z3MSJV4WWNKWW5FG"
+
+const zeros = "0000000000000000000000000000000000000000"
+
+// i18n is global state: tests do not run in parallel, and every hook call
+// re-initialises the language from the config, falling back to LC_ALL.
+func TestMain(m *testing.M) {
+	os.Setenv("LC_ALL", "en_US.UTF-8")
+	i18n.Init("")
+	os.Exit(m.Run())
+}
+
+type harness struct {
+	env            Env
+	stdout, stderr *bytes.Buffer
+	rec            *notify.Recorder
+	skip           string
+}
+
+func newHarness(t *testing.T, dir string) *harness {
+	t.Helper()
+	h := &harness{stdout: &bytes.Buffer{}, stderr: &bytes.Buffer{}, rec: &notify.Recorder{}}
+	h.env = Env{
+		Dir:       dir,
+		DataDir:   filepath.Join(t.TempDir(), "data"),
+		ConfigDir: t.TempDir(),
+		Stdin:     strings.NewReader(""),
+		Stdout:    h.stdout,
+		Stderr:    h.stderr,
+		Notifier:  h.rec,
+		Getenv: func(k string) string {
+			if k == "HUGIN_CI_SKIP" {
+				return h.skip
+			}
+			return ""
+		},
+		Version: "test",
+	}
+	return h
+}
+
+// runs returns the recorded runs, newest first; none when DataDir is absent.
+func runs(t *testing.T, dataDir string) []record.RunInfo {
+	t.Helper()
+	if _, err := os.Stat(dataDir); err != nil {
+		return nil
+	}
+	s, err := record.Open(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	list, err := s.List(50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return list
+}
+
+// eventStatuses returns the "check:status" events of a run in order.
+func eventStatuses(t *testing.T, dataDir, runID string) []string {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(dataDir, "history.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	rows, err := db.Query(`SELECT check_id, status FROM events WHERE run_id=? ORDER BY rowid`, runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var c, s string
+		if err := rows.Scan(&c, &s); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, c+":"+s)
+	}
+	return out
+}
+
+func wantOneRun(t *testing.T, dataDir string, code int) record.RunInfo {
+	t.Helper()
+	list := runs(t, dataDir)
+	if len(list) != 1 || list[0].Code == nil || *list[0].Code != code {
+		t.Fatalf("runs = %+v, want one with code %d", list, code)
+	}
+	return list[0]
+}
+
+func stage(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	testutil.Write(t, dir, files)
+	testutil.Git(t, dir, "add", "-A")
+}
+
+func secretRepo(t *testing.T, cfg string) string {
+	t.Helper()
+	dir := testutil.NewRepo(t)
+	files := map[string]string{"README.md": "hello\n"}
+	if cfg != "" {
+		files[".hugin-ci.yml"] = cfg
+	}
+	testutil.Commit(t, dir, files)
+	stage(t, dir, map[string]string{"config.js": "const key = \"" + fakeKey + "\";\n"})
+	return dir
+}
+
+func TestPreCommitBlocksSecret(t *testing.T) {
+	for _, tc := range []struct{ lang, body string }{
+		{"en", "Secret detected, commit blocked"},
+		{"fr", "Secret détecté, commit bloqué"},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			dir := secretRepo(t, "lang: "+tc.lang+"\n")
+			h := newHarness(t, dir)
+			if code := PreCommit(context.Background(), h.env); code != 1 {
+				t.Fatalf("code = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+			}
+			if len(h.rec.Calls) != 1 || h.rec.Calls[0] != [2]string{"hugin-ci", tc.body} {
+				t.Errorf("notifications = %q", h.rec.Calls)
+			}
+			if !strings.Contains(h.stdout.String(), "✗ Secrets (Gitleaks)") {
+				t.Errorf("summary missing:\n%s", h.stdout)
+			}
+			if strings.Contains(h.stdout.String(), fakeKey) {
+				t.Errorf("secret printed in clear:\n%s", h.stdout)
+			}
+			r := wantOneRun(t, h.env.DataDir, 1)
+			if r.Kind != "pre-commit" || r.Source != "git" || r.Branch != "main" || r.Project != filepath.Base(dir) {
+				t.Errorf("run = %+v", r)
+			}
+			got := eventStatuses(t, h.env.DataDir, r.ID)
+			want := []string{"gitleaks:planned", "gitleaks:started", "gitleaks:failed"}
+			if strings.Join(got, ",") != strings.Join(want, ",") {
+				t.Errorf("events = %v, want %v", got, want)
+			}
+			log, err := os.ReadFile(filepath.Join(h.env.DataDir, "logs", r.ID+".log"))
+			if err != nil || !strings.Contains(string(log), "aws-access-token") {
+				t.Errorf("log = %q, %v", log, err)
+			}
+		})
+	}
+}
+
+func TestPreCommitClean(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{"README.md": "hello\n"})
+	stage(t, dir, map[string]string{"main.js": "console.log(1);\n"})
+	h := newHarness(t, dir)
+	if code := PreCommit(context.Background(), h.env); code != 0 {
+		t.Fatalf("code = %d\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if len(h.rec.Calls) != 0 {
+		t.Errorf("notifications = %q, want none", h.rec.Calls)
+	}
+	if !strings.Contains(h.stdout.String(), "✓ Secrets (Gitleaks)") {
+		t.Errorf("summary missing:\n%s", h.stdout)
+	}
+	wantOneRun(t, h.env.DataDir, 0)
+}
+
+func TestNotARepo(t *testing.T) {
+	testutil.IsolateGit(t)
+	h := newHarness(t, t.TempDir())
+	if code := PreCommit(context.Background(), h.env); code != 0 || h.stdout.Len()+h.stderr.Len() != 0 {
+		t.Errorf("PreCommit = %d, output %q %q", code, h.stdout, h.stderr)
+	}
+	h.env.Stdin = strings.NewReader("refs/heads/main abc refs/heads/main " + zeros + "\n")
+	if code := PrePush(context.Background(), h.env); code != 0 || h.stdout.Len()+h.stderr.Len() != 0 {
+		t.Errorf("PrePush = %d, output %q %q", code, h.stdout, h.stderr)
+	}
+	if code := Verify(context.Background(), h.env); code != 2 || h.stderr.Len() == 0 {
+		t.Errorf("Verify = %d, stderr %q", code, h.stderr)
+	}
+}
+
+func TestConfigError(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{".hugin-ci.yml": "notify: sometimes\n"})
+	h := newHarness(t, dir)
+	if code := PreCommit(context.Background(), h.env); code != 2 || !strings.Contains(h.stderr.String(), "sometimes") {
+		t.Errorf("code = %d, stderr %q", code, h.stderr)
+	}
+}
+
+// markerRepo is a repository whose only check is the go language check,
+// replaced by a shell command that appends a line to a marker file outside
+// the repository. It returns the repo and the marker path.
+func markerRepo(t *testing.T, extraCfg string) (string, string) {
+	t.Helper()
+	dir := testutil.NewRepo(t)
+	marker := filepath.Join(t.TempDir(), "marker")
+	cfg := "commands:\n  go: ['echo run>> \"" + marker + "\"']\n" + extraCfg
+	testutil.Commit(t, dir, map[string]string{
+		"go.mod":        "module example.com/m\n\ngo 1.26\n",
+		".hugin-ci.yml": cfg,
+	})
+	return dir, marker
+}
+
+func markerCount(t *testing.T, marker string) int {
+	t.Helper()
+	data, err := os.ReadFile(marker)
+	if os.IsNotExist(err) {
+		return 0
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Count(string(data), "run")
+}
+
+func TestPrePushStdinCases(t *testing.T) {
+	const sha = "1111111111111111111111111111111111111111"
+	for _, tc := range []struct {
+		name  string
+		stdin string
+		runs  int
+	}{
+		{"empty", "", 0},
+		{"blank lines", "\n\r\n  \n", 0},
+		{"only deletes", "(delete) " + zeros + " refs/heads/old " + sha + "\n(delete) " + zeros + " refs/heads/older " + sha + "\n", 0},
+		{"new branch", "refs/heads/main " + sha + " refs/heads/main " + zeros + "\n", 1},
+		{"two refs", "refs/heads/a " + sha + " refs/heads/a " + zeros + "\nrefs/heads/b " + sha + " refs/heads/b " + sha + "\n", 1},
+		{"delete and update, CRLF, blanks", "\r\n(delete) " + zeros + " refs/heads/old " + sha + "\r\n\r\n  refs/heads/a   " + sha + "  refs/heads/a " + sha + "  \r\n", 1},
+		{"malformed line", "garbage\n", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, marker := markerRepo(t, "")
+			h := newHarness(t, dir)
+			h.env.Stdin = strings.NewReader(tc.stdin)
+			if code := PrePush(context.Background(), h.env); code != 0 {
+				t.Fatalf("code = %d\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+			}
+			if got := markerCount(t, marker); got != tc.runs {
+				t.Errorf("checks ran %d times, want %d\nstdout:\n%s", got, tc.runs, h.stdout)
+			}
+			if got := len(runs(t, h.env.DataDir)); got != tc.runs {
+				t.Errorf("%d runs recorded, want %d", got, tc.runs)
+			}
+			if tc.runs == 0 && (h.stdout.Len() != 0 || len(h.rec.Calls) != 0) {
+				t.Errorf("skipped push produced output %q or notifications %q", h.stdout, h.rec.Calls)
+			}
+		})
+	}
+}
+
+func TestPrePushBareRepo(t *testing.T) {
+	testutil.IsolateGit(t)
+	dir := t.TempDir()
+	testutil.Git(t, dir, "init", "-q", "--bare")
+	h := newHarness(t, dir)
+	h.env.Stdin = strings.NewReader("refs/heads/main 1111111111111111111111111111111111111111 refs/heads/main " + zeros + "\n")
+	if code := PrePush(context.Background(), h.env); code != 0 || h.stdout.Len() != 0 {
+		t.Errorf("code = %d, stdout %q", code, h.stdout)
+	}
+	if len(runs(t, h.env.DataDir)) != 0 {
+		t.Error("bare push was recorded")
+	}
+}
+
+func TestPrePushCache(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go not on PATH")
+	}
+	dir := testutil.NewRepo(t)
+	marker := filepath.Join(t.TempDir(), "marker")
+	// The test reads HUGIN_TEST_NONCE so that Go's own test cache cannot
+	// replay a result: only hugin-ci's cache may prevent the second run.
+	testutil.Commit(t, dir, map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.26\n",
+		"m_test.go": fmt.Sprintf(`package m
+
+import (
+	"os"
+	"testing"
+)
+
+func TestMark(t *testing.T) {
+	_ = os.Getenv("HUGIN_TEST_NONCE")
+	f, err := os.OpenFile(%q, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString("run\n"); err != nil {
+		t.Fatal(err)
+	}
+}
+`, marker),
+	})
+	head := testutil.Git(t, dir, "rev-parse", "HEAD")
+	h := newHarness(t, dir)
+	push := func(nonce string) int {
+		t.Setenv("HUGIN_TEST_NONCE", nonce)
+		h.stdout.Reset()
+		h.env.Stdin = strings.NewReader("refs/heads/main " + head + " refs/heads/main " + zeros + "\n")
+		return PrePush(context.Background(), h.env)
+	}
+
+	if code := push("1"); code != 0 {
+		t.Fatalf("first push = %d\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if got := markerCount(t, marker); got != 1 {
+		t.Fatalf("first push ran the tests %d times\nstdout:\n%s", got, h.stdout)
+	}
+	if strings.Contains(h.stdout.String(), i18n.T("hook.cached")) {
+		t.Errorf("first push reported cached:\n%s", h.stdout)
+	}
+
+	if code := push("2"); code != 0 {
+		t.Fatalf("second push = %d\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if !strings.Contains(h.stdout.String(), i18n.T("hook.cached")) {
+		t.Errorf("second push output lacks the cached text:\n%s", h.stdout)
+	}
+	if strings.Contains(h.stdout.String(), "$ go") {
+		t.Errorf("second push ran checks:\n%s", h.stdout)
+	}
+	if got := markerCount(t, marker); got != 1 {
+		t.Errorf("tests ran %d times in total, want 1", got)
+	}
+	want := [2]string{"hugin-ci", "Checks passed, push in progress"}
+	if len(h.rec.Calls) != 2 || h.rec.Calls[0] != want || h.rec.Calls[1] != want {
+		t.Errorf("notifications = %q", h.rec.Calls)
+	}
+	list := runs(t, h.env.DataDir)
+	if len(list) != 2 {
+		t.Fatalf("runs = %+v", list)
+	}
+	if got := eventStatuses(t, h.env.DataDir, list[0].ID); strings.Join(got, ",") != "go:cached" {
+		t.Errorf("cached run events = %v", got)
+	}
+
+	// A change to a tracked file is a cache miss and triggers the warning.
+	testutil.Write(t, dir, map[string]string{"go.mod": "module example.com/m\n\ngo 1.26\n\n"})
+	h.stderr.Reset()
+	if code := push("3"); code != 0 {
+		t.Fatalf("third push = %d\nstdout:\n%s", code, h.stdout)
+	}
+	if got := markerCount(t, marker); got != 2 {
+		t.Errorf("tests ran %d times in total, want 2", got)
+	}
+	if !strings.Contains(h.stderr.String(), i18n.T("hook.warn.dirty")) {
+		t.Errorf("no uncommitted-changes warning, stderr %q", h.stderr)
+	}
+}
+
+func TestPrePushCleanTreeNoDirtyWarning(t *testing.T) {
+	dir, _ := markerRepo(t, "")
+	testutil.Write(t, dir, map[string]string{"untracked.txt": "x\n"}) // untracked: no warning
+	h := newHarness(t, dir)
+	h.env.Stdin = strings.NewReader("refs/heads/main 1111111111111111111111111111111111111111 refs/heads/main " + zeros + "\n")
+	if code := PrePush(context.Background(), h.env); code != 0 {
+		t.Fatalf("code = %d", code)
+	}
+	if strings.Contains(h.stderr.String(), i18n.T("hook.warn.dirty")) {
+		t.Errorf("unexpected warning: %q", h.stderr)
+	}
+}
+
+func TestSkipEnv(t *testing.T) {
+	dir := secretRepo(t, "")
+	h := newHarness(t, dir)
+	h.skip = "1"
+	if code := PreCommit(context.Background(), h.env); code != 0 {
+		t.Fatalf("code = %d\nstdout:\n%s", code, h.stdout)
+	}
+	if !strings.Contains(h.stdout.String(), i18n.T("hook.skipped")) {
+		t.Errorf("stdout lacks the skipped line: %q", h.stdout)
+	}
+	if strings.Contains(h.stdout.String(), "Gitleaks") || len(h.rec.Calls) != 0 {
+		t.Errorf("checks ran or notified: %q %q", h.stdout, h.rec.Calls)
+	}
+	r := wantOneRun(t, h.env.DataDir, 0)
+	if got := eventStatuses(t, h.env.DataDir, r.ID); len(got) != 1 || !strings.HasSuffix(got[0], ":skipped") {
+		t.Errorf("events = %v", got)
+	}
+	if !r.Skipped {
+		t.Errorf("run not marked skipped: %+v", r)
+	}
+	if log, err := os.ReadFile(filepath.Join(h.env.DataDir, "logs", r.ID+".log")); err != nil || !strings.Contains(string(log), i18n.T("hook.skipped")) {
+		t.Errorf("log lacks the skipped line: %q, %v", log, err)
+	}
+
+	// Any other value does not skip.
+	h = newHarness(t, dir)
+	h.skip = "0"
+	if code := PreCommit(context.Background(), h.env); code != 1 {
+		t.Errorf("HUGIN_CI_SKIP=0: code = %d, want 1", code)
+	}
+}
+
+func TestHistoryUnavailable(t *testing.T) {
+	dir := secretRepo(t, "")
+	h := newHarness(t, dir)
+	h.env.DataDir = filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(h.env.DataDir, []byte("not a dir"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := PreCommit(context.Background(), h.env); code != 1 {
+		t.Fatalf("code = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if !strings.Contains(h.stdout.String(), "── Secrets (Gitleaks)") {
+		t.Errorf("check did not run:\n%s", h.stdout)
+	}
+	if n := strings.Count(h.stderr.String(), "\n"); n != 1 || !strings.Contains(h.stderr.String(), "history") {
+		t.Errorf("stderr = %q, want one history warning", h.stderr)
+	}
+	if len(h.rec.Calls) != 1 {
+		t.Errorf("notifications = %q", h.rec.Calls)
+	}
+
+	// Clean commit with the same broken history: exit code 0.
+	testutil.Git(t, dir, "reset", "-q")
+	os.Remove(filepath.Join(dir, "config.js"))
+	stage(t, dir, map[string]string{"ok.js": "1\n"})
+	h.stdout.Reset()
+	h.stderr.Reset()
+	if code := PreCommit(context.Background(), h.env); code != 0 {
+		t.Errorf("clean code = %d\nstderr:\n%s", code, h.stderr)
+	}
+}
+
+func TestNotifyNever(t *testing.T) {
+	dir := secretRepo(t, "notify: never\n")
+	h := newHarness(t, dir)
+	if code := PreCommit(context.Background(), h.env); code != 1 {
+		t.Fatalf("code = %d", code)
+	}
+	if len(h.rec.Calls) != 0 {
+		t.Errorf("notifications = %q, want none", h.rec.Calls)
+	}
+}
+
+func TestPushNotifyPolicy(t *testing.T) {
+	const sha = "1111111111111111111111111111111111111111"
+	for _, tc := range []struct {
+		name, cfg string
+		code      int
+		want      []string
+	}{
+		{"always pass", "notify: always\ncommands:\n  go: ['exit 0']\n", 0, []string{"Checks passed, push in progress"}},
+		{"always fail", "notify: always\ncommands:\n  go: ['exit 1']\n", 1, []string{"Checks failed, push blocked"}},
+		{"failures pass", "notify: failures\ncommands:\n  go: ['exit 0']\n", 0, nil},
+		{"failures fail", "notify: failures\ncommands:\n  go: ['exit 1']\n", 1, []string{"Checks failed, push blocked"}},
+		{"never fail", "notify: never\ncommands:\n  go: ['exit 1']\n", 1, nil},
+		{"fr fail", "lang: fr\ncommands:\n  go: ['exit 1']\n", 1, []string{"Contrôles en échec, push bloqué"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := testutil.NewRepo(t)
+			testutil.Commit(t, dir, map[string]string{"go.mod": "module example.com/m\n", ".hugin-ci.yml": tc.cfg})
+			h := newHarness(t, dir)
+			h.env.Stdin = strings.NewReader("refs/heads/main " + sha + " refs/heads/main " + zeros + "\n")
+			if code := PrePush(context.Background(), h.env); code != tc.code {
+				t.Fatalf("code = %d, want %d\nstdout:\n%s", code, tc.code, h.stdout)
+			}
+			var got []string
+			for _, c := range h.rec.Calls {
+				if c[0] != "hugin-ci" {
+					t.Errorf("title = %q", c[0])
+				}
+				got = append(got, c[1])
+			}
+			if strings.Join(got, "|") != strings.Join(tc.want, "|") {
+				t.Errorf("notifications = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStrictNotRun(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		strict bool
+		code   int
+	}{{true, 1}, {false, 0}} {
+		t.Run(fmt.Sprint("strict=", tc.strict), func(t *testing.T) {
+			dir := testutil.NewRepo(t)
+			testutil.Commit(t, dir, map[string]string{
+				"pyproject.toml": "[tool.pytest.ini_options]\n",
+				".hugin-ci.yml":  fmt.Sprintf("strict: %v\n", tc.strict),
+			})
+			bin := t.TempDir()
+			if err := os.Symlink(git, filepath.Join(bin, "git")); err != nil {
+				if runtime.GOOS == "windows" {
+					t.Skipf("symlink unavailable: %v", err)
+				}
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin) // git only: pytest is missing
+			h := newHarness(t, dir)
+			h.env.Stdin = strings.NewReader("refs/heads/main 1111111111111111111111111111111111111111 refs/heads/main " + zeros + "\n")
+			if code := PrePush(context.Background(), h.env); code != tc.code {
+				t.Fatalf("code = %d, want %d\nstdout:\n%s\nstderr:\n%s", code, tc.code, h.stdout, h.stderr)
+			}
+			if !strings.Contains(h.stdout.String(), "– Python") {
+				t.Errorf("summary lacks the not-run python line:\n%s", h.stdout)
+			}
+			r := wantOneRun(t, h.env.DataDir, tc.code)
+			got := eventStatuses(t, h.env.DataDir, r.ID)
+			if len(got) == 0 || got[len(got)-1] != "python:not_run" {
+				t.Errorf("events = %v", got)
+			}
+			if tc.strict {
+				return
+			}
+
+			// A not-run check is not a pass: the same tree is not cached,
+			// so installing pytest later takes effect on the next push.
+			h.stdout.Reset()
+			h.env.Stdin = strings.NewReader("refs/heads/main 1111111111111111111111111111111111111111 refs/heads/main " + zeros + "\n")
+			if code := PrePush(context.Background(), h.env); code != 0 {
+				t.Fatalf("second push = %d", code)
+			}
+			if strings.Contains(h.stdout.String(), i18n.T("hook.cached")) {
+				t.Errorf("second push served from cache:\n%s", h.stdout)
+			}
+			list := runs(t, h.env.DataDir)
+			if len(list) != 2 {
+				t.Fatalf("runs = %+v", list)
+			}
+			got = eventStatuses(t, h.env.DataDir, list[0].ID)
+			if len(got) == 0 || got[len(got)-1] != "python:not_run" {
+				t.Errorf("second push events = %v", got)
+			}
+		})
+	}
+}
+
+func TestVerify(t *testing.T) {
+	dir, marker := markerRepo(t, "")
+	h := newHarness(t, dir)
+	h.env.Stdin = nil // verify never reads stdin
+	for i := 1; i <= 2; i++ {
+		if code := Verify(context.Background(), h.env); code != 0 {
+			t.Fatalf("verify #%d = %d\nstdout:\n%s\nstderr:\n%s", i, code, h.stdout, h.stderr)
+		}
+	}
+	if got := markerCount(t, marker); got != 2 {
+		t.Errorf("checks ran %d times, want 2 (verify reads no cache)", got)
+	}
+	if len(h.rec.Calls) != 0 {
+		t.Errorf("verify notified: %q", h.rec.Calls)
+	}
+	list := runs(t, h.env.DataDir)
+	if len(list) != 2 || list[0].Kind != "verify" || list[0].Source != "manual" {
+		t.Errorf("runs = %+v", list)
+	}
+
+	// Verify marks the tree passed, so a push of the same tree is cached.
+	h.stdout.Reset()
+	h.env.Stdin = strings.NewReader("refs/heads/main 1111111111111111111111111111111111111111 refs/heads/main " + zeros + "\n")
+	if code := PrePush(context.Background(), h.env); code != 0 {
+		t.Fatalf("push = %d", code)
+	}
+	if got := markerCount(t, marker); got != 2 || !strings.Contains(h.stdout.String(), i18n.T("hook.cached")) {
+		t.Errorf("push after verify: %d runs, stdout %q", got, h.stdout)
+	}
+}
+
+func TestEmptyPlanNoChecksApply(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{"README.md": "hi\n", ".hugin-ci.yml": "notify: always\n"})
+	for _, run := range []struct {
+		name string
+		fn   func(context.Context, Env) int
+	}{{"pre-push", PrePush}, {"verify", Verify}} {
+		h := newHarness(t, dir)
+		h.env.Stdin = strings.NewReader("refs/heads/main 1111111111111111111111111111111111111111 refs/heads/main " + zeros + "\n")
+		if code := run.fn(context.Background(), h.env); code != 0 {
+			t.Fatalf("%s: code = %d\n%s", run.name, code, h.stderr)
+		}
+		if !strings.Contains(h.stdout.String(), i18n.T("hook.noplan")) {
+			t.Errorf("%s: stdout lacks the no-checks line: %q", run.name, h.stdout)
+		}
+		if len(h.rec.Calls) != 0 {
+			t.Errorf("%s: notified %q", run.name, h.rec.Calls)
+		}
+		wantOneRun(t, h.env.DataDir, 0)
+	}
+}

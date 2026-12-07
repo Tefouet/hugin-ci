@@ -1,0 +1,420 @@
+package cli
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+
+	"github.com/Tefouet/hugin-ci/internal/gitx"
+	"github.com/Tefouet/hugin-ci/internal/notify"
+	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/testutil"
+)
+
+// Obviously fake key, taken from the fixtures of gitleaks' own tests.
+// Split so that secret scanners do not flag this source file itself.
+const fakeKey = "AKIA" + "Z3MSJV4WWNKWW5FG"
+
+// isolate points Git, the data dir and the config dir at temp dirs and
+// replaces the system notifier with a recorder. It returns the data dir.
+func isolate(t *testing.T) (string, *notify.Recorder) {
+	t.Helper()
+	testutil.IsolateGit(t)
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	t.Setenv("APPDATA", t.TempDir())
+	t.Setenv("LC_ALL", "en_US.UTF-8")
+	rec := &notify.Recorder{}
+	oldNotifier := newNotifier
+	newNotifier = func() notify.Notifier { return rec }
+	t.Cleanup(func() { newNotifier = oldNotifier })
+	dir, err := DataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir, rec
+}
+
+type result struct {
+	code           int
+	stdout, stderr string
+}
+
+func runCLI(t *testing.T, stdin string, args ...string) result {
+	t.Helper()
+	var out, errb bytes.Buffer
+	code := run(args, strings.NewReader(stdin), &out, &errb)
+	return result{code, out.String(), errb.String()}
+}
+
+func chdir(t *testing.T, dir string) {
+	t.Helper()
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+}
+
+func TestHistoryAndLogsCommands(t *testing.T) {
+	dataDir, _ := isolate(t)
+	s, err := record.Open(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed, err := s.Begin(record.Meta{Project: "demo", Branch: "main", Kind: "pre-push", Source: "git"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed.Output().Write([]byte("hello from the log\n"))
+	if err := failed.Finish(1); err != nil {
+		t.Fatal(err)
+	}
+	running, err := s.Begin(record.Meta{Project: "other", Branch: "dev", Kind: "verify", Source: "manual"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = running // not finished: this process is alive, so it is "running"
+	s.Close()
+
+	r := runCLI(t, "", "history")
+	if r.code != 0 {
+		t.Fatalf("history exit %d: %s", r.code, r.stderr)
+	}
+	for _, want := range []string{failed.ID[:8], "demo", "main", "pre-push", "failed", running.ID[:8], "running", "PROJECT"} {
+		if !strings.Contains(r.stdout, want) {
+			t.Errorf("history output lacks %q:\n%s", want, r.stdout)
+		}
+	}
+	if strings.Contains(r.stdout, failed.ID) {
+		t.Errorf("history should print only the first 8 characters of the id:\n%s", r.stdout)
+	}
+
+	r = runCLI(t, "", "history", "--limit", "1")
+	if strings.Contains(r.stdout, "demo") || !strings.Contains(r.stdout, "other") {
+		t.Errorf("--limit 1 should keep only the newest run:\n%s", r.stdout)
+	}
+
+	r = runCLI(t, "", "logs", failed.ID[:6])
+	if r.code != 0 || !strings.Contains(r.stdout, "hello from the log") {
+		t.Fatalf("logs exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+
+	r = runCLI(t, "", "logs", "zzzz")
+	if r.code == 0 || !strings.Contains(r.stderr, "zzzz") {
+		t.Errorf("unknown prefix: exit %d, stderr %q", r.code, r.stderr)
+	}
+	r = runCLI(t, "", "logs", "")
+	if r.code == 0 {
+		t.Errorf("empty prefix should fail")
+	}
+}
+
+func TestLogsAmbiguousPrefix(t *testing.T) {
+	dataDir, _ := isolate(t)
+	s, err := record.Open(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 17 random hex ids: two of them share their first character.
+	byFirst := map[byte][]string{}
+	for i := 0; i < 17; i++ {
+		run, err := s.Begin(record.Meta{Project: "p", Kind: "verify", Source: "manual"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		run.Finish(0)
+		byFirst[run.ID[0]] = append(byFirst[run.ID[0]], run.ID)
+	}
+	s.Close()
+	for first, ids := range byFirst {
+		if len(ids) < 2 {
+			continue
+		}
+		r := runCLI(t, "", "logs", string(first))
+		if r.code == 0 {
+			t.Fatalf("ambiguous prefix %q should fail", first)
+		}
+		for _, id := range ids {
+			if !strings.Contains(r.stderr, id) {
+				t.Errorf("error should list %s: %q", id, r.stderr)
+			}
+		}
+		return
+	}
+	t.Fatal("no shared prefix found")
+}
+
+func TestHistoryShowsSkippedRun(t *testing.T) {
+	dataDir, _ := isolate(t)
+	repo := t.TempDir()
+	testutil.Git(t, repo, "init", "-q") // NewRepo would isolate again and move HOME
+	chdir(t, repo)
+	t.Setenv("HUGIN_CI_SKIP", "1")
+	if r := runCLI(t, "", "hook", "pre-commit"); r.code != 0 {
+		t.Fatalf("hook exit %d: %s", r.code, r.stderr)
+	}
+	s, err := record.Open(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, err := s.List(10)
+	s.Close()
+	if err != nil || len(runs) != 1 || !runs[0].Skipped {
+		t.Fatalf("runs = %+v, %v; want one skipped run", runs, err)
+	}
+	r := runCLI(t, "", "history")
+	if !strings.Contains(r.stdout, "skipped") || strings.Contains(r.stdout, "passed") {
+		t.Errorf("history should show the run as skipped:\n%s", r.stdout)
+	}
+	r = runCLI(t, "", "logs", runs[0].ID[:8])
+	if !strings.Contains(r.stdout, "HUGIN_CI_SKIP=1") {
+		t.Errorf("log should record the skip:\n%s", r.stdout)
+	}
+}
+
+func TestRunStatus(t *testing.T) {
+	zero, one := 0, 1
+	alive := func(int) bool { return true }
+	dead := func(int) bool { return false }
+	cases := []struct {
+		ri    record.RunInfo
+		alive func(int) bool
+		want  string
+	}{
+		{record.RunInfo{Code: &zero}, dead, "passed"},
+		{record.RunInfo{Code: &zero, Skipped: true}, dead, "skipped"},
+		{record.RunInfo{Code: &one}, dead, "failed"},
+		{record.RunInfo{PID: 42}, alive, "running"},
+		{record.RunInfo{PID: 42}, dead, "interrupted"},
+	}
+	for _, c := range cases {
+		if got := runStatus(c.ri, c.alive); got != c.want {
+			t.Errorf("runStatus(%+v) = %q, want %q", c.ri, got, c.want)
+		}
+	}
+}
+
+func TestPIDAlive(t *testing.T) {
+	if !pidAlive(os.Getpid()) {
+		t.Error("the current process should be alive")
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^$")
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if pidAlive(cmd.Process.Pid) {
+		t.Error("a reaped child should be dead")
+	}
+	if pidAlive(0) || pidAlive(-1) {
+		t.Error("non-positive PIDs are never alive")
+	}
+}
+
+func setLegacy(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	testutil.Git(t, dir, "config", "--global", "hook.outils-ci-commit.command", "outils-ci-hook")
+	testutil.Git(t, dir, "config", "--global", "hook.outils-ci-commit.event", "pre-commit")
+}
+
+func globalConfig(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile(os.Getenv("GIT_CONFIG_GLOBAL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func withTTY(t *testing.T, tty bool) {
+	t.Helper()
+	old := isTerminal
+	isTerminal = func() bool { return tty }
+	t.Cleanup(func() { isTerminal = old })
+}
+
+// installedMark is what the global config holds once hugin-ci is installed
+// with the installed Git: config-based hooks on Git >= 2.54, else the
+// fallback core.hooksPath.
+func installedMark(t *testing.T) string {
+	t.Helper()
+	major, minor, err := gitx.Version(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if major > 2 || (major == 2 && minor >= 54) {
+		return "hugin-ci-push"
+	}
+	return "hooksPath"
+}
+
+func TestInstallNoTTYLegacy(t *testing.T) {
+	isolate(t)
+	setLegacy(t)
+	withTTY(t, false)
+	r := runCLI(t, "", "install")
+	if r.code == 0 {
+		t.Fatalf("expected a failure, stdout %q", r.stdout)
+	}
+	for _, flag := range []string{"--replace-legacy", "--keep-legacy"} {
+		if !strings.Contains(r.stderr, flag) {
+			t.Errorf("stderr should mention %s: %q", flag, r.stderr)
+		}
+	}
+	if strings.Contains(globalConfig(t), "hugin-ci") {
+		t.Error("nothing should be installed")
+	}
+}
+
+func TestInstallTTYLegacyReplace(t *testing.T) {
+	isolate(t)
+	setLegacy(t)
+	withTTY(t, true)
+	r := runCLI(t, "y\n", "install")
+	if r.code != 0 {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+	cfg := globalConfig(t)
+	if strings.Contains(cfg, "outils-ci") || !strings.Contains(cfg, installedMark(t)) {
+		t.Errorf("legacy should be replaced:\n%s", cfg)
+	}
+}
+
+func TestInstallTTYLegacyKeep(t *testing.T) {
+	isolate(t)
+	setLegacy(t)
+	withTTY(t, true)
+	r := runCLI(t, "\n", "install")
+	if r.code != 0 {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+	cfg := globalConfig(t)
+	if !strings.Contains(cfg, "outils-ci") || !strings.Contains(cfg, installedMark(t)) {
+		t.Errorf("legacy should be kept alongside:\n%s", cfg)
+	}
+}
+
+func TestInstallBothLegacyFlagsFail(t *testing.T) {
+	isolate(t)
+	r := runCLI(t, "", "install", "--replace-legacy", "--keep-legacy")
+	if r.code == 0 {
+		t.Fatal("expected a failure")
+	}
+}
+
+func TestInstallRepoFallbackFails(t *testing.T) {
+	isolate(t)
+	r := runCLI(t, "", "install", "--repo", "--fallback")
+	if r.code == 0 || !strings.Contains(r.stderr, "--repo and --fallback") {
+		t.Fatalf("exit %d, stderr %q: want the combination rejected", r.code, r.stderr)
+	}
+	if strings.Contains(globalConfig(t), "hugin-ci") {
+		t.Error("nothing should be installed")
+	}
+}
+
+func TestInstallAndUninstall(t *testing.T) {
+	isolate(t)
+	withTTY(t, false)
+	exe, err := executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := runCLI(t, "", "install", "--fallback")
+	if r.code != 0 {
+		t.Fatalf("install exit %d: %s", r.code, r.stderr)
+	}
+	if !strings.Contains(r.stdout, "fallback") || !strings.Contains(r.stdout, exe) {
+		t.Errorf("install output should give the mode and the exe:\n%s", r.stdout)
+	}
+	r = runCLI(t, "", "uninstall")
+	if r.code != 0 {
+		t.Fatalf("uninstall exit %d: %s", r.code, r.stderr)
+	}
+	if !strings.Contains(r.stdout, "core.hooksPath") {
+		t.Errorf("uninstall should say what it removed:\n%s", r.stdout)
+	}
+	if strings.Contains(globalConfig(t), "hugin-ci") {
+		t.Errorf("config still mentions hugin-ci:\n%s", globalConfig(t))
+	}
+	r = runCLI(t, "", "uninstall")
+	if r.code != 0 || r.stdout == "" {
+		t.Errorf("second uninstall: exit %d, stdout %q", r.code, r.stdout)
+	}
+}
+
+func TestHookPreCommitBlocksSecret(t *testing.T) {
+	_, rec := isolate(t)
+	dir := testutil.NewRepoAt(t, t.TempDir())
+	testutil.Write(t, dir, map[string]string{"config.js": "const key = \"" + fakeKey + "\";\n"})
+	testutil.Git(t, dir, "add", "-A")
+	chdir(t, dir)
+	r := runCLI(t, "", "hook", "pre-commit")
+	if r.code != 1 {
+		t.Fatalf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+	if strings.Contains(r.stdout, fakeKey) {
+		t.Error("the secret must be redacted")
+	}
+	if len(rec.Calls) != 1 || rec.Calls[0][1] != "Secret detected, commit blocked" {
+		t.Errorf("notifications = %v", rec.Calls)
+	}
+	r = runCLI(t, "", "history")
+	if !strings.Contains(r.stdout, "pre-commit") || !strings.Contains(r.stdout, "failed") {
+		t.Errorf("history:\n%s", r.stdout)
+	}
+}
+
+func TestVerifyOutsideRepo(t *testing.T) {
+	isolate(t)
+	chdir(t, t.TempDir())
+	if r := runCLI(t, "", "verify"); r.code == 0 {
+		t.Fatal("verify outside a repository should fail")
+	}
+}
+
+func TestDoctorReportsMissingHooks(t *testing.T) {
+	isolate(t)
+	chdir(t, t.TempDir())
+	r := runCLI(t, "", "doctor")
+	if r.code != 1 {
+		t.Fatalf("exit %d, stdout %q", r.code, r.stdout)
+	}
+	if !strings.Contains(r.stdout, "hugin-ci install") {
+		t.Errorf("doctor should give the fix:\n%s", r.stdout)
+	}
+}
+
+func TestHelpIsLocalizedLANG(t *testing.T) {
+	t.Setenv("LC_ALL", "")
+	t.Setenv("LC_MESSAGES", "")
+	t.Setenv("LANG", "fr_FR.UTF-8")
+	r := runCLI(t, "", "--help")
+	if r.code != 0 {
+		t.Fatalf("exit %d", r.code)
+	}
+	for _, want := range []string{
+		"Installer les hooks Git globaux", // install
+		"Afficher l'historique",           // history
+		"Commandes disponibles",           // usage template
+		"Aide sur une commande",           // help command
+		"aide pour hugin-ci",              // --help flag
+	} {
+		if !strings.Contains(r.stdout, want) {
+			t.Errorf("help lacks %q:\n%s", want, r.stdout)
+		}
+	}
+	if strings.Contains(r.stdout, "completion") || strings.Contains(r.stdout, "pre-commit") {
+		t.Errorf("hidden or disabled commands are listed:\n%s", r.stdout)
+	}
+	r = runCLI(t, "", "install", "--help")
+	if !strings.Contains(r.stdout, "Remplacer les hooks outils-ci") {
+		t.Errorf("install flags are not localized:\n%s", r.stdout)
+	}
+}

@@ -1,0 +1,338 @@
+// Package hook orchestrates a hook run: open the repository, load the
+// configuration, run the planned checks, record the run, print the summary
+// and notify. The history is best effort: its failure only prints a warning,
+// and the exit code always reflects the checks.
+package hook
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/Tefouet/hugin-ci/internal/checks"
+	"github.com/Tefouet/hugin-ci/internal/config"
+	"github.com/Tefouet/hugin-ci/internal/fingerprint"
+	"github.com/Tefouet/hugin-ci/internal/gitx"
+	"github.com/Tefouet/hugin-ci/internal/i18n"
+	"github.com/Tefouet/hugin-ci/internal/notify"
+	"github.com/Tefouet/hugin-ci/internal/record"
+)
+
+// Env is everything a hook run reads from or writes to the outside world.
+type Env struct {
+	Dir, DataDir, ConfigDir string
+	Stdin                   io.Reader
+	Stdout, Stderr          io.Writer
+	Notifier                notify.Notifier
+	Getenv                  func(string) string
+	Version                 string
+}
+
+// mode describes one kind of run.
+type mode struct {
+	kind, source string
+	plan         func(gitx.Repo, config.Config) []checks.Check
+	worktree     bool // warn about uncommitted changes, mark the tree passed on success
+	readCache    bool
+	// notification returns the body to notify, if any, for a run that
+	// failed or not.
+	notification func(cfg config.Config, failed bool) (string, bool)
+}
+
+var (
+	preCommitMode = mode{
+		kind: "pre-commit", source: "git", plan: checks.PreCommit,
+		notification: func(cfg config.Config, failed bool) (string, bool) {
+			return i18n.T("notify.commit.failed"), failed && cfg.Notify != "never"
+		},
+	}
+	prePushMode = mode{
+		kind: "pre-push", source: "git", plan: checks.PrePush,
+		worktree: true, readCache: true, notification: pushNotification,
+	}
+	// verifyMode does not notify: the user is at the terminal, and the fixed
+	// notification copy speaks of a push that is not happening.
+	verifyMode = mode{
+		kind: "verify", source: "manual", plan: checks.PrePush,
+		worktree:     true,
+		notification: func(config.Config, bool) (string, bool) { return "", false },
+	}
+)
+
+func pushNotification(cfg config.Config, failed bool) (string, bool) {
+	if failed {
+		return i18n.T("notify.push.failed"), cfg.Notify != "never"
+	}
+	return i18n.T("notify.push.passed"), cfg.Notify == "always"
+}
+
+// PreCommit runs the pre-commit checks on the staged content.
+func PreCommit(ctx context.Context, e Env) int {
+	repo, cfg, code, ok := setup(ctx, e, true)
+	if !ok {
+		return code
+	}
+	return execute(ctx, e, repo, cfg, preCommitMode)
+}
+
+// Verify runs the pre-push checks on the working tree, without reading the
+// push from stdin and without reading the pass cache. A pass still marks the
+// tree, so pushing it afterwards is cached.
+func Verify(ctx context.Context, e Env) int {
+	repo, cfg, code, ok := setup(ctx, e, false)
+	if !ok {
+		return code
+	}
+	return execute(ctx, e, repo, cfg, verifyMode)
+}
+
+// setup opens the repository and loads the configuration. Outside a
+// repository a hook (quietNotRepo) exits 0 silently; any other failure prints
+// the error and gives exit code 2. The language is initialised from the
+// configuration; messages printed before that use the caller's i18n.Init.
+func setup(ctx context.Context, e Env, quietNotRepo bool) (gitx.Repo, config.Config, int, bool) {
+	repo, err := gitx.Open(ctx, e.Dir)
+	if errors.Is(err, gitx.ErrNotRepo) {
+		if quietNotRepo {
+			return repo, config.Config{}, 0, false
+		}
+		fmt.Fprintln(e.Stderr, i18n.T("hook.err.notrepo", e.Dir))
+		return repo, config.Config{}, 2, false
+	}
+	if err != nil {
+		fmt.Fprintln(e.Stderr, err)
+		return repo, config.Config{}, 2, false
+	}
+	cfg, err := config.Load(repo.Root, e.ConfigDir)
+	if err != nil {
+		fmt.Fprintln(e.Stderr, err)
+		return repo, config.Config{}, 2, false
+	}
+	i18n.Init(cfg.Lang)
+	return repo, cfg, 0, true
+}
+
+// execute runs steps 3 to 10 of the flow for an opened repository.
+func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mode) int {
+	meta := record.Meta{Project: filepath.Base(repo.Root), Branch: repo.Branch(ctx), Kind: m.kind, Source: m.source}
+	getenv := e.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	if getenv("HUGIN_CI_SKIP") == "1" {
+		h := openHistory(e, meta)
+		h.event("", record.StatusSkipped, "HUGIN_CI_SKIP=1")
+		fmt.Fprintln(io.MultiWriter(e.Stdout, h.output()), i18n.T("hook.skipped"))
+		h.finish(0)
+		return 0
+	}
+
+	h := openHistory(e, meta)
+	out := io.MultiWriter(e.Stdout, h.output())
+	if m.worktree && hasUncommittedChanges(ctx, repo) {
+		msg := i18n.T("hook.warn.dirty")
+		fmt.Fprintln(e.Stderr, msg)
+		fmt.Fprintln(h.output(), msg)
+	}
+
+	cs := m.plan(repo, cfg)
+	if len(cs) == 0 {
+		// Nothing to check is not a success worth notifying or caching.
+		fmt.Fprintln(out, i18n.T("hook.noplan"))
+		h.finish(0)
+		return 0
+	}
+	var key string
+	keyOK := false
+	if m.worktree {
+		// A fingerprint error is a cache miss: run the checks, mark nothing.
+		k, err := fingerprint.Worktree(ctx, repo, cfg.Hash()+"|"+e.Version)
+		key, keyOK = k, err == nil
+	}
+	if m.readCache && keyOK && h.passed(key) {
+		for _, c := range cs {
+			h.event(c.ID, record.StatusCached, "")
+		}
+		fmt.Fprintln(out, i18n.T("hook.cached"))
+		sendNotification(e, cfg, m, false)
+		h.finish(0)
+		return 0
+	}
+
+	for _, c := range cs {
+		h.event(c.ID, record.StatusPlanned, "")
+	}
+	rep := checks.RunAll(ctx, cs, out, func(id string, st checks.Status, reason string) {
+		h.event(id, recordStatus(st), reason)
+	})
+	writeSummary(out, rep)
+
+	code := 0
+	if rep.Blocking(cfg.Strict) {
+		code = 1
+	}
+	if allPassed(rep) && m.worktree && keyOK {
+		h.markPassed(key)
+	}
+	sendNotification(e, cfg, m, code != 0)
+	h.finish(code)
+	return code
+}
+
+// allPassed reports whether the run is a real success worth caching: a
+// non-empty plan where every check passed. A not-run check (missing tool) is
+// not a pass even when it is not blocking, so installing the tool later takes
+// effect on the next push.
+func allPassed(rep checks.Report) bool {
+	if len(rep.Results) == 0 {
+		return false
+	}
+	for _, r := range rep.Results {
+		if r.Outcome.Status != checks.Passed {
+			return false
+		}
+	}
+	return true
+}
+
+// hasUncommittedChanges reports changes to tracked files. An error counts as
+// no change: the warning is informative only.
+func hasUncommittedChanges(ctx context.Context, repo gitx.Repo) bool {
+	out, err := repo.Git(ctx, "--no-optional-locks", "status", "--porcelain", "--untracked-files=no")
+	return err == nil && len(out) > 0
+}
+
+// sendNotification notifies per the mode and cfg.Notify. Errors are ignored.
+func sendNotification(e Env, cfg config.Config, m mode, failed bool) {
+	if e.Notifier == nil {
+		return
+	}
+	if body, ok := m.notification(cfg, failed); ok {
+		_ = e.Notifier.Notify(i18n.T("notify.title"), body)
+	}
+}
+
+func recordStatus(st checks.Status) record.Status {
+	switch st {
+	case checks.Passed:
+		return record.StatusPassed
+	case checks.Failed:
+		return record.StatusFailed
+	case checks.NotRun:
+		return record.StatusNotRun
+	case checks.Cached:
+		return record.StatusCached
+	case checks.Started:
+		return record.StatusStarted
+	default:
+		return record.StatusFailed
+	}
+}
+
+// summaryMark is the leading mark of a summary line. A cached check passed.
+func summaryMark(st checks.Status) string {
+	switch st {
+	case checks.Passed, checks.Cached:
+		return "✓"
+	case checks.NotRun:
+		return "–"
+	default:
+		return "✗"
+	}
+}
+
+// writeSummary prints one line per check, in plan order.
+func writeSummary(out io.Writer, rep checks.Report) {
+	if len(rep.Results) == 0 {
+		return
+	}
+	fmt.Fprintln(out)
+	for _, r := range rep.Results {
+		dur := r.Duration.Round(100 * time.Millisecond).String()
+		fmt.Fprintln(out, i18n.T("hook.summary.line", summaryMark(r.Outcome.Status), r.Check.Title, dur))
+	}
+}
+
+// history wraps the record store. When the store cannot be opened or the run
+// cannot begin, it degrades to a no-op after one warning on stderr. Its
+// methods are safe for concurrent use.
+type history struct {
+	mu     sync.Mutex
+	stderr io.Writer
+	store  *record.Store // nil when unavailable
+	run    *record.Run   // nil when unavailable
+}
+
+func openHistory(e Env, m record.Meta) *history {
+	h := &history{stderr: e.Stderr}
+	s, err := record.Open(e.DataDir)
+	if err != nil {
+		h.warn(err)
+		return h
+	}
+	r, err := s.Begin(m)
+	if err != nil {
+		h.warn(err)
+		s.Close()
+		return h
+	}
+	h.store, h.run = s, r
+	return h
+}
+
+func (h *history) warn(err error) {
+	fmt.Fprintln(h.stderr, i18n.T("hook.warn.history", err))
+}
+
+func (h *history) output() io.Writer {
+	if h.run == nil {
+		return io.Discard
+	}
+	return h.run.Output()
+}
+
+func (h *history) event(check string, st record.Status, reason string) {
+	if h.run == nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.run.Event(check, st, reason)
+}
+
+func (h *history) passed(key string) bool {
+	if h.store == nil {
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.store.Passed(key)
+}
+
+func (h *history) markPassed(key string) {
+	if h.store == nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	_ = h.store.MarkPassed(key) // a lost cache entry only costs a rerun
+}
+
+// finish records the exit code and closes the store.
+func (h *history) finish(code int) {
+	if h.run == nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := h.run.Finish(code); err != nil {
+		h.warn(err)
+	}
+	h.store.Close()
+	h.run, h.store = nil, nil
+}

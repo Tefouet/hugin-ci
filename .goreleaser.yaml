@@ -1,0 +1,69 @@
+# GoReleaser configuration (schema version 2).
+# Release: tag vX.Y.Z, then run `goreleaser release --clean`.
+version: 2
+
+project_name: hugin-ci
+
+before:
+  hooks:
+    - go mod tidy
+    - go test ./...
+
+builds:
+  - id: hugin-ci
+    main: ./cmd/hugin-ci
+    binary: hugin-ci
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/Tefouet/hugin-ci/internal/cli.Version={{.Version}}
+
+archives:
+  - id: hugin-ci
+    ids:
+      - hugin-ci
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE*
+      - README*
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+
+# Homebrew tap: fill in the tap repository, then uncomment.
+# homebrew_casks:
+#   - name: hugin-ci
+#     repository:
+#       owner: Tefouet
+#       name: ""          # e.g. homebrew-tap
+#     homepage: https://github.com/Tefouet/hugin-ci
+#     description: Local CI through global Git hooks
+#     license: MIT
+
+# Scoop bucket: fill in the bucket repository, then uncomment.
+# scoops:
+#   - name: hugin-ci
+#     repository:
+#       owner: Tefouet
+#       name: ""          # e.g. scoop-bucket
+#     homepage: https://github.com/Tefouet/hugin-ci
+#     description: Local CI through global Git hooks
+#     license: MIT

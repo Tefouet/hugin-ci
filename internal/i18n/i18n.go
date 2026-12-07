@@ -1,0 +1,83 @@
+// Package i18n provides the English/French message catalogs used for every
+// user-facing string.
+package i18n
+
+import (
+	"embed"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+)
+
+//go:embed locales/*.json
+var catalogFS embed.FS
+
+var (
+	mu       sync.RWMutex
+	lang     = "en"
+	messages = map[string]string{}
+)
+
+// Init selects the language and loads its catalog. Detection order:
+// override, LC_ALL, LC_MESSAGES, LANG, then the OS preference.
+// Any value starting with "fr" selects French, everything else English.
+func Init(override string) {
+	l := normalize(detect(override))
+	cat := load(l)
+	mu.Lock()
+	lang, messages = l, cat
+	mu.Unlock()
+}
+
+// Lang returns the active language, "en" or "fr".
+func Lang() string {
+	mu.RLock()
+	defer mu.RUnlock()
+	return lang
+}
+
+// T returns the message for key formatted with args (fmt.Sprintf).
+// An unknown key returns the key itself.
+func T(key string, args ...any) string {
+	mu.RLock()
+	msg, ok := messages[key]
+	mu.RUnlock()
+	if !ok {
+		return key
+	}
+	if len(args) == 0 {
+		return msg
+	}
+	return fmt.Sprintf(msg, args...)
+}
+
+func detect(override string) string {
+	if override != "" {
+		return override
+	}
+	for _, name := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+		if v := os.Getenv(name); v != "" {
+			return v
+		}
+	}
+	return osLanguage()
+}
+
+func normalize(v string) string {
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(v)), "fr") {
+		return "fr"
+	}
+	return "en"
+}
+
+func load(l string) map[string]string {
+	cat := map[string]string{}
+	data, err := catalogFS.ReadFile("locales/" + l + ".json")
+	if err != nil {
+		return cat
+	}
+	_ = json.Unmarshal(data, &cat)
+	return cat
+}
