@@ -139,5 +139,7 @@
   "logs.err.args": "give one run id or id prefix (see hugin-ci history)",
   "logs.err.unknown": "no run matches %q (see hugin-ci history)",
   "logs.err.ambiguous": "%q matches several runs, give more characters:\n  %s",
-  "logs.err.read": "cannot read the log of run %s: %v"
+  "logs.err.read": "cannot read the log of run %s: %v",
+  "quality.coverage.none": "no coverage report found",
+  "quality.coverage.stale": "coverage report %s is older than this run, ignored"
 }

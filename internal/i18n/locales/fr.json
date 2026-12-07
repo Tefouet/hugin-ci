@@ -139,5 +139,7 @@
   "logs.err.args": "indiquez un id d'exécution ou son début (voir hugin-ci history)",
   "logs.err.unknown": "aucune exécution ne correspond à %q (voir hugin-ci history)",
   "logs.err.ambiguous": "%q correspond à plusieurs exécutions, donnez plus de caractères :\n  %s",
-  "logs.err.read": "impossible de lire le journal de l'exécution %s : %v"
+  "logs.err.read": "impossible de lire le journal de l'exécution %s : %v",
+  "quality.coverage.none": "aucun rapport de couverture trouvé",
+  "quality.coverage.stale": "le rapport de couverture %s est antérieur à cette exécution, ignoré"
 }

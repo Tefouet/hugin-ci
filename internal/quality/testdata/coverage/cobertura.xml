@@ -1,0 +1,18 @@
+<?xml version="1.0" ?>
+<coverage version="5">
+  <sources>
+    <source>/abs/root/pkg</source>
+  </sources>
+  <packages>
+    <package name="pkg">
+      <classes>
+        <class name="m" filename="m.py">
+          <lines>
+            <line number="1" hits="2"/>
+            <line number="2" hits="0"/>
+          </lines>
+        </class>
+      </classes>
+    </package>
+  </packages>
+</coverage>
