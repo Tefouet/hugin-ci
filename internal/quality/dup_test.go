@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func texts(toks []Token) []string {
@@ -76,12 +77,42 @@ func TestNewDuplicateCopiedFunction(t *testing.T) {
 
 func TestExistingDuplicationIgnored(t *testing.T) {
 	a := "package a\n\n" + fn("f", dupFn)
-	b := "package a\n\n" + fn("f", dupFn) + "var z = 1\n"
-	cur := map[string][]byte{"a.go": []byte(a), "b.go": []byte(b)}
-	base := map[string][]byte{"a.go": []byte(a), "b.go": []byte(strings.Replace(b, "var z = 1", "var z = 2", 1))}
-	last := strings.Count(b, "\n")
-	if blocks := NewDuplicates(cur, base, map[string][]int{"b.go": {last}}, 50); len(blocks) != 0 {
+	cur := map[string][]byte{"a.go": []byte(a), "b.go": []byte(a)}
+	base := map[string][]byte{"a.go": []byte(a), "b.go": []byte(a)}
+	// A line inside the copied function is "changed", yet the copy exists at base.
+	if blocks := NewDuplicates(cur, base, map[string][]int{"b.go": {10}}, 50); len(blocks) != 0 {
 		t.Fatalf("blocks = %+v, want none", blocks)
+	}
+}
+
+func TestThirdCopyReported(t *testing.T) {
+	a := "package a\n\n" + fn("f", dupFn)
+	base := map[string][]byte{"a.go": []byte(a), "b.go": []byte(a)}
+	cur := map[string][]byte{"a.go": []byte(a), "b.go": []byte(a), "c.go": []byte(a)}
+	blocks := NewDuplicates(cur, base, map[string][]int{"c.go": lines(1, 30)}, 50)
+	if len(blocks) != 1 || blocks[0].File != "c.go" {
+		t.Fatalf("blocks = %+v, want one in c.go", blocks)
+	}
+}
+
+func TestRepetitiveFileIsFast(t *testing.T) {
+	src := []byte(strings.Repeat("x = 1\n", 30000))
+	start := time.Now()
+	NewDuplicates(map[string][]byte{"a.py": src}, map[string][]byte{"a.py": src}, map[string][]int{"a.py": lines(1, 30000)}, 50)
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("took %v", d)
+	}
+}
+
+func TestTokenizeRustLifetimes(t *testing.T) {
+	toks := Tokenize([]byte("fn f<'a>(x: &'a str) {}\nfn g<'b>() {}\nlet s = \"open\nz"))
+	want := "[fn f < ' a > ( x : & ' a str ) { } fn g < ' b > ( ) { } let s = \" open z]"
+	if got := fmt.Sprint(texts(toks)); got != want {
+		t.Fatalf("texts = %s\nwant    %s", got, want)
+	}
+	last := toks[len(toks)-1]
+	if last.Text != "z" || last.Line != 4 {
+		t.Fatalf("last token = %+v, want z on line 4", last)
 	}
 }
 

@@ -55,15 +55,12 @@ func Tokenize(src []byte) []Token {
 			line += strings.Count(s[i:stop], "\n")
 			i = stop
 		case r == '"' || r == '\'' || r == '`':
-			j := i + 1
-			for j < len(s) && rune(s[j]) != r {
-				if s[j] == '\\' && r != '`' && j+1 < len(s) {
-					j++
-				}
-				j++
-			}
-			if j < len(s) {
-				j++
+			j := quoteEnd(s, i)
+			if j == i+1 {
+				// Not a string: a lifetime tick or an unterminated quote.
+				toks = append(toks, Token{s[i : i+1], line})
+				i++
+				continue
 			}
 			toks = append(toks, Token{s[i:j], line})
 			line += strings.Count(s[i:j], "\n")
@@ -85,6 +82,44 @@ func Tokenize(src []byte) []Token {
 		}
 	}
 	return toks
+}
+
+// quoteEnd returns the end of the string literal starting at s[i], or i+1
+// when the quote does not open one. Only backtick and triple-quoted strings
+// may span lines; "..." and '...' end at an unescaped newline (unterminated
+// means not a string). A ' directly followed by an identifier that is not
+// closed by ' right after it is a Rust lifetime, not a string.
+func quoteEnd(s string, i int) int {
+	q := s[i]
+	if q != '`' && strings.HasPrefix(s[i:], strings.Repeat(string(q), 3)) {
+		if e := strings.Index(s[i+3:], s[i:i+3]); e >= 0 {
+			return i + 3 + e + 3
+		}
+		return i + 1
+	}
+	if q == '\'' && i+1 < len(s) && isWordRune(rune(s[i+1])) {
+		j := i + 1
+		for j < len(s) && isWordRune(rune(s[j])) {
+			j++
+		}
+		if j >= len(s) || s[j] != '\'' {
+			return i + 1
+		}
+	}
+	for j := i + 1; j < len(s); j++ {
+		switch {
+		case s[j] == q:
+			return j + 1
+		case s[j] == '\\' && q != '`' && j+1 < len(s) && s[j+1] != '\n':
+			j++
+		case s[j] == '\n' && q != '`':
+			return i + 1
+		}
+	}
+	if q == '`' {
+		return len(s)
+	}
+	return i + 1
 }
 
 func isWordRune(r rune) bool {
@@ -227,6 +262,13 @@ func NewDuplicates(cur, base map[string][]byte, changed map[string][]int, minTok
 	curFiles := loadDupFiles(cur, minTokens)
 	curOcc := occurrences(curFiles)
 	baseOcc := occurrences(loadDupFiles(base, minTokens))
+	curCount, baseCount := map[uint64]int{}, map[uint64]int{}
+	for h, o := range curOcc {
+		curCount[h] = countOcc(o, minTokens)
+	}
+	for h, o := range baseOcc {
+		baseCount[h] = countOcc(o, minTokens)
+	}
 
 	names := make([]string, 0, len(curFiles))
 	for n := range curFiles {
@@ -243,14 +285,14 @@ func NewDuplicates(cur, base map[string][]byte, changed map[string][]int, minTok
 		dup := make([]bool, len(f.toks))
 		fresh := make([]bool, len(f.hashes))
 		for i, h := range f.hashes {
-			c := countOcc(curOcc[h], minTokens)
+			c := curCount[h]
 			if c < 2 {
 				continue
 			}
 			for k := i; k < i+minTokens; k++ {
 				dup[k] = true
 			}
-			fresh[i] = countOcc(baseOcc[h], minTokens) < c
+			fresh[i] = baseCount[h] < c
 		}
 		changedSet := map[int]bool{}
 		for _, l := range changed[name] {
