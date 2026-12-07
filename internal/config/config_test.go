@@ -177,3 +177,80 @@ func TestHash(t *testing.T) {
 		t.Fatal("hash must change with the config")
 	}
 }
+
+func TestQualityDefaults(t *testing.T) {
+	cfg := mustLoad(t, "", "")
+	q := cfg.Quality
+	if q.Coverage != 80 || q.Complexity != 12 || q.Duplication != 50 || !q.DeadCode || len(q.Ignore) != 4 {
+		t.Fatalf("quality defaults = %+v", q)
+	}
+	if len(q.CoverageReports) != 0 {
+		t.Fatalf("coverage reports = %v", q.CoverageReports)
+	}
+	if cfg.Budgets.Tests != 0 || len(cfg.Budgets.Files) != 0 {
+		t.Fatalf("budgets must be zero: %+v", cfg.Budgets)
+	}
+}
+
+func TestQualityOverride(t *testing.T) {
+	cfg := mustLoad(t, "", "quality: {coverage: 0, deadcode: false}\n")
+	q := cfg.Quality
+	if q.Coverage != 0 || q.DeadCode || q.Complexity != 12 {
+		t.Fatalf("quality = %+v", q)
+	}
+	cfg = mustLoad(t, "", "quality: {ignore: [gen/**], coverage_reports: [cov.out]}\n")
+	if !reflect.DeepEqual(cfg.Quality.Ignore, []string{"gen/**"}) ||
+		!reflect.DeepEqual(cfg.Quality.CoverageReports, []string{"cov.out"}) {
+		t.Fatalf("lists must replace: %+v", cfg.Quality)
+	}
+}
+
+func TestBudgetsParse(t *testing.T) {
+	cfg := mustLoad(t, "", "budgets: {tests: 90s, files: [{path: \"bin/*\", max: 2MB}]}\n")
+	if cfg.Budgets.Tests != 90*time.Second {
+		t.Fatalf("tests = %v", cfg.Budgets.Tests)
+	}
+	want := []FileBudget{{Path: "bin/*", MaxBytes: 2 << 20}}
+	if !reflect.DeepEqual(cfg.Budgets.Files, want) {
+		t.Fatalf("files = %+v", cfg.Budgets.Files)
+	}
+}
+
+func TestParseSize(t *testing.T) {
+	for in, want := range map[string]int64{"512": 512, "10B": 10, "250KB": 250 << 10, "1MB": 1 << 20} {
+		got, err := parseSize(in)
+		if err != nil || got != want {
+			t.Errorf("parseSize(%q) = %d, %v; want %d", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", "12XB", "KB", "-1", "1.5MB"} {
+		if _, err := parseSize(in); err == nil {
+			t.Errorf("parseSize(%q): want error", in)
+		}
+	}
+}
+
+func TestQualityInvalid(t *testing.T) {
+	for _, body := range []string{
+		"quality: {coverage: 120}\n",
+		"quality: {coverage: -1}\n",
+		"quality: {complexity: -3}\n",
+		"quality: {duplication: -1}\n",
+		"budgets: {files: [{path: \"a\", max: 12XB}]}\n",
+		"budgets: {tests: abc}\n",
+	} {
+		r, u, _, repoFile := layout(t, "", body)
+		_, err := Load(r, u)
+		if err == nil || !strings.Contains(err.Error(), repoFile) {
+			t.Errorf("%q: err = %v", body, err)
+		}
+	}
+}
+
+func TestHashChangesWithQuality(t *testing.T) {
+	a := mustLoad(t, "", "")
+	b := mustLoad(t, "", "quality: {complexity: 20}\n")
+	if a.Hash() == b.Hash() {
+		t.Fatal("hash must change with Quality.Complexity")
+	}
+}

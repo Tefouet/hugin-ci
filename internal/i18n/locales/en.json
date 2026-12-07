@@ -8,6 +8,8 @@
   "config.err.commits": "%s: push.mode \"commits\" is not available yet (planned for phase 2)",
   "config.err.pushmode": "%s: invalid push.mode %q (expected worktree)",
   "config.err.timeout": "%s: invalid timeout %q (expected a positive duration such as 15m)",
+  "config.err.quality": "%s: invalid %s %q (expected a valid value, see the documentation)",
+  "config.err.size": "%s: invalid size %q (expected a number, optionally followed by B, KB or MB)",
   "secrets.err.config": "%s: invalid Gitleaks configuration: %v",
   "secrets.err.default": "cannot load the default Gitleaks configuration: %v",
   "secrets.err.ignore": "%s: cannot read the Gitleaks ignore file: %v",
