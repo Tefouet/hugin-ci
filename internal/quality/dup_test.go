@@ -124,6 +124,38 @@ func TestTokenizeSingleQuotedStrings(t *testing.T) {
 	}
 }
 
+func TestShortCopyIgnored(t *testing.T) {
+	a := "package a\n\n" + fn("f", 6) // 30 tokens
+	cur := map[string][]byte{"a.go": []byte(a), "b.go": []byte(a)}
+	if blocks := NewDuplicates(cur, nil, map[string][]int{"b.go": lines(1, 20)}, 50); len(blocks) != 0 {
+		t.Fatalf("blocks = %+v, want none", blocks)
+	}
+}
+
+func TestNoBaseAllNew(t *testing.T) {
+	a := "package a\n\n" + fn("f", dupFn)
+	cur := map[string][]byte{"a.go": []byte(a), "b.go": []byte(a)}
+	changed := map[string][]int{"a.go": lines(1, 30), "b.go": lines(1, 30)}
+	blocks := NewDuplicates(cur, nil, changed, 50)
+	if len(blocks) != 2 || blocks[0].File != "a.go" || blocks[1].File != "b.go" {
+		t.Fatalf("blocks = %+v, want one per file sorted", blocks)
+	}
+	if blocks[0].OtherFile != "b.go" || blocks[1].OtherFile != "a.go" {
+		t.Fatalf("other files = %q %q", blocks[0].OtherFile, blocks[1].OtherFile)
+	}
+	if blocks[0].Fingerprint != blocks[1].Fingerprint {
+		t.Fatal("identical blocks must share a fingerprint")
+	}
+}
+
+func TestUnchangedBlockNotReported(t *testing.T) {
+	a := "package a\n\n" + fn("f", dupFn)
+	cur := map[string][]byte{"a.go": []byte(a), "b.go": []byte(a)}
+	if blocks := NewDuplicates(cur, nil, map[string][]int{"b.go": {99}}, 50); len(blocks) != 0 {
+		t.Fatalf("blocks = %+v, want none (changed line elsewhere)", blocks)
+	}
+}
+
 func TestSameFileDuplicate(t *testing.T) {
 	a := "package a\n\n" + fn("f", dupFn) + fn("f", dupFn)
 	cur := map[string][]byte{"a.go": []byte(a)}
