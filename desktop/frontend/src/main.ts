@@ -6,6 +6,7 @@ import { historyView } from "./history";
 import { initStrings, t } from "./i18n";
 import { renderLive } from "./live";
 import { projectsView } from "./projects";
+import { qualityView } from "./quality";
 import { workflowsView } from "./workflows";
 import { button, el, errorText, notice, tickClocks } from "./ui";
 
@@ -24,10 +25,13 @@ async function start() {
   let history: ReturnType<typeof historyView> | undefined;
   let projects: ReturnType<typeof projectsView> | undefined;
   let workflows: ReturnType<typeof workflowsView> | undefined;
+  let quality: ReturnType<typeof qualityView> | undefined;
 
   function open(next: Page) {
     history?.close();
     workflows?.close();
+    quality?.close();
+    quality = undefined;
     workflows = undefined;
     history = undefined;
     projects = undefined;
@@ -39,13 +43,13 @@ async function start() {
     if (page === "history") history = historyView(main, snapshot);
     else if (page === "projects") projects = projectsView(main, canStop);
     else if (page === "workflows") workflows = workflowsView(main, canStop, snapshot);
+    else if (page === "quality") quality = qualityView(main);
     else if (snapshot) renderLive(main, snapshot);
   }
 
   for (const name of pages) {
     const item = button(t("app.nav." + name), () => { if (page !== name) open(name); });
     item.dataset.page = name;
-    item.disabled = name === "quality";
     if (name === "live") item.append(count);
     nav.append(item);
   }
@@ -63,7 +67,11 @@ async function start() {
 
   Events.On(event.Live, e => update(e.data));
   Events.On(event.LogTick, () => history?.logTick());
-  Events.On(event.Projects, () => { void projects?.refresh(); void workflows?.refresh(); });
+  Events.On(event.Projects, () => {
+    void projects?.refresh();
+    void workflows?.refresh();
+    void quality?.refresh();
+  });
   // Subscribe first. A newer event can arrive while the initial call is pending.
   const initial = await App.Live();
   if (!snapshot) update(initial);

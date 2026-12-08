@@ -474,6 +474,17 @@ its log. In Projects, add a repository folder and choose **Run check** to start
 `hugin-ci verify`. The app can stop only checks it started. The Stop action is
 currently unavailable on Windows.
 
+In **Workflows**, select a file to see its job dependencies and the problems
+reported by Actionlint. Select a job for its steps and diagnostics. To run the
+workflow locally, choose an event and select **Run with act**. This requires
+`act` on your `PATH` and a running Docker engine.
+
+In **Quality**, the chart shows the last 100 scans, with a line for each
+profile. Gaps mark missing scores or changes in the measured parts or languages.
+Below the chart, inspect the latest scan’s score breakdown and TODO/FIXME count.
+Choose **Open report** to read its HTML report when available, or **Run scan**
+to start a scan with the project’s configured profile.
+
 The app stores repository roots in the `projects` array of `desktop.json` in
 the data directory. Set the optional `cli` field to an absolute path to the
 `hugin-ci` executable to override lookup on `PATH`.

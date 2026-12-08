@@ -501,6 +501,19 @@ Projets, ajoutez le dossier d’un dépôt et lancez une vérification pour exé
 `hugin-ci verify`. L’application peut arrêter uniquement les vérifications
 qu’elle a lancées. Cette action est encore indisponible sous Windows.
 
+Dans **Workflows**, sélectionnez un fichier pour voir les dépendances entre
+les jobs et les problèmes signalés par Actionlint. Sélectionnez un job pour
+consulter ses étapes et ses diagnostics. Pour exécuter le workflow localement,
+choisissez un événement, puis **Exécuter avec act**. Il faut que `act` soit
+accessible dans le `PATH` et que le moteur Docker soit en cours d’exécution.
+
+Dans **Qualité**, le graphique présente les 100 dernières analyses, avec une
+courbe par profil. Une courbe s’interrompt lorsqu’un score manque ou que les
+composantes ou les langages mesurés changent. Sous le graphique figurent le
+détail du dernier score et le nombre de TODO/FIXME. Choisissez **Ouvrir le
+rapport** pour consulter le rapport HTML s’il est disponible, ou **Lancer une
+analyse** pour utiliser le profil configuré pour le projet.
+
 L’application conserve les racines des dépôts dans le tableau `projects` du
 fichier `desktop.json`, dans le répertoire de données. Le champ facultatif
 `cli` accepte un chemin absolu vers l’exécutable `hugin-ci` et a priorité sur
