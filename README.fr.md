@@ -497,7 +497,7 @@ cd desktop
 wails3 build
 ```
 
-Sur macOS, l’exécutable se trouve dans `desktop/bin/hugin-ci`. Seule la
+Sur macOS, l’exécutable se trouve dans `desktop/bin/hugin-ci-desktop`. Seule la
 compilation sur macOS a été vérifiée.
 
 ## Commandes

@@ -9,6 +9,8 @@
 			"FileDescription": "hugin-ci",
 			"LegalCopyright": "Copyright (c) 2026 Tefouet",
 			"ProductName": "hugin-ci",
+			"InternalName": "hugin-ci-desktop",
+			"OriginalFilename": "hugin-ci-desktop.exe",
 			"Comments": "hugin-ci"
 		}
 	}

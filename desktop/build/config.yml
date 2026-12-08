@@ -2,6 +2,7 @@ version: '3'
 
 info:
   companyName: Tefouet
+  # BINARY_NAME in ../Taskfile.yml sets the executable independently of this display name.
   productName: hugin-ci
   productIdentifier: io.github.tefouet.hugin-ci
   description: hugin-ci

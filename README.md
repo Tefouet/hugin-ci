@@ -468,7 +468,7 @@ cd desktop
 wails3 build
 ```
 
-On macOS the executable is `desktop/bin/hugin-ci`. Only the macOS build has
+On macOS the executable is `desktop/bin/hugin-ci-desktop`. Only the macOS build has
 been verified.
 
 ## Commands

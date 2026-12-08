@@ -2,6 +2,7 @@ version: '3'
 
 vars:
   APP_NAME: "hugin-ci"
+  BINARY_NAME: "hugin-ci-desktop"
   BIN_DIR: "bin"
   VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
   # Target OS for build/package/run. Defaults to the host OS, and is overridden

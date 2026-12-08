@@ -6,7 +6,7 @@
         <key>CFBundleName</key>
             <string>hugin-ci</string>
         <key>CFBundleExecutable</key>
-            <string>hugin-ci</string>
+            <string>hugin-ci-desktop</string>
         <key>CFBundleIdentifier</key>
             <string>io.github.tefouet.hugin-ci</string>
         <key>CFBundleVersion</key>
