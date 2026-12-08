@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -211,12 +212,13 @@ func TestConfigError(t *testing.T) {
 
 // markerRepo is a repository whose only check is the go language check,
 // replaced by a shell command that appends a line to a marker file outside
-// the repository. It returns the repo and the marker path.
+// the repository, with a quality gate that passes on its files. It returns
+// the repo and the marker path.
 func markerRepo(t *testing.T, extraCfg string) (string, string) {
 	t.Helper()
 	dir := testutil.NewRepo(t)
 	marker := filepath.Join(t.TempDir(), "marker")
-	cfg := "commands:\n  go: ['echo run>> \"" + marker + "\"']\n" + extraCfg
+	cfg := "commands:\n  go: ['echo run>> \"" + marker + "\"']\n" + gateCfg + extraCfg
 	testutil.Commit(t, dir, map[string]string{
 		"go.mod":        "module example.com/m\n\ngo 1.26\n",
 		".hugin-ci.yml": cfg,
@@ -294,7 +296,8 @@ func TestPrePushCache(t *testing.T) {
 	// The test reads HUGIN_TEST_NONCE so that Go's own test cache cannot
 	// replay a result: only hugin-ci's cache may prevent the second run.
 	testutil.Commit(t, dir, map[string]string{
-		"go.mod": "module example.com/m\n\ngo 1.26\n",
+		"go.mod":        "module example.com/m\n\ngo 1.26\n",
+		".hugin-ci.yml": "disable: [quality]\n", // phase 1 cache, without the gate
 		"m_test.go": fmt.Sprintf(`package m
 
 import (
@@ -528,7 +531,7 @@ func TestStrictNotRun(t *testing.T) {
 			}
 			r := wantOneRun(t, h.env.DataDir, tc.code)
 			got := eventStatuses(t, h.env.DataDir, r.ID)
-			if len(got) == 0 || got[len(got)-1] != "python:not_run" {
+			if !slices.Contains(got, "python:not_run") {
 				t.Errorf("events = %v", got)
 			}
 			if tc.strict {
@@ -550,7 +553,7 @@ func TestStrictNotRun(t *testing.T) {
 				t.Fatalf("runs = %+v", list)
 			}
 			got = eventStatuses(t, h.env.DataDir, list[0].ID)
-			if len(got) == 0 || got[len(got)-1] != "python:not_run" {
+			if !slices.Contains(got, "python:not_run") {
 				t.Errorf("second push events = %v", got)
 			}
 		})
@@ -577,9 +580,10 @@ func TestVerify(t *testing.T) {
 		t.Errorf("runs = %+v", list)
 	}
 
-	// Verify marks the tree passed, so a push of the same tree is cached.
+	// Verify marks the tree passed, gate included, so a push of the same
+	// tree (HEAD, same base) is cached.
 	h.stdout.Reset()
-	h.env.Stdin = strings.NewReader("refs/heads/main 1111111111111111111111111111111111111111 refs/heads/main " + zeros + "\n")
+	h.env.Stdin = strings.NewReader(pushLine("main", testutil.Git(t, dir, "rev-parse", "HEAD"), zeros))
 	if code := PrePush(context.Background(), h.env); code != 0 {
 		t.Fatalf("push = %d", code)
 	}
@@ -590,7 +594,7 @@ func TestVerify(t *testing.T) {
 
 func TestEmptyPlanNoChecksApply(t *testing.T) {
 	dir := testutil.NewRepo(t)
-	testutil.Commit(t, dir, map[string]string{"README.md": "hi\n", ".hugin-ci.yml": "notify: always\n"})
+	testutil.Commit(t, dir, map[string]string{"README.md": "hi\n", ".hugin-ci.yml": "notify: always\ndisable: [quality]\n"})
 	for _, run := range []struct {
 		name string
 		fn   func(context.Context, Env) int
@@ -619,5 +623,166 @@ func TestSkippedMapping(t *testing.T) {
 	}
 	if allPassed(checks.Report{Results: []checks.Result{{Outcome: checks.Outcome{Status: checks.Skipped}}}}) {
 		t.Fatal("Skipped must not count as a pass")
+	}
+}
+
+// complexGo is a Go file whose only function has a cyclomatic complexity of
+// 16, above the default threshold of 12.
+func complexGo() string {
+	var b strings.Builder
+	b.WriteString("package m\n\nfunc Busy(x int) int {\n\tn := 0\n")
+	for i := 0; i < 15; i++ {
+		fmt.Fprintf(&b, "\tif x > %d {\n\t\tn++\n\t}\n", i)
+	}
+	b.WriteString("\treturn n\n}\n")
+	return b.String()
+}
+
+// gateCfg keeps the gate free of external tools: no coverage report and no
+// dead-code tool are needed, and Go complexity uses the built-in measurer.
+const gateCfg = "quality:\n  coverage: 0\n  deadcode: false\n"
+
+// pushLine is one pre-push stdin line for refs/heads/<branch>.
+func pushLine(branch, local, remote string) string {
+	return "refs/heads/" + branch + " " + local + " refs/heads/" + branch + " " + remote + "\n"
+}
+
+func TestPrePushBlocksComplexity(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{
+		"go.mod":        "module example.com/m\n\ngo 1.26\n",
+		".hugin-ci.yml": "disable: [go]\n" + gateCfg,
+		"m.go":          "package m\n\nfunc Simple() int { return 1 }\n",
+	})
+	base := testutil.Git(t, dir, "rev-parse", "HEAD")
+	testutil.Git(t, dir, "update-ref", "refs/remotes/origin/main", base)
+	testutil.Commit(t, dir, map[string]string{"busy.go": complexGo()})
+	head := testutil.Git(t, dir, "rev-parse", "HEAD")
+
+	h := newHarness(t, dir)
+	h.env.Stdin = strings.NewReader(pushLine("main", head, zeros))
+	if code := PrePush(context.Background(), h.env); code != 1 {
+		t.Fatalf("code = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if !strings.Contains(h.stdout.String(), "complexity") || !strings.Contains(h.stdout.String(), "busy.go") {
+		t.Errorf("stdout lacks the complexity violation:\n%s", h.stdout)
+	}
+	if !strings.Contains(h.stdout.String(), base[:7]) {
+		t.Errorf("gate not measured against origin/main %s:\n%s", base[:7], h.stdout)
+	}
+	if !strings.Contains(h.stdout.String(), "✗ "+i18n.T("quality.title")) {
+		t.Errorf("summary lacks the failed gate line:\n%s", h.stdout)
+	}
+	want := [2]string{"hugin-ci", "Checks failed, push blocked"}
+	if len(h.rec.Calls) != 1 || h.rec.Calls[0] != want {
+		t.Errorf("notifications = %q", h.rec.Calls)
+	}
+	r := wantOneRun(t, h.env.DataDir, 1)
+	got := eventStatuses(t, h.env.DataDir, r.ID)
+	if len(got) == 0 || got[len(got)-1] != "quality:failed" {
+		t.Errorf("events = %v", got)
+	}
+}
+
+func TestPrePushOtherBranchStrict(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{".hugin-ci.yml": "strict: true\n", "busy.go": complexGo()})
+	other := testutil.Git(t, dir, "rev-parse", "HEAD")
+	testutil.Git(t, dir, "branch", "other")
+	testutil.Commit(t, dir, map[string]string{"README.md": "hi\n"})
+
+	h := newHarness(t, dir)
+	h.env.Stdin = strings.NewReader(pushLine("other", other, zeros))
+	if code := PrePush(context.Background(), h.env); code != 0 {
+		t.Fatalf("code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if want := i18n.T("quality.skipped.ref", "refs/heads/other"); !strings.Contains(h.stdout.String(), want) {
+		t.Errorf("stdout lacks %q:\n%s", want, h.stdout)
+	}
+	r := wantOneRun(t, h.env.DataDir, 0)
+	if got := eventStatuses(t, h.env.DataDir, r.ID); len(got) == 0 || got[len(got)-1] != "quality:not_applicable" {
+		t.Errorf("events = %v", got)
+	}
+}
+
+func TestPrePushCacheKeyIncludesBase(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{".hugin-ci.yml": gateCfg, "m.go": "package m\n\nfunc A() int { return 1 }\n"})
+	first := testutil.Git(t, dir, "rev-parse", "HEAD")
+	testutil.Commit(t, dir, map[string]string{"n.go": "package m\n\nfunc B() int { return 2 }\n"})
+	head := testutil.Git(t, dir, "rev-parse", "HEAD")
+
+	h := newHarness(t, dir)
+	push := func(remote string) bool {
+		t.Helper()
+		h.stdout.Reset()
+		h.env.Stdin = strings.NewReader(pushLine("main", head, remote))
+		if code := PrePush(context.Background(), h.env); code != 0 {
+			t.Fatalf("push (remote %s) = %d\nstdout:\n%s\nstderr:\n%s", remote, code, h.stdout, h.stderr)
+		}
+		return strings.Contains(h.stdout.String(), i18n.T("hook.cached"))
+	}
+	if push(zeros) {
+		t.Fatalf("first push cached:\n%s", h.stdout)
+	}
+	if push(first) {
+		t.Errorf("same tree with another base was a cache hit:\n%s", h.stdout)
+	}
+	if !push(first) {
+		t.Errorf("same tree and base was not a cache hit:\n%s", h.stdout)
+	}
+}
+
+// degradedRepo has one passing language check and a committed function
+// above the complexity threshold, with no base to compare with.
+func degradedRepo(t *testing.T, extraCfg string) string {
+	t.Helper()
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{
+		"go.mod":        "module example.com/m\n\ngo 1.26\n",
+		".hugin-ci.yml": "commands:\n  go: ['exit 0']\n" + gateCfg + extraCfg,
+		"busy.go":       complexGo(),
+	})
+	return dir
+}
+
+func TestVerifyRunsGate(t *testing.T) {
+	h := newHarness(t, degradedRepo(t, ""))
+	h.env.Stdin = nil
+	if code := Verify(context.Background(), h.env); code != 1 {
+		t.Fatalf("code = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if !strings.Contains(h.stdout.String(), "complexity") {
+		t.Errorf("stdout lacks the complexity violation:\n%s", h.stdout)
+	}
+}
+
+func TestQualityDisabled(t *testing.T) {
+	h := newHarness(t, degradedRepo(t, "disable: [quality]\n"))
+	h.env.Stdin = nil
+	if code := Verify(context.Background(), h.env); code != 0 {
+		t.Fatalf("code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if strings.Contains(h.stdout.String(), i18n.T("quality.title")) {
+		t.Errorf("gate ran although disabled:\n%s", h.stdout)
+	}
+}
+
+func TestGateTargetError(t *testing.T) {
+	// An unborn HEAD cannot be resolved: the gate is not run, with the
+	// error as the reason, and does not block without strict.
+	dir := testutil.NewRepo(t)
+	testutil.Write(t, dir, map[string]string{".hugin-ci.yml": gateCfg})
+	h := newHarness(t, dir)
+	h.env.Stdin = nil
+	if code := Verify(context.Background(), h.env); code != 0 {
+		t.Fatalf("code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if !strings.Contains(h.stdout.String(), "– "+i18n.T("quality.title")) {
+		t.Errorf("summary lacks the not-run gate line:\n%s", h.stdout)
+	}
+	r := wantOneRun(t, h.env.DataDir, 0)
+	if got := eventStatuses(t, h.env.DataDir, r.ID); len(got) == 0 || got[len(got)-1] != "quality:not_run" {
+		t.Errorf("events = %v", got)
 	}
 }

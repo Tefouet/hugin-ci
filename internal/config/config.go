@@ -25,7 +25,7 @@ type Config struct {
 	Notify   string              // "always" (default) | "failures" | "never"
 	Strict   bool                // a missing tool becomes a blocking failure
 	PushMode string              // "worktree" only in phase 1
-	Disabled map[string]bool     // check IDs: gitleaks, actionlint, node, rust, go, python
+	Disabled map[string]bool     // check IDs: gitleaks, actionlint, node, rust, go, python, quality
 	Commands map[string][]string // per language: replaces auto-detected commands
 	Timeout  time.Duration       // per-check timeout, default 15m
 	Quality  Quality             // quality gate thresholds

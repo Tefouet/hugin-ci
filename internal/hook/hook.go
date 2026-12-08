@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/gitx"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/notify"
+	"github.com/Tefouet/hugin-ci/internal/quality"
 	"github.com/Tefouet/hugin-ci/internal/record"
 )
 
@@ -82,7 +84,7 @@ func PreCommit(ctx context.Context, e Env) int {
 	if !ok {
 		return code
 	}
-	return execute(ctx, e, repo, cfg, preCommitMode)
+	return execute(ctx, e, repo, cfg, preCommitMode, nil)
 }
 
 // Verify runs the pre-push checks on the working tree, without reading the
@@ -93,7 +95,7 @@ func Verify(ctx context.Context, e Env) int {
 	if !ok {
 		return code
 	}
-	return execute(ctx, e, repo, cfg, verifyMode)
+	return execute(ctx, e, repo, cfg, verifyMode, nil)
 }
 
 // setup opens the repository and loads the configuration. Outside a
@@ -122,8 +124,11 @@ func setup(ctx context.Context, e Env, quietNotRepo bool) (gitx.Repo, config.Con
 	return repo, cfg, 0, true
 }
 
-// execute runs steps 3 to 10 of the flow for an opened repository.
-func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mode) int {
+// execute runs steps 3 to 10 of the flow for an opened repository. refs are
+// the pushed refs (nil for verify): in a worktree mode, unless quality is
+// disabled, the quality gate runs after the language checks on the ref that
+// matches HEAD.
+func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mode, refs []quality.PushRef) int {
 	meta := record.Meta{Project: filepath.Base(repo.Root), Branch: repo.Branch(ctx), Kind: m.kind, Source: m.source}
 	getenv := e.Getenv
 	if getenv == nil {
@@ -147,7 +152,8 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 
 	// Per-run scratch dir for check artifacts (the Go coverage profile). It
 	// is created after the HUGIN_CI_SKIP return and removed by the defer on
-	// every later path, cache hit included.
+	// every later path, cache hit included. The gate reads it too, so it
+	// runs before this cleanup.
 	artifacts, err := os.MkdirTemp("", "hugin-ci-run-")
 	if err != nil {
 		artifacts = "" // no workspace: checks run without artifacts
@@ -155,19 +161,30 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 		defer os.RemoveAll(artifacts)
 	}
 	cs := m.plan(repo, cfg, checks.Workspace{Artifacts: artifacts})
-	if len(cs) == 0 {
+	gate := m.worktree && !cfg.Disabled["quality"]
+	if len(cs) == 0 && !gate {
 		// Nothing to check is not a success worth notifying or caching.
 		fmt.Fprintln(out, i18n.T("hook.noplan"))
 		h.finish(0)
 		return 0
 	}
+	var target quality.Target
+	var targetErr error
+	salt := cfg.Hash() + "|" + e.Version
+	if gate {
+		target, targetErr = quality.ResolveTarget(ctx, repo, refs)
+		// A pass is valid only for the same base and gate decision.
+		salt += fmt.Sprintf("|base=%s|run=%t", target.Base, target.Run)
+	}
 	var key string
 	keyOK := false
-	if m.worktree {
+	if m.worktree && targetErr == nil {
 		// A fingerprint error is a cache miss: run the checks, mark nothing.
-		k, err := fingerprint.Worktree(ctx, repo, cfg.Hash()+"|"+e.Version)
+		k, err := fingerprint.Worktree(ctx, repo, salt)
 		key, keyOK = k, err == nil
 	}
+	// The gate is not part of a cache hit: the key covers the content, the
+	// config and the base, so a hit means the gate passed too.
 	if m.readCache && keyOK && h.passed(key) {
 		for _, c := range cs {
 			h.event(c.ID, record.StatusCached, "")
@@ -181,9 +198,26 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 	for _, c := range cs {
 		h.event(c.ID, record.StatusPlanned, "")
 	}
-	rep := checks.RunAll(ctx, cs, out, func(id string, st checks.Status, reason string) {
+	if gate {
+		h.event(gateID, record.StatusPlanned, "")
+	}
+	onEvent := func(id string, st checks.Status, reason string) {
 		h.event(id, recordStatus(st), reason)
-	})
+	}
+	started := time.Now()
+	rep := checks.RunAll(ctx, cs, out, onEvent)
+	if gate {
+		in := quality.In{
+			Repo: repo, Config: cfg, Target: target, Artifacts: artifacts,
+			Started: started, TestTime: testTime(rep),
+			LookPath: exec.LookPath, Env: checks.CleanEnv(os.Environ()),
+		}
+		g := quality.Gate(in, nil)
+		if targetErr != nil {
+			g = notRunCheck(g, i18n.T("hook.quality.target", targetErr))
+		}
+		rep.Results = append(rep.Results, checks.RunAll(ctx, []checks.Check{g}, out, onEvent).Results...)
+	}
 	writeSummary(out, rep)
 
 	code := 0
@@ -196,6 +230,32 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 	sendNotification(e, cfg, m, code != 0)
 	h.finish(code)
 	return code
+}
+
+// gateID is the check ID of the quality gate.
+const gateID = "quality"
+
+// languageIDs are the checks whose durations make up the test time budget.
+var languageIDs = map[string]bool{"node": true, "rust": true, "go": true, "python": true}
+
+// testTime sums the durations of the language checks of rep.
+func testTime(rep checks.Report) time.Duration {
+	var d time.Duration
+	for _, r := range rep.Results {
+		if languageIDs[r.Check.ID] {
+			d += r.Duration
+		}
+	}
+	return d
+}
+
+// notRunCheck replaces c's work with a NotRun outcome giving reason.
+func notRunCheck(c checks.Check, reason string) checks.Check {
+	c.Run = func(_ context.Context, w io.Writer) checks.Outcome {
+		fmt.Fprintln(w, reason)
+		return checks.Outcome{Status: checks.NotRun, Reason: reason}
+	}
+	return c
 }
 
 // allPassed reports whether the run is a real success worth caching: a

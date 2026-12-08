@@ -47,6 +47,7 @@
   "hook.skipped": "hugin-ci: checks skipped (HUGIN_CI_SKIP=1)",
   "hook.cached": "Already verified: this exact tree passed the checks before (cached)",
   "hook.noplan": "No checks apply to this repository",
+  "hook.quality.target": "quality gate not run: cannot resolve the pushed branch: %v",
   "hook.warn.dirty": "warning: the results include uncommitted changes to tracked files",
   "hook.warn.history": "warning: history unavailable, this run is not recorded: %v",
   "hook.summary.line": "%s %s (%s)",

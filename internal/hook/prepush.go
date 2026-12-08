@@ -20,7 +20,7 @@ func PrePush(ctx context.Context, e Env) int {
 	if !bad && !sendsCommits(refs) || repo.IsBare(ctx) {
 		return 0
 	}
-	return execute(ctx, e, repo, cfg, prePushMode)
+	return execute(ctx, e, repo, cfg, prePushMode, refs)
 }
 
 // sendsCommits reports whether any ref is not a delete.
