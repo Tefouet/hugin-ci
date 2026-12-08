@@ -1,0 +1,270 @@
+package scan
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Tefouet/hugin-ci/internal/config"
+	"github.com/Tefouet/hugin-ci/internal/gitx"
+	"github.com/Tefouet/hugin-ci/internal/i18n"
+	"github.com/Tefouet/hugin-ci/internal/record"
+)
+
+// Profiles lists the scan profiles, from the lightest.
+var Profiles = []string{"quick", "full", "release"}
+
+// ValidProfile reports whether p names a scan profile.
+func ValidProfile(p string) bool {
+	for _, x := range Profiles {
+		if p == x {
+			return true
+		}
+	}
+	return false
+}
+
+// Options are the inputs of one scan besides the repository and config.
+type Options struct {
+	Profile  string                       // quick, full or release
+	Out      string                       // when set, write report.html/json here instead of the data dir
+	Now      time.Time                    // scan time; zero means time.Now()
+	LookPath func(string) (string, error) // nil means exec.LookPath
+	Env      []string                     // environment of the analysis tools
+	Log      io.Writer                    // network notice and the project checks' output; nil discards
+}
+
+// Run scans the project at repo.Root, writes the HTML and JSON reports and
+// records the scan in store (nil when the history is unavailable). It
+// returns the result and the path of the HTML report. The reports go to
+// <dataDir>/scans/<project id>/<UTC time>-<profile>.{html,json} plus
+// latest.{html,json}, or to o.Out as report.{html,json}. A history error
+// never fails the scan: it becomes a NotRun line. An error is returned for
+// an unknown profile, a git failure or reports that cannot be written.
+func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.Store, dataDir string, o Options) (Result, string, error) {
+	if !ValidProfile(o.Profile) {
+		return Result{}, "", errors.New(i18n.T("scan.err.profile", o.Profile))
+	}
+	log := o.Log
+	if log == nil {
+		log = io.Discard
+	}
+	now := o.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	lookPath := o.LookPath
+	if lookPath == nil {
+		lookPath = exec.LookPath
+	}
+	release := o.Profile == "release"
+	ranChecks := o.Profile == "full" || release
+	if release {
+		fmt.Fprintln(log, i18n.T("scan.network"))
+	}
+
+	res := Result{Schema: 1, Project: record.ProjectID(repo.Root), Profile: o.Profile, At: now}
+	// An empty repository has no HEAD: no commit, and no report is stale.
+	var headTime time.Time
+	if sha, err := repo.HeadSHA(ctx); err == nil {
+		res.Commit = sha
+		headTime = commitTime(ctx, repo)
+	}
+
+	var extra []string
+	if ranChecks {
+		steps, reports, cleanup := RunChecks(ctx, repo, cfg, log)
+		defer cleanup()
+		res.Steps, extra = steps, reports
+	}
+	m, err := Measure(ctx, repo, cfg, extra, now, lookPath, o.Env)
+	if err != nil {
+		return Result{}, "", err
+	}
+	if len(m.Files) == 0 {
+		res.NotRun = append(res.NotRun, i18n.T("scan.notrun.nosource"))
+	}
+	res.NotRun = append(res.NotRun, m.NotRun...)
+	if release {
+		deps, notRun := FindOutdated(ctx, repo.Root, lookPath, o.Env)
+		res.Outdated = deps
+		res.NotRun = append(res.NotRun, notRun...)
+	}
+
+	res.Score, res.Parts = Score(m, res.Steps, cfg.Quality.Complexity, ranChecks, cfg.Quality.Duplication > 0)
+	res.Hotspots = Hotspots(m, cfg.Scan.Hotspots)
+	fillSections(&res, m, cfg.Quality.Complexity, headTime)
+
+	if store == nil {
+		res.NotRun = append(res.NotRun, i18n.T("scan.notrun.history"))
+	} else if prev, ok, err := store.LastScan(res.Project, res.Profile); err != nil {
+		res.NotRun = append(res.NotRun, i18n.T("scan.notrun.history.err", err))
+	} else {
+		res.Trend = CompareTrend(res.Parts, res.Score, res.TodoTotal, prev, ok)
+	}
+
+	htmlPath, jsonPath, err := writeReports(res, dataDir, o.Out, now)
+	if err != nil {
+		return Result{}, "", err
+	}
+	if store != nil {
+		row := record.ScanRow{
+			ID: newScanID(now), Project: res.Project, Profile: res.Profile, Commit: res.Commit,
+			At: now, Score: res.Score, Parts: encodeParts(res.Parts), TodoTotal: res.TodoTotal,
+		}
+		if o.Out == "" {
+			row.HTMLPath, row.JSONPath = htmlPath, jsonPath
+		}
+		if err := store.AddScan(row); err != nil {
+			// The reports are written: only the summary can still say it.
+			res.NotRun = append(res.NotRun, i18n.T("scan.notrun.history.save", err))
+		}
+	}
+	return res, htmlPath, nil
+}
+
+// commitTime returns the committer time of HEAD, zero when unknown.
+func commitTime(ctx context.Context, repo gitx.Repo) time.Time {
+	out, err := repo.Git(ctx, "log", "-1", "--format=%ct", "HEAD")
+	if err != nil {
+		return time.Time{}
+	}
+	sec, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
+	if err != nil {
+		return time.Time{}
+	}
+	return time.Unix(sec, 0)
+}
+
+// fillSections copies the per-section measures into res: the functions
+// above the threshold (highest first), duplication, dead code, coverage
+// (lowest first), the coverage reports with their staleness, and the TODO
+// counts (highest first).
+func fillSections(res *Result, m Measures, threshold int, headTime time.Time) {
+	for _, f := range m.Funcs {
+		if m.Measured[Lang(f.File)] && f.Complexity > threshold {
+			res.Complex = append(res.Complex, f)
+		}
+	}
+	sort.SliceStable(res.Complex, func(i, j int) bool {
+		a, b := res.Complex[i], res.Complex[j]
+		if a.Complexity != b.Complexity {
+			return a.Complexity > b.Complexity
+		}
+		if a.File != b.File {
+			return a.File < b.File
+		}
+		return a.Line < b.Line
+	})
+	res.Dups = m.Duplicates
+	res.Unused = m.Unused
+
+	cov, tot := 0, 0
+	for _, f := range sortedKeys(m.Coverage) {
+		c := m.Coverage[f]
+		if c.Total <= 0 {
+			continue
+		}
+		cov += c.Covered
+		tot += c.Total
+		res.Coverage = append(res.Coverage, FileCov{File: f, Covered: c.Covered, Total: c.Total, Percent: 100 * float64(c.Covered) / float64(c.Total)})
+	}
+	sort.SliceStable(res.Coverage, func(i, j int) bool { return res.Coverage[i].Percent < res.Coverage[j].Percent })
+	if tot > 0 {
+		v := 100 * float64(cov) / float64(tot)
+		res.CovTotal = &v
+	}
+	for _, r := range m.Reports {
+		res.Reports = append(res.Reports, ReportRef{
+			Path: r.Path, Date: r.ModTime,
+			Stale: !headTime.IsZero() && r.ModTime.Before(headTime),
+		})
+	}
+
+	for _, f := range sortedKeys(m.Todos) {
+		res.Todos = append(res.Todos, FileCount{File: f, Count: m.Todos[f]})
+		res.TodoTotal += m.Todos[f]
+	}
+	sort.SliceStable(res.Todos, func(i, j int) bool { return res.Todos[i].Count > res.Todos[j].Count })
+}
+
+// writeReports renders both reports and writes them, private to the user.
+// Without out they go to <dataDir>/scans/<project>/ with latest.* copies.
+func writeReports(res Result, dataDir, out string, now time.Time) (htmlPath, jsonPath string, err error) {
+	var h, j bytes.Buffer
+	if err := WriteHTML(&h, res); err != nil {
+		return "", "", err
+	}
+	if err := WriteJSON(&j, res); err != nil {
+		return "", "", err
+	}
+	type file struct {
+		path string
+		data []byte
+	}
+	var dir string
+	var files []file
+	if out != "" {
+		dir = out
+		htmlPath, jsonPath = filepath.Join(dir, "report.html"), filepath.Join(dir, "report.json")
+		files = []file{{htmlPath, h.Bytes()}, {jsonPath, j.Bytes()}}
+	} else {
+		if dataDir == "" {
+			return "", "", errors.New(i18n.T("scan.err.nodatadir"))
+		}
+		dir = filepath.Join(dataDir, "scans", res.Project)
+		base := now.UTC().Format("20060102T150405Z") + "-" + res.Profile
+		htmlPath, jsonPath = filepath.Join(dir, base+".html"), filepath.Join(dir, base+".json")
+		files = []file{
+			{htmlPath, h.Bytes()}, {jsonPath, j.Bytes()},
+			{filepath.Join(dir, "latest.html"), h.Bytes()}, {filepath.Join(dir, "latest.json"), j.Bytes()},
+		}
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", "", errors.New(i18n.T("scan.err.write", dir, err))
+	}
+	for _, f := range files {
+		if err := writePrivate(f.path, f.data); err != nil {
+			return "", "", errors.New(i18n.T("scan.err.write", f.path, err))
+		}
+	}
+	return htmlPath, jsonPath, nil
+}
+
+// writePrivate writes data to p with mode 0600, also when p already exists.
+func writePrivate(p string, data []byte) error {
+	if err := os.WriteFile(p, data, 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(p, 0o600)
+}
+
+func encodeParts(parts []Part) string {
+	if parts == nil {
+		parts = []Part{}
+	}
+	b, err := json.Marshal(parts)
+	if err != nil {
+		return "[]"
+	}
+	return string(b)
+}
+
+// newScanID returns a unique, time-ordered scan id.
+func newScanID(now time.Time) string {
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	return now.UTC().Format("20060102T150405.000000000Z") + "-" + hex.EncodeToString(b)
+}

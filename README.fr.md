@@ -229,6 +229,117 @@ budgets:
 `disable: [quality]` désactive toute la barrière, et `HUGIN_CI_SKIP=1` la saute
 avec les autres contrôles (voir Contournement).
 
+## Scan
+
+```sh
+hugin-ci scan                     # profil quick, rapport dans le dossier de données
+hugin-ci scan --profile full      # lance aussi les contrôles du projet
+hugin-ci scan --out rapports/ --open
+```
+
+La barrière du push ne regarde que les lignes modifiées. `hugin-ci scan` en
+est l'autre moitié : une vue à la demande de tout le projet (fichiers suivis,
+moins `quality.ignore`), les fichiers les plus risqués d'abord, avec un score
+de 0 à 100 et sa tendance.
+
+**Il ne bloque jamais.** Aucun hook ne l'appelle, et ce qu'il trouve ne change
+jamais son code de sortie : il sort avec 0, ou 1 seulement quand hugin-ci
+lui-même échoue (profil inconnu, pas un dépôt Git, configuration invalide,
+rapports impossibles à écrire). Il n'écrit rien dans le dépôt, hormis ce
+qu'écrivent les commandes du projet lui-même en `full` et `release`.
+
+### Profils
+
+| Profil | Exécute |
+|---|---|
+| `quick` (défaut) | Les analyseurs intégrés, les outils d'analyse déjà installés (lizard, deadcode, knip, vulture), les rapports de couverture existants et l'historique Git. Ne lance jamais les commandes du projet. |
+| `full` | `quick`, plus d'abord chaque étape de chaque contrôle de langage du pre-push (`commands` compris) et actionlint quand il y a des workflows. Une étape en échec n'arrête pas les autres. Les tests Go écrivent leur profil de couverture dans un dossier temporaire, que le scan lit. |
+| `release` | `full`, plus les dépendances obsolètes via l'outil de chaque écosystème, s'il est présent : `npm outdated --json`, `go list -m -u -json all`, `pip list --outdated --format json` (dans le venv du projet s'il y en a un), `cargo outdated` s'il est installé. Chaque commande est limitée à 60 s. |
+
+**Réseau.** Seul `release` utilise le réseau, pour les commandes de
+dépendances obsolètes. Il affiche
+`réseau : recherche de versions plus récentes dans les registres` avant tout
+le reste.
+
+Tout ce qui n'a pas pu être mesuré est listé sous « non exécuté », avec la
+raison et le correctif (par exemple « installez lizard », ou « aucun rapport
+de couverture : lancez les tests ou utilisez `--profile full` »). Une partie
+non exécutée ne compte jamais comme un sous-score parfait. En `quick`, un
+rapport de couverture de n'importe quel âge est utilisé, mais un rapport plus
+ancien que le commit HEAD est signalé comme périmé.
+
+### Résumé dans le terminal et rapports
+
+Le résumé donne le score et sa tendance, les 5 premiers points chauds, un
+compte par section (complexité, duplication, code mort, couverture,
+TODO/FIXME, plus les contrôles du projet et les dépendances obsolètes quand
+ils ont tourné), les lignes « non exécuté », les rapports de couverture
+périmés et le chemin du rapport. `--open` ouvre le rapport HTML avec `open`
+(macOS), `xdg-open` (Linux) ou `rundll32 url.dll,FileProtocolHandler`
+(Windows) ; en cas d'échec, seule une indication s'affiche.
+
+Les rapports vont dans
+`<dossier de données>/scans/<id du projet>/<horodatage UTC>-<profil>.html` et
+`.json`, avec une copie dans `latest.html` et `latest.json`. L'id du projet
+est le nom du dossier plus 8 caractères hexadécimaux d'une empreinte du chemin
+du dépôt : deux clones ne partagent jamais une tendance. Les fichiers sont
+privés à l'utilisateur. L'historique garde les 100 derniers scans par projet ;
+l'élagage supprime aussi leurs fichiers, sauf `latest.*`.
+
+Avec `--out DOSSIER`, le scan écrit `DOSSIER/report.html` et
+`DOSSIER/report.json` à la place. Il est quand même enregistré pour la
+tendance, sans chemin de fichier, et aucun `latest.*` n'est écrit. Si
+l'historique est indisponible, le scan tourne quand même et indique « pas de
+tendance ».
+
+Le rapport HTML est un fichier unique au CSS intégré, lisible sans
+JavaScript, dans la langue configurée. Le JSON a un champ `schema: 1`.
+
+### Points chauds
+
+Un point chaud est un fichier source à la fois complexe et souvent modifié :
+sa valeur est `modifications × complexité`, où modifications est le nombre de
+commits qui ont touché le fichier dans la période (6 mois par défaut,
+renommages suivis, merges ignorés) et complexité la somme des complexités de
+ses fonctions (1 pour un fichier mesuré sans fonction). Les fichiers sans
+commit dans la période, et ceux dont le langage n'a pas pu être mesuré, ne
+sont pas des points chauds. Le rapport liste les 10 premiers. Les points
+chauds indiquent où travailler : ils n'entrent pas dans le score.
+
+### Score
+
+Le score est une moyenne pondérée de sous-scores, chacun de 0 à 100 :
+
+| Partie | Poids | Sous-score |
+|---|---|---|
+| Couverture | 30 | couverture globale des lignes, en % |
+| Complexité | 20 | % de fonctions au plus à `quality.complexity` |
+| Duplication | 15 | `100 − 5 × % de lignes dupliquées`, pas moins de 0 |
+| Code mort | 10 | `100 − 10 × éléments inutilisés pour 1 000 lignes de code`, pas moins de 0 |
+| Contrôles du projet | 15 | % d'étapes réussies (`full` et `release` seulement) |
+| TODO/FIXME | 10 | `100 − 10 × marqueurs pour 1 000 lignes de code`, pas moins de 0 |
+
+Une partie non exécutée est laissée de côté, et les autres poids sont
+remis à l'échelle de 100. Une partie mesurée pour certains langages seulement
+compte pour sa valeur sur ce qui a été mesuré, et le rapport le dit. La
+tendance compare avec le scan précédent du même projet et du même profil, et
+seulement quand les mêmes parties et les mêmes langages ont compté ; sinon le
+rapport dit ce qui a changé (par exemple « complexity : js désormais
+mesuré »). Si rien n'est mesuré, il n'y a pas de score.
+
+### Configuration
+
+```yaml
+scan:
+  period: 6mo           # fenêtre d'historique des points chauds : Nd, Nw, Nmo ou Ny
+  hotspots: 10          # nombre de points chauds listés dans le rapport
+  profile: quick        # profil par défaut : quick, full ou release
+```
+
+Les seuils `quality.*` et `quality.ignore` s'appliquent à `scan` comme à la
+barrière. `quality.duplication: 0` ou `quality.deadcode: false` laisse cette
+partie de côté.
+
 ## Configuration
 
 Tout fonctionne sans configuration. Un fichier `.hugin-ci.yml` facultatif à
@@ -292,6 +403,7 @@ seul un avertissement s'affiche.
 | `doctor` | Vérifier Git, les hooks installés, les conflits de `core.hooksPath`, les outils de chaque langage et les outils de qualité facultatifs ; dire quoi corriger |
 | `verify` | Lancer les contrôles du push, barrière qualité comprise, sans pousser |
 | `accept` | Enregistrer les dégradations de qualité actuelles dans `.hugin-ci/accepted.json` (vous le commitez) |
+| `scan [--profile quick\|full\|release] [--out DOSSIER] [--open]` | Analyser tout le projet et écrire un rapport qualité ; ne bloque jamais |
 | `history [--limit N]`, `logs <id>` | Consulter l'historique et un journal |
 | `version` | Afficher la version |
 

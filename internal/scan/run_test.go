@@ -1,0 +1,229 @@
+package scan
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Tefouet/hugin-ci/internal/i18n"
+	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/testutil"
+)
+
+const runGoMod = "module example.com/a\n\ngo 1.22\n"
+
+func goRepo(t *testing.T) string {
+	t.Helper()
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{
+		"go.mod": runGoMod,
+		"a.go":   goBody + "// TODO: tidy\n",
+	})
+	return dir
+}
+
+func openStoreAt(t *testing.T, dataDir string) *record.Store {
+	t.Helper()
+	s, err := record.Open(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func quickOptions(log *bytes.Buffer) Options {
+	return Options{Profile: "quick", Now: time.Now(), LookPath: noTools, Env: os.Environ(), Log: log}
+}
+
+func mustExist(t *testing.T, p string) os.FileInfo {
+	t.Helper()
+	st, err := os.Stat(p)
+	if err != nil {
+		t.Fatalf("%s: %v", p, err)
+	}
+	return st
+}
+
+func TestRunQuickWritesFiles(t *testing.T) {
+	i18n.Init("en")
+	dir := goRepo(t)
+	dataDir := t.TempDir()
+	store := openStoreAt(t, dataDir)
+	var log bytes.Buffer
+	repo := openRepo(t, dir)
+	res, htmlPath, err := Run(context.Background(), repo, loadConfig(t, dir), store, dataDir, quickOptions(&log))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Schema != 1 || res.Profile != "quick" || res.Commit == "" || res.Score == nil {
+		t.Fatalf("result = %+v", res)
+	}
+	if res.TodoTotal != 1 {
+		t.Fatalf("todo total = %d", res.TodoTotal)
+	}
+	scans := filepath.Join(dataDir, "scans", record.ProjectID(repo.Root))
+	if filepath.Dir(htmlPath) != scans || !strings.HasSuffix(htmlPath, "-quick.html") {
+		t.Fatalf("html path = %s", htmlPath)
+	}
+	jsonPath := strings.TrimSuffix(htmlPath, ".html") + ".json"
+	for _, p := range []string{htmlPath, jsonPath, filepath.Join(scans, "latest.html"), filepath.Join(scans, "latest.json")} {
+		st := mustExist(t, p)
+		if runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
+			t.Fatalf("%s mode = %v", p, st.Mode().Perm())
+		}
+	}
+	if st := mustExist(t, scans); runtime.GOOS != "windows" && st.Mode().Perm() != 0o700 {
+		t.Fatalf("scans dir mode = %v", st.Mode().Perm())
+	}
+	b, _ := os.ReadFile(jsonPath)
+	if !strings.Contains(string(b), `"schema": 1`) {
+		t.Fatalf("json lacks schema:\n%s", b)
+	}
+	row, ok, err := store.LastScan(record.ProjectID(repo.Root), "quick")
+	if err != nil || !ok {
+		t.Fatalf("no scan row: %v", err)
+	}
+	if row.HTMLPath != htmlPath || row.JSONPath != jsonPath || row.TodoTotal != 1 || row.Parts == "" {
+		t.Fatalf("row = %+v", row)
+	}
+
+	// A second scan compares with the first.
+	res2, _, err := Run(context.Background(), repo, loadConfig(t, dir), store, dataDir, quickOptions(&log))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res2.Trend.HasPrevious || !res2.Trend.Comparable {
+		t.Fatalf("trend = %+v", res2.Trend)
+	}
+}
+
+func TestRunOutDir(t *testing.T) {
+	i18n.Init("en")
+	dir := goRepo(t)
+	dataDir := t.TempDir()
+	store := openStoreAt(t, dataDir)
+	out := filepath.Join(t.TempDir(), "reports")
+	o := quickOptions(&bytes.Buffer{})
+	o.Out = out
+	repo := openRepo(t, dir)
+	_, htmlPath, err := Run(context.Background(), repo, loadConfig(t, dir), store, dataDir, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if htmlPath != filepath.Join(out, "report.html") {
+		t.Fatalf("html path = %s", htmlPath)
+	}
+	mustExist(t, filepath.Join(out, "report.html"))
+	mustExist(t, filepath.Join(out, "report.json"))
+	if _, err := os.Stat(filepath.Join(dataDir, "scans")); !os.IsNotExist(err) {
+		t.Fatalf("nothing must be written under the data dir scans/: %v", err)
+	}
+	row, ok, err := store.LastScan(record.ProjectID(repo.Root), "quick")
+	if err != nil || !ok {
+		t.Fatalf("no scan row: %v", err)
+	}
+	if row.HTMLPath != "" || row.JSONPath != "" {
+		t.Fatalf("row paths = %q %q", row.HTMLPath, row.JSONPath)
+	}
+}
+
+func TestRunNoStore(t *testing.T) {
+	i18n.Init("en")
+	dir := goRepo(t)
+	res, _, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), nil, t.TempDir(), quickOptions(&bytes.Buffer{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := i18n.T("scan.notrun.history")
+	found := false
+	for _, l := range res.NotRun {
+		if strings.HasPrefix(l, want) {
+			found = true
+		}
+	}
+	if !found || !strings.Contains(want, "no trend") {
+		t.Fatalf("not run = %q, want %q", res.NotRun, want)
+	}
+}
+
+func TestRunEmptyRepo(t *testing.T) {
+	i18n.Init("en")
+	for name, setup := range map[string]func(string){
+		"no commit":   func(string) {},
+		"readme only": func(dir string) { testutil.Commit(t, dir, map[string]string{"README.md": "# x\n"}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := testutil.NewRepo(t)
+			setup(dir)
+			dataDir := t.TempDir()
+			res, htmlPath, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), openStoreAt(t, dataDir), dataDir, quickOptions(&bytes.Buffer{}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Score != nil {
+				t.Fatalf("score = %v, want nil", *res.Score)
+			}
+			if len(res.NotRun) == 0 {
+				t.Fatal("NotRun must not be empty")
+			}
+			mustExist(t, htmlPath)
+		})
+	}
+}
+
+func TestRunStaleReport(t *testing.T) {
+	i18n.Init("en")
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{
+		"package.json": "{}\n",
+		"src/a.js":     "function f(a) { return a + 1 }\n",
+	})
+	lcov := filepath.Join(dir, "coverage", "lcov.info")
+	testutil.Write(t, dir, map[string]string{"coverage/lcov.info": "SF:src/a.js\nDA:1,1\nend_of_record\n"})
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(lcov, old, old); err != nil {
+		t.Fatal(err)
+	}
+	res, _, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), nil, t.TempDir(), quickOptions(&bytes.Buffer{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Reports) != 1 || !res.Reports[0].Stale {
+		t.Fatalf("reports = %+v", res.Reports)
+	}
+}
+
+func TestRunReleaseAnnounces(t *testing.T) {
+	i18n.Init("en")
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{"package.json": "{}\n", "a.js": "var a = 1\n"})
+	look := fakeTools(t, map[string]string{"npm": `echo '{}'`})
+	// The project checks find npm on PATH: put the fake first.
+	npm, _ := look("npm")
+	t.Setenv("PATH", filepath.Dir(npm)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	var log bytes.Buffer
+	o := Options{Profile: "release", Now: time.Now(), LookPath: look, Env: os.Environ(), Log: &log}
+	if _, _, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), nil, t.TempDir(), o); err != nil {
+		t.Fatal(err)
+	}
+	first, _, _ := strings.Cut(log.String(), "\n")
+	if first != i18n.T("scan.network") {
+		t.Fatalf("first log line = %q\n%s", first, log.String())
+	}
+}
+
+func TestRunBadProfile(t *testing.T) {
+	i18n.Init("en")
+	dir := goRepo(t)
+	o := quickOptions(&bytes.Buffer{})
+	o.Profile = "slow"
+	if _, _, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), nil, t.TempDir(), o); err == nil {
+		t.Fatal("an unknown profile must fail")
+	}
+}

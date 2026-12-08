@@ -219,6 +219,111 @@ budgets:
 `disable: [quality]` turns the whole gate off, and `HUGIN_CI_SKIP=1` skips it
 with the other checks (see Bypass).
 
+## Scan
+
+```sh
+hugin-ci scan                     # quick profile, report in the data directory
+hugin-ci scan --profile full      # also run the project's own checks
+hugin-ci scan --out reports/ --open
+```
+
+The push gate looks only at changed lines. `hugin-ci scan` is the other half:
+an on-demand view of the whole project (tracked files, minus
+`quality.ignore`), the riskiest files first, with a 0–100 score and its trend.
+
+**It never blocks.** It is never called from a hook, and what it finds never
+changes its exit code: it exits 0, or 1 only when hugin-ci itself fails (an
+unknown profile, not a Git repository, an invalid configuration, reports that
+cannot be written). It writes nothing inside the repository, apart from what
+the project's own commands write in `full` and `release`.
+
+### Profiles
+
+| Profile | Runs |
+|---|---|
+| `quick` (default) | The built-in analyzers, the analysis tools already installed (lizard, deadcode, knip, vulture), the existing coverage reports and the Git history. Never runs the project's commands. |
+| `full` | `quick`, plus first every step of every language check of the pre-push (`commands` included) and actionlint when workflows exist. A failing step does not stop the others. Go tests write their coverage profile into a temp dir, and the scan reads it. |
+| `release` | `full`, plus outdated dependencies through each ecosystem's own tool, when present: `npm outdated --json`, `go list -m -u -json all`, `pip list --outdated --format json` (inside the project venv when there is one), `cargo outdated` if installed. Each command is limited to 60 s. |
+
+**Network.** Only `release` uses the network, for the outdated dependency
+commands. It prints `network: checking registries for newer versions` before
+anything else.
+
+Anything that could not be measured is listed under "not run", with the reason
+and the fix (for example "install lizard", or "no coverage report: run the
+tests or use `--profile full`"). A part that did not run never counts as a
+perfect sub-score. In `quick`, a coverage report of any age is used, but a
+report older than the HEAD commit is flagged as stale.
+
+### Terminal summary and reports
+
+The summary gives the score and its trend, the 5 top hotspots, one count per
+section (complexity, duplication, dead code, coverage, TODO/FIXME, plus the
+project checks and outdated dependencies when they ran), the "not run" lines,
+the stale coverage reports and the report path. `--open` opens the HTML
+report with `open` (macOS), `xdg-open` (Linux) or
+`rundll32 url.dll,FileProtocolHandler` (Windows); if that fails, only a hint
+is printed.
+
+The reports go to
+`<data dir>/scans/<project id>/<UTC timestamp>-<profile>.html` and `.json`,
+with a copy in `latest.html` and `latest.json`. The project id is the folder
+name plus 8 hex characters of a hash of the repository path, so two clones
+never share a trend. The files are private to the user. The history keeps the
+last 100 scans per project; pruning also deletes their files, except
+`latest.*`.
+
+With `--out DIR`, the scan writes `DIR/report.html` and `DIR/report.json`
+instead. It is still recorded for the trend, without file paths, and no
+`latest.*` is written. If the history is unavailable, the scan still runs and
+says "no trend".
+
+The HTML report is a single file with inline CSS, readable without
+JavaScript, in the configured language. The JSON has a `schema: 1` field.
+
+### Hotspots
+
+A hotspot is a source file that is both complex and often changed: its value
+is `changes × complexity`, where changes is the number of commits that touched
+the file in the period (6 months by default, renames followed, merges skipped)
+and complexity is the sum of its function complexities (1 for a measured file
+with no function). Files with no commit in the period, and files whose
+language could not be measured, are not hotspots. The report lists the top
+10. Hotspots are a guide to where to work: they do not enter the score.
+
+### Score
+
+The score is a weighted average of sub-scores, each from 0 to 100:
+
+| Part | Weight | Sub-score |
+|---|---|---|
+| Coverage | 30 | global line coverage, in % |
+| Complexity | 20 | % of functions at or below `quality.complexity` |
+| Duplication | 15 | `100 − 5 × duplicated-lines %`, not below 0 |
+| Dead code | 10 | `100 − 10 × unused items per 1,000 code lines`, not below 0 |
+| Project checks | 15 | % of steps that pass (`full` and `release` only) |
+| TODO/FIXME | 10 | `100 − 10 × markers per 1,000 code lines`, not below 0 |
+
+A part that did not run is left out, and the other weights are scaled up to
+100. A part measured for some languages only counts at its value over what
+was measured, and the report says so. The trend compares with the previous
+scan of the same project and profile, and only when the same parts and
+languages counted; otherwise the report says what changed (for example
+"complexity: js now measured"). With nothing measured, there is no score.
+
+### Configuration
+
+```yaml
+scan:
+  period: 6mo           # hotspot history window: Nd, Nw, Nmo or Ny
+  hotspots: 10          # how many hotspots the report lists
+  profile: quick        # default profile: quick, full or release
+```
+
+The `quality.*` thresholds and `quality.ignore` apply to `scan` as they do to
+the gate. `quality.duplication: 0` or `quality.deadcode: false` leaves that
+part out.
+
 ## Configuration
 
 Everything works without configuration. An optional `.hugin-ci.yml` at the
@@ -279,6 +384,7 @@ printed.
 | `doctor` | Check Git, the installed hooks, `core.hooksPath` conflicts, the tools each language needs and the optional quality tools; say what to fix |
 | `verify` | Run the push checks, quality gate included, without pushing |
 | `accept` | Record the current quality degradations in `.hugin-ci/accepted.json` (you commit it) |
+| `scan [--profile quick\|full\|release] [--out DIR] [--open]` | Analyse the whole project and write a quality report; never blocks |
 | `history [--limit N]`, `logs <id>` | Browse the history and a log |
 | `version` | Print the version |
 
