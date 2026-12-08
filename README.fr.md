@@ -105,16 +105,20 @@ déjà trop complexe qui n'empire pas passe, et un bloc déjà dupliqué aussi.
 | Couverture | les lignes modifiées sont couvertes sous le seuil | 80 % | Go : intégré (hugin-ci ajoute `-coverprofile` à `go test`, dans un dossier temporaire hors du dépôt). Autres langages : un rapport existant, `coverage/lcov.info`, `lcov.info`, `coverage.xml`, `cobertura.xml` ou `coverage/cobertura-coverage.xml`, ou les fichiers de `quality.coverage_reports`. Un rapport plus ancien que l'exécution, illisible, ou configuré mais absent n'est pas utilisé : la couverture est alors *non exécutée*, avec ce rapport nommé, même si un autre rapport a été chargé. |
 | Complexité | une fonction modifiée dépasse la complexité cyclomatique | 12 | Go : intégré. Autres langages : [lizard](https://github.com/terryyin/lizard) |
 | Duplication | un bloc de code modifié en duplique un autre | 50 jetons | intégré |
-| Code mort | une ligne modifiée tombe sur un élément inutilisé (Go : n'importe où dans son corps) | activé | Go : `deadcode`. JS/TS : `knip`, en dépendance de développement du projet. Python : `vulture` |
+| Code mort | une ligne modifiée tombe sur un élément inutilisé (Go : n'importe où dans le corps d'une fonction ou méthode inutilisée) | activé | Go : `deadcode`. JS/TS : `knip`, en dépendance de développement du projet. Python : `vulture` |
 | Budgets | un budget de fichiers ou de durée des tests est dépassé | aucun | intégré |
 
 Un échec indique `fichier:ligne`, le symbole, la valeur mesurée et le seuil,
 puis comment corriger ou lancer `hugin-ci accept`.
 
-**Code mort.** En Go, une modification n'importe où dans une fonction, une
-méthode, un type, une var ou une const inutilisés compte, pas seulement sur sa
-ligne de déclaration ; dans un `var (...)` groupé, seule la spécification de
-l'élément compte. Les éléments JS/TS et Python ne comptent que sur leur ligne
+**Code mort.** En Go, une modification n'importe où dans une fonction ou une
+méthode inutilisée compte, pas seulement sur sa ligne de déclaration.
+`deadcode` ne signale que les fonctions et les méthodes : les types, var et
+const Go inutilisés ne sont pas vérifiés. Il mesure ce qui est atteignable
+depuis une fonction `main`, donc il ne s'applique qu'à un module qui a un
+`package main` (un fichier suivi, hors test et hors `testdata`) ; dans une
+bibliothèque Go, la barrière qualité indique que le code mort Go n'est pas
+mesuré, sans le marquer *non exécuté* ni demander l'outil. Les éléments JS/TS et Python ne comptent que sur leur ligne
 de déclaration. Un élément devenu mort parce que son dernier appelant a été
 supprimé ailleurs n'est pas détecté, puisque l'élément lui-même n'a pas changé.
 
@@ -163,7 +167,8 @@ fichiers qui correspondent à `quality.ignore` sont écartés (par défaut :
 
 **Outils facultatifs.** hugin-ci n'installe rien. `hugin-ci doctor` suggère
 les outils qui s'appliquent au dépôt : `pipx install lizard`,
-`go install golang.org/x/tools/cmd/deadcode@latest`,
+`go install golang.org/x/tools/cmd/deadcode@latest` (seulement pour un module
+Go qui a un `package main`),
 `npm install --save-dev knip`, `pipx install vulture`.
 
 **« Non exécuté » et `strict`.** Un outil ou un rapport absent (pas de lizard
@@ -193,7 +198,8 @@ clé et la valeur acceptée :
   `accepted.json`), donc l'exception ne vaut que pour ce contenu exact.
 
 Une exception cesse de s'appliquer dès que la valeur mesurée est pire que la
-valeur acceptée. `accept` retire les entrées qui ne s'appliquent plus, mais
+valeur acceptée (sauf le temps des tests, qui a une marge de 10 % : voir
+plus bas). `accept` retire les entrées qui ne s'appliquent plus, mais
 garde celles d'une règle que cette machine n'a pas pu mesurer (un outil
 absent). Il refuse d'écrire si un autre contrôle échoue.
 

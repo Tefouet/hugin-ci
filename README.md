@@ -99,15 +99,19 @@ duplicated.
 | Coverage | the changed lines are covered below the threshold | 80 % | Go: built in (hugin-ci adds `-coverprofile` to `go test`, in a temporary directory outside the repository). Other languages: an existing report, `coverage/lcov.info`, `lcov.info`, `coverage.xml`, `cobertura.xml` or `coverage/cobertura-coverage.xml`, or the files of `quality.coverage_reports`. A report older than the run, unreadable, or configured but absent is not used, and coverage is then *not run* with that report named, even when another report loaded. |
 | Complexity | a function you touched exceeds the cyclomatic complexity | 12 | Go: built in. Other languages: [lizard](https://github.com/terryyin/lizard) |
 | Duplication | a block of changed code duplicates another one | 50 tokens | built in |
-| Dead code | a changed line falls on an unused item (Go: anywhere in its body) | on | Go: `deadcode`. JS/TS: `knip`, as a dev dependency of the project. Python: `vulture` |
+| Dead code | a changed line falls on an unused item (Go: anywhere in the body of an unused function or method) | on | Go: `deadcode`. JS/TS: `knip`, as a dev dependency of the project. Python: `vulture` |
 | Budgets | a file budget or the test time budget is exceeded | none | built in |
 
 A failure shows `file:line`, the symbol, the measured value and the
 threshold, then how to fix it or run `hugin-ci accept`.
 
-**Dead code.** For Go, a change anywhere inside an unused function, method,
-type, var or const counts, not only on its declaration line; in a grouped
-`var (...)` only the item's own spec counts. JS/TS and Python items count on
+**Dead code.** For Go, a change anywhere inside an unused function or method
+counts, not only on its declaration line. `deadcode` reports only functions
+and methods: unused Go types, vars and consts are not checked. It measures
+what is reachable from a `main` function, so it applies only to a module with
+a `package main` (a tracked, non-test file outside `testdata`); in a Go
+library the gate notes that Go dead code is not measured, and neither shows
+it as *not run* nor asks for the tool. JS/TS and Python items count on
 their declaration line only. An item that became dead because its last caller
 was removed elsewhere is not detected, since the item itself did not change.
 
@@ -154,7 +158,8 @@ out (default: `vendor/**`, `node_modules/**`, `**/testdata/**`,
 
 **Optional tools.** hugin-ci installs nothing. `hugin-ci doctor` suggests the
 tools that apply to the repository: `pipx install lizard`,
-`go install golang.org/x/tools/cmd/deadcode@latest`,
+`go install golang.org/x/tools/cmd/deadcode@latest` (only for a Go module with
+a `package main`),
 `npm install --save-dev knip`, `pipx install vulture`.
 
 **"Not run" and `strict`.** A missing tool or report (no lizard for a Python
@@ -184,7 +189,7 @@ accepted value:
   `accepted.json`), so the exception holds for that exact content only.
 
 An exception stops applying as soon as the measured value gets worse than the
-accepted one. `accept` removes entries that no longer apply, but keeps those
+accepted one (except test time, which has a 10 % margin: see below). `accept` removes entries that no longer apply, but keeps those
 of a rule this machine could not measure (a missing tool). It refuses to
 write when another check fails.
 
