@@ -191,13 +191,17 @@ func (e *evaluation) coverage(changed map[string][]int) error {
 	}
 	// A changed source file that no report mentions was never measured
 	// because no test touches it: its code lines count as uncovered.
+	// A report that could not be used leaves its files unmeasured, not
+	// untested: the rule only applies when every report loaded.
 	read := func(rel string) ([]byte, bool) {
 		b, err := os.ReadFile(e.path(rel))
 		return b, err == nil
 	}
-	for f, lines := range UntestedLines(changed, hits, read, q.Ignore) {
-		for _, l := range lines {
-			hits.mark(f, l, false)
+	if len(reasons) == 0 {
+		for f, lines := range UntestedLines(changed, hits, read, q.Ignore) {
+			for _, l := range lines {
+				hits.mark(f, l, false)
+			}
 		}
 	}
 	res := ChangedCoverage(changed, hits)

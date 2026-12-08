@@ -546,3 +546,55 @@ func TestGateUntestedJSFileBlocks(t *testing.T) {
 		t.Errorf("output does not list b.js:\n%s", out.String())
 	}
 }
+
+func untestedGate(t *testing.T, files map[string]string, reports []string) (checks.Outcome, quality.Report, string) {
+	t.Helper()
+	i18n.Init("en")
+	in := degraded(t)
+	in.Config.Quality = config.Quality{Coverage: 80, CoverageReports: reports}
+	testutil.Write(t, in.Repo.Root, files)
+	args := []string{"add"}
+	for f := range files {
+		if strings.HasSuffix(f, ".js") {
+			args = append(args, f)
+		}
+	}
+	testutil.Git(t, in.Repo.Root, args...)
+	var out bytes.Buffer
+	var rep quality.Report
+	o := quality.Gate(in, &rep).Run(ctx, &out)
+	return o, rep, out.String()
+}
+
+func TestGateStaleSecondReportNoUntestedViolation(t *testing.T) {
+	in := degraded(t)
+	in.Config.Quality = config.Quality{Coverage: 80, CoverageReports: []string{"cov/a.info", "cov/b.info"}}
+	testutil.Write(t, in.Repo.Root, map[string]string{
+		"a.js":       "let a = 1\n",
+		"b.js":       "let c = 3\n",
+		"cov/a.info": "SF:a.js\nDA:1,1\nend_of_record\n",
+		"cov/b.info": "SF:b.js\nDA:1,1\nend_of_record\n",
+	})
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(in.Repo.Root, "cov/b.info"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Git(t, in.Repo.Root, "add", "a.js", "b.js")
+	rep := evaluate(t, in)
+	if len(rep.Violations) != 0 || len(rep.NotRun) == 0 {
+		t.Fatalf("violations = %+v, NotRun = %q", rep.Violations, rep.NotRun)
+	}
+}
+
+func TestGateLCOVInSubdirectoryRelativePaths(t *testing.T) {
+	// SF paths are relative to the report's directory (web/), so b.js is
+	// web/src/b.js and is covered: no untested violation for it.
+	o, rep, out := untestedGate(t, map[string]string{
+		"web/src/a.js":           "let a = 1\n",
+		"web/src/b.js":           "let b = 2\n",
+		"web/coverage/lcov.info": "SF:../src/a.js\nDA:1,1\nend_of_record\nSF:../src/b.js\nDA:1,1\nend_of_record\n",
+	}, []string{"web/coverage/lcov.info"})
+	if o.Status != checks.Passed || len(rep.Violations) != 0 {
+		t.Fatalf("outcome = %+v, violations = %+v\n%s", o, rep.Violations, out)
+	}
+}

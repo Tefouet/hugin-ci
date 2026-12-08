@@ -33,8 +33,17 @@ func (h LineHits) mark(file string, line int, covered bool) {
 	m[line] = m[line] || covered
 }
 
+// touch registers a file a report names, even when it has no instrumented
+// line, so that it is known as measured.
+func (h LineHits) touch(file string) {
+	if h[file] == nil {
+		h[file] = map[int]bool{}
+	}
+}
+
 func (h LineHits) merge(o LineHits) {
 	for f, lines := range o {
+		h.touch(f)
 		for l, c := range lines {
 			h.mark(f, l, c)
 		}
@@ -107,6 +116,25 @@ func ParseGoProfile(r io.Reader, modulePath string) (LineHits, error) {
 
 // ParseLCOV reads SF:/DA: records. Absolute paths are made relative to root.
 func ParseLCOV(r io.Reader, root string) (LineHits, error) {
+	return parseLCOV(r, root, "")
+}
+
+// lcovPath resolves an SF path. A relative path is taken against the
+// report's directory when the file exists there, else against root.
+func lcovPath(root, dir, p string) (string, bool) {
+	if dir != "" {
+		q := filepath.FromSlash(strings.ReplaceAll(p, `\`, "/"))
+		if !filepath.IsAbs(q) {
+			c := filepath.Join(dir, q)
+			if st, err := os.Stat(c); err == nil && !st.IsDir() {
+				return relToRoot(root, c)
+			}
+		}
+	}
+	return relToRoot(root, p)
+}
+
+func parseLCOV(r io.Reader, root, dir string) (LineHits, error) {
 	hits := LineHits{}
 	file, keep := "", false
 	sc := newScanner(r)
@@ -114,7 +142,10 @@ func ParseLCOV(r io.Reader, root string) (LineHits, error) {
 		line := strings.TrimSpace(sc.Text())
 		switch {
 		case strings.HasPrefix(line, "SF:"):
-			file, keep = relToRoot(root, line[3:])
+			file, keep = lcovPath(root, dir, line[3:])
+			if keep {
+				hits.touch(file)
+			}
 		case strings.HasPrefix(line, "DA:") && keep:
 			parts := strings.Split(line[3:], ",")
 			if len(parts) < 2 {
@@ -165,6 +196,7 @@ func ParseCobertura(r io.Reader, root string) (LineHits, error) {
 		if !ok {
 			continue
 		}
+		hits.touch(file)
 		for _, l := range c.Lines {
 			hits.mark(file, l.Number, l.Hits > 0)
 		}
@@ -279,7 +311,7 @@ func parseReport(path, root string) (LineHits, error) {
 	if !lcovRecord.Match(src) {
 		return nil, errNoRecord
 	}
-	return ParseLCOV(bytes.NewReader(src), root)
+	return parseLCOV(bytes.NewReader(src), root, filepath.Dir(path))
 }
 
 // lcovRecord matches the SF: line that starts every LCOV record.

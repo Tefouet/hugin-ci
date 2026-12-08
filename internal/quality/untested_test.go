@@ -2,6 +2,7 @@ package quality_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Tefouet/hugin-ci/internal/quality"
@@ -71,5 +72,46 @@ func TestIsTestFile(t *testing.T) {
 		if got := quality.IsTestFile(p); got != want {
 			t.Errorf("IsTestFile(%q) = %v, want %v", p, got, want)
 		}
+	}
+}
+
+func TestUntestedLinesGoNeverCounts(t *testing.T) {
+	hits := quality.LineHits{"a.go": {1: true}, "src/a.js": {1: true}}
+	read := readFrom(map[string]string{"types.go": "package a\n\ntype T struct{}\n"})
+	if got := quality.UntestedLines(map[string][]int{"types.go": {1, 3}}, hits, read, nil); len(got) != 0 {
+		t.Fatalf("got %v, want none", got)
+	}
+}
+
+func TestUntestedLinesDeclarationFileNeverCounts(t *testing.T) {
+	hits := quality.LineHits{"src/a.ts": {1: true}}
+	read := readFrom(map[string]string{"src/types.d.ts": "export type T = number\n"})
+	if got := quality.UntestedLines(map[string][]int{"src/types.d.ts": {1}}, hits, read, nil); len(got) != 0 {
+		t.Fatalf("got %v, want none", got)
+	}
+}
+
+func TestParsersRegisterFilesWithoutLines(t *testing.T) {
+	h, err := quality.ParseLCOV(strings.NewReader("SF:src/types.ts\nLF:0\nLH:0\nend_of_record\n"), "/repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, known := h["src/types.ts"]; !known {
+		t.Fatalf("lcov file with LF:0 not registered: %v", h)
+	}
+	h, err = quality.ParseCobertura(strings.NewReader(`<coverage><packages><package><classes><class filename="pkg/doc.py"><lines/></class></classes></package></packages></coverage>`), "/repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, known := h["pkg/doc.py"]; !known {
+		t.Fatalf("cobertura class without lines not registered: %v", h)
+	}
+	// Known but empty: the changed lines are not instrumented, not untested.
+	if res := quality.ChangedCoverage(map[string][]int{"pkg/doc.py": {1}}, h); res.Total != 0 {
+		t.Errorf("total = %d, want 0", res.Total)
+	}
+	read := readFrom(map[string]string{"pkg/doc.py": "x = 1\n", "pkg/other.py": "y = 2\n"})
+	if got := quality.UntestedLines(map[string][]int{"pkg/doc.py": {1}}, h, read, nil); len(got) != 0 {
+		t.Errorf("registered file treated as untested: %v", got)
 	}
 }

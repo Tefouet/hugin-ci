@@ -105,14 +105,20 @@ duplicated.
 A failure shows `file:line`, the symbol, the measured value and the
 threshold, then how to fix it or run `hugin-ci accept`.
 
-**New files with no test.** A changed source file that no loaded coverage
-report mentions was never measured, so its lines that hold code count as
-uncovered rather than being ignored. This applies only to a language that has
-at least one file in a loaded report (a Go-only report never makes a new
-`.py` file uncovered), and never to test files (`_test.go`, `*.test.*`,
-`*.spec.*`, `test_*.py`, `*_test.py`, or a `test`, `tests` or `__tests__`
-directory) or to paths matched by `quality.ignore`. List in `quality.ignore`
-the files a coverage tool leaves out on purpose.
+**New files with no test.** A changed JS/TS or Python source file that no
+loaded coverage report mentions was never measured, so its lines that hold
+code count as uncovered rather than being ignored. A file a report names
+without any instrumented line (type-only TypeScript, docstring-only Python)
+is known, not untested, and `.d.ts` files never count. The rule applies only
+when a report of that language loaded and every report loaded: if any report
+is unusable (stale, missing, unreadable) it is skipped and that report is
+named as *not run*. It never applies to Go (a Go profile already lists
+packages without tests at 0 %), to test files (`*.test.*`, `*.spec.*`,
+`test_*.py`, `*_test.py`, or a `test`, `tests` or `__tests__` directory) or to
+paths matched by `quality.ignore`. List in `quality.ignore` the files a
+coverage tool leaves out on purpose. In an lcov report, a relative `SF:` path
+is resolved against the report's directory when the file exists there, else
+against the repository root.
 
 **What "changed" means.** The diff goes from a base to the **working tree**.
 The base is the first of:
