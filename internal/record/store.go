@@ -63,7 +63,10 @@ CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, project TEXT, branch TEXT, 
 CREATE INDEX IF NOT EXISTS runs_started ON runs(started);
 CREATE TABLE IF NOT EXISTS events(run_id TEXT, at REAL, check_id TEXT, status TEXT, reason TEXT);
 CREATE INDEX IF NOT EXISTS events_run ON events(run_id);
-CREATE TABLE IF NOT EXISTS cache(key TEXT PRIMARY KEY, at REAL);`
+CREATE TABLE IF NOT EXISTS cache(key TEXT PRIMARY KEY, at REAL);
+CREATE TABLE IF NOT EXISTS scans(id TEXT PRIMARY KEY, project TEXT, profile TEXT, at REAL, commit_sha TEXT,
+  score REAL, parts TEXT, todo_total INTEGER, html TEXT, json TEXT);
+CREATE INDEX IF NOT EXISTS scans_project_profile_at ON scans(project, profile, at);`
 
 func unix(t time.Time) float64 { return float64(t.UnixNano()) / 1e9 }
 
