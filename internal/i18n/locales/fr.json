@@ -48,6 +48,7 @@
   "hook.cached": "Déjà vérifié : cet arbre identique a déjà réussi les contrôles (en cache)",
   "hook.noplan": "Aucun contrôle ne s'applique à ce dépôt",
   "hook.quality.target": "barrière qualité non exécutée : impossible de déterminer la branche poussée : %v",
+  "hook.quality.timeout": "délai dépassé pour la barrière qualité après %s",
   "hook.warn.dirty": "attention : les résultats incluent des modifications non commitées de fichiers suivis",
   "hook.warn.history": "attention : historique indisponible, cette exécution n'est pas enregistrée : %v",
   "hook.summary.line": "%s %s (%s)",

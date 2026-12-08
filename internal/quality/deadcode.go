@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Unused is one dead-code finding reported by an external tool.
@@ -161,6 +162,10 @@ func hasPython(root string) bool {
 	return errors.Is(err, errFound)
 }
 
+// toolWaitDelay bounds the wait for a tool's output pipes after its context
+// is cancelled: a killed tool's children may still hold them open.
+const toolWaitDelay = 2 * time.Second
+
 // runTool runs one tool and returns its stdout. Exit codes in okCodes count as
 // success (a tool may exit non-zero when it reports findings); any other
 // failure names the tool.
@@ -168,6 +173,7 @@ func runTool(ctx context.Context, name, bin string, okCodes []int, args []string
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = root
 	cmd.Env = env
+	cmd.WaitDelay = toolWaitDelay // a child holding the pipes must not outlive a cancel
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()

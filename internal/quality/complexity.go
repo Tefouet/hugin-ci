@@ -172,6 +172,7 @@ func runLizard(ctx context.Context, bin string, env []string, file, ext string, 
 	}
 	cmd := exec.CommandContext(ctx, bin, "--csv", tmp)
 	cmd.Env = env
+	cmd.WaitDelay = toolWaitDelay // a child holding the pipes must not outlive a cancel
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

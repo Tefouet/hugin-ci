@@ -212,7 +212,7 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 			Started: started, TestTime: testTime(rep),
 			LookPath: exec.LookPath, Env: checks.CleanEnv(os.Environ()),
 		}
-		g := quality.Gate(in, nil)
+		g := boundedCheck(quality.Gate(in, nil), cfg.Timeout)
 		if targetErr != nil {
 			g = notRunCheck(g, i18n.T("hook.quality.target", targetErr))
 		}
@@ -247,6 +247,25 @@ func testTime(rep checks.Report) time.Duration {
 		}
 	}
 	return d
+}
+
+// boundedCheck runs c under a deadline of d, like every language check. A
+// timeout fails the check, whatever c reported: a gate cut short must not let
+// a push through.
+func boundedCheck(c checks.Check, d time.Duration) checks.Check {
+	run := c.Run
+	c.Run = func(ctx context.Context, w io.Writer) checks.Outcome {
+		ctx, cancel := context.WithTimeout(ctx, d)
+		defer cancel()
+		o := run(ctx, w)
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			reason := i18n.T("hook.quality.timeout", d)
+			fmt.Fprintln(w, reason)
+			return checks.Outcome{Status: checks.Failed, Reason: reason}
+		}
+		return o
+	}
+	return c
 }
 
 // notRunCheck replaces c's work with a NotRun outcome giving reason.

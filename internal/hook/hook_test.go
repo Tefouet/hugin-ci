@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
@@ -784,5 +785,91 @@ func TestGateTargetError(t *testing.T) {
 	r := wantOneRun(t, h.env.DataDir, 0)
 	if got := eventStatuses(t, h.env.DataDir, r.ID); len(got) == 0 || got[len(got)-1] != "quality:not_run" {
 		t.Errorf("events = %v", got)
+	}
+}
+
+func TestPrePushGateReadsGoCoverage(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go not on PATH")
+	}
+	// The go check writes its profile into the run workspace; the gate must
+	// read it there and find Uncovered's new lines not covered.
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{
+		"go.mod":        "module example.com/m\n\ngo 1.26\n",
+		".hugin-ci.yml": "quality:\n  coverage: 80\n  deadcode: false\n",
+		"m.go": `package m
+
+func Covered() int { return 1 }
+
+func Uncovered(x int) int {
+	y := x * 2
+	y += 3
+	y -= 1
+	return y
+}
+`,
+		"m_test.go": `package m
+
+import "testing"
+
+func TestCovered(t *testing.T) {
+	if Covered() != 1 {
+		t.Fatal("bad")
+	}
+}
+`,
+	})
+	head := testutil.Git(t, dir, "rev-parse", "HEAD")
+	h := newHarness(t, dir)
+	h.env.Stdin = strings.NewReader(pushLine("main", head, zeros))
+	if code := PrePush(context.Background(), h.env); code != 1 {
+		t.Fatalf("code = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	out := h.stdout.String()
+	if !strings.Contains(out, "✓ Go") || !strings.Contains(out, "✗ "+i18n.T("quality.title")) {
+		t.Errorf("summary: want go passed, gate failed:\n%s", out)
+	}
+	if !strings.Contains(out, "coverage of changed lines") {
+		t.Errorf("stdout lacks the coverage violation:\n%s", out)
+	}
+}
+
+func TestGateTimeout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script tool")
+	}
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A dead-code tool that hangs: the gate must stop at cfg.Timeout and
+	// fail (fail closed), not block the push.
+	bin := t.TempDir()
+	if err := os.Symlink(git, filepath.Join(bin, "git")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "deadcode"), []byte("#!/bin/sh\nsleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{
+		"go.mod":        "module example.com/m\n\ngo 1.26\n",
+		".hugin-ci.yml": "timeout: 1s\ndisable: [go]\nquality:\n  coverage: 0\n  deadcode: true\n",
+		"m.go":          "package m\n\nfunc A() int { return 1 }\n",
+	})
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	h := newHarness(t, dir)
+	h.env.Stdin = nil
+	start := time.Now()
+	code := Verify(context.Background(), h.env)
+	if elapsed := time.Since(start); elapsed > 15*time.Second {
+		t.Errorf("verify took %s, the gate timeout did not apply", elapsed)
+	}
+	if code != 1 {
+		t.Fatalf("code = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if want := i18n.T("hook.quality.timeout", "1s"); !strings.Contains(h.stdout.String(), want) {
+		t.Errorf("stdout lacks %q:\n%s", want, h.stdout)
 	}
 }
