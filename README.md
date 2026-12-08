@@ -258,7 +258,7 @@ report older than the HEAD commit is flagged as stale.
 ### Terminal summary and reports
 
 The summary gives the score and its trend, the 5 top hotspots, one count per
-section (complexity, duplication, dead code, coverage, TODO/FIXME, plus the
+section (complexity, duplication, dead code, coverage, TODO/FIXME, flaky tests, plus the
 project checks and outdated dependencies when they ran), the "not run" lines,
 the stale coverage reports and the report path. `--open` opens the HTML
 report with `open` (macOS), `xdg-open` (Linux) or
@@ -291,6 +291,48 @@ and complexity is the sum of its function complexities (1 for a measured file
 with no function). Files with no commit in the period, and files whose
 language could not be measured, are not hotspots. The report lists the top
 10. Hotspots are a guide to where to work: they do not enter the score.
+
+### Flaky tests
+
+hugin-ci marks a test as flaky when it has both passed and failed on the same
+code key. This means the project, language check, working-tree content and
+check configuration match. Pre-push, `verify` and scans with the `full` or `release`
+profile record results. Skipped tests do not count.
+
+If a test fails and its history shows both outcomes on a code key seen in
+the last 90 days, pre-push and `verify` show its failure and pass counts.
+They record the current result before looking up those counts, so a failure
+can trigger the hint immediately after a pass. **A flaky test never unblocks a push.**
+
+| Language check | Source of test results |
+|---|---|
+| Go | `go test -json`. Packages replayed from the Go test cache do not count. |
+| Python | pytest writes a temporary JUnit report with `--junitxml`. |
+| Rust | hugin-ci reads individual test results from the output of `cargo test`. |
+| Node or any `commands:` override | The project's test command writes a JUnit XML file during the run. |
+
+For Jest with `jest-junit` installed, use the first command below in your
+test script. For Vitest, use the second. Both write `reports/junit.xml`.
+
+```sh
+JEST_JUNIT_OUTPUT_DIR=reports jest --reporters=default --reporters=jest-junit
+vitest run --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml
+```
+
+By default, hugin-ci looks for `junit.xml`, `**/junit*.xml` and
+`test-results/**/*.xml`, skipping `node_modules`. To choose specific
+reports, set `tests.junit` in `.hugin-ci.yml` to repository-relative paths or globs.
+
+```yaml
+tests:
+  junit: [reports/junit.xml]
+```
+
+The scan's **Flaky tests** section lists named tests by failure count.
+In `report.json`, `flaky` gives the test, check, failures, passes and last
+seen time. Counts cover only keys on which the test both passed and failed.
+`flaky_checks` lists checks with both outcomes on the same key when neither
+run supplied test names.
 
 ### Score
 

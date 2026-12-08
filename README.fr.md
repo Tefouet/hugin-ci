@@ -188,8 +188,8 @@ git add .hugin-ci/accepted.json
 git commit -m "accepte la complexité de Classify"
 ```
 
-`accept` lance les contrôles et écrit `.hugin-ci/accepted.json` ; **commitez-le
-vous-même**, hugin-ci ne commite jamais. Chaque entrée contient une règle, une
+`accept` lance les contrôles et écrit `.hugin-ci/accepted.json`.
+**Validez ce fichier avec un commit.** Chaque entrée contient une règle, une
 clé et la valeur acceptée :
 
 - complexité et code mort : `fichier#symbole` ;
@@ -272,7 +272,7 @@ ancien que le commit HEAD est signalé comme périmé.
 
 Le résumé donne le score et sa tendance, les 5 premiers points chauds, un
 compte par section (complexité, duplication, code mort, couverture,
-TODO/FIXME, plus les contrôles du projet et les dépendances obsolètes quand
+TODO/FIXME, tests instables, plus les contrôles du projet et les dépendances obsolètes quand
 ils ont tourné), les lignes « non exécuté », les rapports de couverture
 périmés et le chemin du rapport. `--open` ouvre le rapport HTML avec `open`
 (macOS), `xdg-open` (Linux) ou `rundll32 url.dll,FileProtocolHandler`
@@ -306,6 +306,53 @@ ses fonctions (1 pour un fichier mesuré sans fonction). Les fichiers sans
 commit dans la période, et ceux dont le langage n'a pas pu être mesuré, ne
 sont pas des points chauds. Le rapport liste les 10 premiers. Les points
 chauds indiquent où travailler : ils n'entrent pas dans le score.
+
+### Tests instables
+
+hugin-ci signale un test comme instable quand il a réussi et échoué pour
+une même clé. Le projet, le contrôle de langage, le contenu de l'arbre de
+travail et la configuration des contrôles doivent être identiques. Le hook pre-push,
+`verify` et les scans de profil `full` ou `release` enregistrent les
+résultats. Les tests ignorés ne comptent pas.
+
+Lorsqu'un test échoue et que son historique contient les deux résultats
+pour une clé observée au cours des 90 derniers jours, le hook pre-push et
+`verify` affichent ses nombres d'échecs et de réussites. Ils enregistrent
+d'abord le résultat courant. Un échec juste après une réussite peut donc
+déclencher le signalement. **Un test instable ne débloque jamais un push.**
+
+| Contrôle | Source des résultats par test |
+|---|---|
+| Go | `go test -json`. Les paquets dont le résultat provient du cache de Go ne comptent pas. |
+| Python | pytest écrit un rapport JUnit temporaire avec `--junitxml`. |
+| Rust | hugin-ci lit le résultat de chaque test dans la sortie de `cargo test`. |
+| Node ou tout contrôle redéfini dans `commands:` | La commande de test du projet écrit un fichier XML JUnit pendant l'exécution. |
+
+Pour Jest avec `jest-junit` installé, utilisez la première commande dans
+votre script de test. Pour Vitest, utilisez la seconde. Toutes deux écrivent
+`reports/junit.xml`.
+
+```sh
+JEST_JUNIT_OUTPUT_DIR=reports jest --reporters=default --reporters=jest-junit
+vitest run --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml
+```
+
+Par défaut, hugin-ci recherche `junit.xml`, `**/junit*.xml` et
+`test-results/**/*.xml`, en ignorant `node_modules`. Pour choisir les
+rapports à lire, renseignez `tests.junit` dans `.hugin-ci.yml` avec des
+chemins ou des motifs relatifs à la racine du dépôt.
+
+```yaml
+tests:
+  junit: [reports/junit.xml]
+```
+
+La section **Tests instables** du scan classe les tests par nombre d'échecs.
+Dans `report.json`, `flaky` donne le nom du test, le contrôle, les nombres
+d'échecs et de réussites et la date de dernière observation. Seules les
+clés pour lesquelles le test a réussi et échoué entrent dans ces totaux.
+`flaky_checks` liste les contrôles qui ont réussi et échoué pour une même
+clé quand aucune des deux exécutions n'a fourni de noms de tests.
 
 ### Score
 
@@ -406,7 +453,7 @@ seul un avertissement s'affiche.
 | `uninstall [--repo]` | Retirer les hooks |
 | `doctor` | Vérifier Git, les hooks installés, les conflits de `core.hooksPath`, les outils de chaque langage et les outils de qualité facultatifs ; dire quoi corriger |
 | `verify` | Lancer les contrôles du push, barrière qualité comprise, sans pousser |
-| `accept` | Enregistrer les dégradations de qualité actuelles dans `.hugin-ci/accepted.json` (vous le commitez) |
+| `accept` | Enregistrer les dégradations de qualité actuelles dans `.hugin-ci/accepted.json`. Validez ce fichier avec un commit. |
 | `scan [--profile quick\|full\|release] [--out DOSSIER] [--open]` | Analyser tout le projet et écrire un rapport qualité ; ne bloque jamais |
 | `history [--limit N]`, `logs <id>` | Consulter l'historique et un journal |
 | `version` | Afficher la version |
