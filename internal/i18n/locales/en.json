@@ -193,5 +193,8 @@
   "quality.accepted.err.version": "unsupported version %d (expected 1)",
   "scan.notrun.complexity": "complexity of %s files not measured: install lizard",
   "scan.notrun.coverage": "no coverage report for %s: run the tests or use `--profile full`",
-  "scan.notrun.deadcode": "dead code of %s files not measured: install %s"
+  "scan.notrun.deadcode": "dead code of %s files not measured: install %s",
+  "scan.notrun.outdated.tool": "outdated %s dependencies not checked: %s not found",
+  "scan.notrun.outdated.err": "outdated %s dependencies not checked: %v",
+  "scan.notrun.outdated.cargo": "outdated Rust dependencies not checked: install cargo-outdated"
 }
