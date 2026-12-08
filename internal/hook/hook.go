@@ -41,6 +41,10 @@ type mode struct {
 	plan         func(gitx.Repo, config.Config, checks.Workspace) []checks.Check
 	worktree     bool // warn about uncommitted changes, mark the tree passed on success
 	readCache    bool
+	// conclude, when set, decides the exit code instead of the usual rule
+	// and replaces marking the tree passed. It gets the run's report and the
+	// gate's report, nil when the gate did not complete an evaluation.
+	conclude func(c conclusion) int
 	// notification returns the body to notify, if any, for a run that
 	// failed or not.
 	notification func(cfg config.Config, failed bool) (string, bool)
@@ -62,6 +66,13 @@ var (
 	verifyMode = mode{
 		kind: "verify", source: "manual", plan: checks.PrePushIn,
 		worktree:     true,
+		notification: func(config.Config, bool) (string, bool) { return "", false },
+	}
+	// acceptMode runs the verify checks, never reads or writes the pass
+	// cache, and records the gate's degradations as exceptions.
+	acceptMode = mode{
+		kind: "accept", source: "manual", plan: checks.PrePushIn,
+		worktree: true, conclude: concludeAccept,
 		notification: func(config.Config, bool) (string, bool) { return "", false },
 	}
 )
@@ -96,6 +107,27 @@ func Verify(ctx context.Context, e Env) int {
 		return code
 	}
 	return execute(ctx, e, repo, cfg, verifyMode, nil)
+}
+
+// Accept runs the same checks as Verify (no cache read). If a non-gate
+// check failed it prints why and returns 1 without writing. Otherwise it
+// writes LoadAccepted(root).With(report.All) to .hugin-ci/accepted.json,
+// prints each recorded entry and each pruned entry, reminds the user to
+// commit the file, and returns 0. It never runs git add/commit.
+//
+// It also refuses, writing nothing, when the gate is disabled or did not
+// complete (error, timeout, unresolvable HEAD). Measures not run (a missing
+// tool) do not block it: they are listed as not accepted.
+func Accept(ctx context.Context, e Env) int {
+	repo, cfg, code, ok := setup(ctx, e, false)
+	if !ok {
+		return code
+	}
+	if cfg.Disabled["quality"] {
+		fmt.Fprintln(e.Stderr, i18n.T("accept.disabled"))
+		return 1
+	}
+	return execute(ctx, e, repo, cfg, acceptMode, nil)
 }
 
 // setup opens the repository and loads the configuration. Outside a
@@ -178,7 +210,7 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 	}
 	var key string
 	keyOK := false
-	if m.worktree && targetErr == nil {
+	if m.worktree && m.conclude == nil && targetErr == nil {
 		// A fingerprint error is a cache miss: run the checks, mark nothing.
 		k, err := fingerprint.Worktree(ctx, repo, salt)
 		key, keyOK = k, err == nil
@@ -206,26 +238,45 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 	}
 	started := time.Now()
 	rep := checks.RunAll(ctx, cs, out, onEvent)
+	var gateRep *quality.Report
 	if gate {
 		in := quality.In{
 			Repo: repo, Config: cfg, Target: target, Artifacts: artifacts,
 			Started: started, TestTime: testTime(rep),
 			LookPath: exec.LookPath, Env: checks.CleanEnv(os.Environ()),
 		}
-		g := boundedCheck(quality.Gate(in, nil), cfg.Timeout)
+		var g checks.Check
+		var captured quality.Report
+		evaluated := false
+		if m.conclude != nil {
+			g = captureGate(in, &captured, &evaluated)
+		} else {
+			g = quality.Gate(in, nil)
+		}
+		g = boundedCheck(g, cfg.Timeout)
 		if targetErr != nil {
 			g = notRunCheck(g, i18n.T("hook.quality.target", targetErr))
 		}
 		rep.Results = append(rep.Results, checks.RunAll(ctx, []checks.Check{g}, out, onEvent).Results...)
+		if evaluated {
+			gateRep = &captured
+		}
 	}
 	writeSummary(out, rep)
 
 	code := 0
-	if rep.Blocking(cfg.Strict) {
-		code = 1
-	}
-	if allPassed(rep) && m.worktree && keyOK {
-		h.markPassed(key)
+	if m.conclude != nil {
+		code = m.conclude(conclusion{
+			out: out, errOut: io.MultiWriter(e.Stderr, h.output()),
+			root: repo.Root, strict: cfg.Strict, rep: rep, gate: gateRep,
+		})
+	} else {
+		if rep.Blocking(cfg.Strict) {
+			code = 1
+		}
+		if allPassed(rep) && m.worktree && keyOK {
+			h.markPassed(key)
+		}
 	}
 	sendNotification(e, cfg, m, code != 0)
 	h.finish(code)

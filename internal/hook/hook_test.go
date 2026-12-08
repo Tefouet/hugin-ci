@@ -17,6 +17,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/notify"
+	"github.com/Tefouet/hugin-ci/internal/quality"
 	"github.com/Tefouet/hugin-ci/internal/record"
 	"github.com/Tefouet/hugin-ci/internal/testutil"
 )
@@ -835,10 +836,10 @@ func TestCovered(t *testing.T) {
 	}
 }
 
-func TestGateTimeout(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("shell script tool")
-	}
+// hangingGateRepo has a dead-code tool on PATH that hangs and a 1s timeout:
+// the gate can only end by timing out.
+func hangingGateRepo(t *testing.T) string {
+	t.Helper()
 	git, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
@@ -859,6 +860,14 @@ func TestGateTimeout(t *testing.T) {
 		"m.go":          "package m\n\nfunc A() int { return 1 }\n",
 	})
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return dir
+}
+
+func TestGateTimeout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script tool")
+	}
+	dir := hangingGateRepo(t)
 	h := newHarness(t, dir)
 	h.env.Stdin = nil
 	start := time.Now()
@@ -871,5 +880,211 @@ func TestGateTimeout(t *testing.T) {
 	}
 	if want := i18n.T("hook.quality.timeout", "1s"); !strings.Contains(h.stdout.String(), want) {
 		t.Errorf("stdout lacks %q:\n%s", want, h.stdout)
+	}
+}
+
+// readAccepted loads dir's .hugin-ci/accepted.json, failing the test on error.
+func readAccepted(t *testing.T, dir string) quality.Accepted {
+	t.Helper()
+	a, err := quality.LoadAccepted(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func acceptedFile(dir string) string {
+	return filepath.Join(dir, filepath.FromSlash(quality.AcceptedPath))
+}
+
+func TestAcceptWritesAndUnblocks(t *testing.T) {
+	dir := degradedRepo(t, "")
+	h := newHarness(t, dir)
+	h.env.Stdin = nil
+	if code := Accept(context.Background(), h.env); code != 0 {
+		t.Fatalf("accept = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	a := readAccepted(t, dir)
+	if len(a.Entries) != 1 || a.Entries[0].Rule != "complexity" || a.Entries[0].Key != "busy.go#Busy" {
+		t.Fatalf("entries = %+v", a.Entries)
+	}
+	out := h.stdout.String()
+	if !strings.Contains(out, i18n.T("accept.recorded", "complexity", "busy.go#Busy", "16")) {
+		t.Errorf("stdout lacks the recorded entry:\n%s", out)
+	}
+	if !strings.Contains(out, i18n.T("accept.commit", quality.AcceptedPath)) {
+		t.Errorf("stdout lacks the commit reminder:\n%s", out)
+	}
+	if status := testutil.Git(t, dir, "status", "--porcelain"); !strings.Contains(status, "?? .hugin-ci/") {
+		t.Errorf("accept must not stage or commit: status %q", status)
+	}
+	if len(h.rec.Calls) != 0 {
+		t.Errorf("accept notified: %q", h.rec.Calls)
+	}
+	if list := runs(t, h.env.DataDir); len(list) != 1 || list[0].Kind != "accept" || list[0].Source != "manual" {
+		t.Errorf("runs = %+v", list)
+	}
+
+	// Accept marks nothing and the pass key covers accepted.json: a push
+	// runs the gate against the new exceptions, and they waive the function.
+	testutil.Git(t, dir, "add", quality.AcceptedPath)
+	h.stdout.Reset()
+	h.env.Stdin = strings.NewReader(pushLine("main", testutil.Git(t, dir, "rev-parse", "HEAD"), zeros))
+	if code := PrePush(context.Background(), h.env); code != 0 {
+		t.Fatalf("push after accept = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if out := h.stdout.String(); strings.Contains(out, i18n.T("hook.cached")) || !strings.Contains(out, i18n.T("quality.waived", "busy.go:3 Busy", "16", "16")) {
+		t.Errorf("push after accept: want the gate run with the function waived:\n%s", out)
+	}
+	h.stdout.Reset()
+	h.env.Stdin = nil
+	if code := Verify(context.Background(), h.env); code != 0 {
+		t.Fatalf("verify after accept = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+}
+
+func TestAcceptCoverageSurvivesCommit(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	lcov := "SF:app.txt\nDA:1,1\nDA:2,0\nDA:3,0\nend_of_record\n"
+	testutil.Commit(t, dir, map[string]string{
+		".hugin-ci.yml": "quality:\n  coverage: 80\n  deadcode: false\n  coverage_reports: [lcov.info]\n",
+		"app.txt":       "one\ntwo\nthree\n",
+		"lcov.info":     lcov,
+	})
+	fresh := func() {
+		t.Helper()
+		future := time.Now().Add(time.Hour)
+		if err := os.Chtimes(filepath.Join(dir, "lcov.info"), future, future); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fresh()
+	h := newHarness(t, dir)
+	h.env.Stdin = nil
+	if code := Accept(context.Background(), h.env); code != 0 {
+		t.Fatalf("accept = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if a := readAccepted(t, dir); len(a.Entries) != 1 || a.Entries[0].Rule != "coverage" {
+		t.Fatalf("entries = %+v", a.Entries)
+	}
+	testutil.Git(t, dir, "add", "-A")
+	testutil.Git(t, dir, "commit", "-q", "-m", "accept")
+	fresh()
+	h.stdout.Reset()
+	if code := Verify(context.Background(), h.env); code != 0 {
+		t.Fatalf("verify after commit = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	// 1 of 3 lines covered: measured 33.3 %, accepted 33.33… %.
+	if want := strings.TrimSuffix(i18n.T("quality.waived", "coverage", "33.3", "33.33"), ")"); !strings.Contains(h.stdout.String(), want) {
+		t.Errorf("verify: the coverage degradation was not measured and waived (want %q):\n%s", want, h.stdout)
+	}
+}
+
+func TestAcceptRefusesWhenChecksFail(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{
+		"go.mod":        "module example.com/m\n\ngo 1.26\n",
+		".hugin-ci.yml": "commands:\n  go: ['exit 1']\n" + gateCfg,
+		"busy.go":       complexGo(),
+	})
+	h := newHarness(t, dir)
+	h.env.Stdin = nil
+	if code := Accept(context.Background(), h.env); code != 1 {
+		t.Fatalf("accept = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if _, err := os.Stat(acceptedFile(dir)); !os.IsNotExist(err) {
+		t.Errorf("accepted.json written although a check failed (stat err %v)", err)
+	}
+	if !strings.Contains(h.stderr.String(), i18n.T("accept.refused.checks")) {
+		t.Errorf("stderr lacks the refusal:\n%s", h.stderr)
+	}
+}
+
+func TestAcceptRefusesOnGateError(t *testing.T) {
+	// A malformed exceptions file makes Evaluate fail: that is not a
+	// degradation to accept, and the file must be left as it is.
+	dir := degradedRepo(t, "")
+	testutil.Write(t, dir, map[string]string{quality.AcceptedPath: "{not json"})
+	h := newHarness(t, dir)
+	h.env.Stdin = nil
+	if code := Accept(context.Background(), h.env); code != 1 {
+		t.Fatalf("accept = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if b, err := os.ReadFile(acceptedFile(dir)); err != nil || string(b) != "{not json" {
+		t.Errorf("accepted.json changed: %q, %v", b, err)
+	}
+	if !strings.Contains(h.stderr.String(), i18n.T("accept.refused.gate")) {
+		t.Errorf("stderr lacks the refusal:\n%s", h.stderr)
+	}
+}
+
+func TestAcceptQualityDisabled(t *testing.T) {
+	dir := degradedRepo(t, "disable: [quality]\n")
+	h := newHarness(t, dir)
+	h.env.Stdin = nil
+	if code := Accept(context.Background(), h.env); code != 1 {
+		t.Fatalf("accept = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if _, err := os.Stat(acceptedFile(dir)); !os.IsNotExist(err) {
+		t.Errorf("accepted.json written with the gate disabled (stat err %v)", err)
+	}
+	if !strings.Contains(h.stderr.String(), i18n.T("accept.disabled")) {
+		t.Errorf("stderr lacks the reason:\n%s", h.stderr)
+	}
+}
+
+func TestAcceptPrunes(t *testing.T) {
+	dir := degradedRepo(t, "")
+	old := quality.Accepted{Entries: []quality.Entry{{Rule: "complexity", Key: "gone.go#Gone", Value: 20}}}
+	if err := old.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Git(t, dir, "add", "-A")
+	testutil.Git(t, dir, "commit", "-q", "-m", "old exception")
+	h := newHarness(t, dir)
+	h.env.Stdin = nil
+	if code := Accept(context.Background(), h.env); code != 0 {
+		t.Fatalf("accept = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	a := readAccepted(t, dir)
+	if len(a.Entries) != 1 || a.Entries[0].Key != "busy.go#Busy" {
+		t.Fatalf("entries = %+v", a.Entries)
+	}
+	if want := i18n.T("accept.pruned", "complexity", "gone.go#Gone", "20"); !strings.Contains(h.stdout.String(), want) {
+		t.Errorf("stdout lacks %q:\n%s", want, h.stdout)
+	}
+}
+
+func TestAcceptNothingToAccept(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{".hugin-ci.yml": gateCfg, "m.go": "package m\n\nfunc A() int { return 1 }\n"})
+	h := newHarness(t, dir)
+	h.env.Stdin = nil
+	if code := Accept(context.Background(), h.env); code != 0 {
+		t.Fatalf("accept = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if _, err := os.Stat(acceptedFile(dir)); !os.IsNotExist(err) {
+		t.Errorf("accepted.json created with nothing to accept (stat err %v)", err)
+	}
+	if !strings.Contains(h.stdout.String(), i18n.T("accept.none")) {
+		t.Errorf("stdout lacks %q:\n%s", i18n.T("accept.none"), h.stdout)
+	}
+}
+
+func TestAcceptRefusesOnGateTimeout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script tool")
+	}
+	dir := hangingGateRepo(t)
+	h := newHarness(t, dir)
+	h.env.Stdin = nil
+	if code := Accept(context.Background(), h.env); code != 1 {
+		t.Fatalf("accept = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if _, err := os.Stat(acceptedFile(dir)); !os.IsNotExist(err) {
+		t.Errorf("accepted.json written after a gate timeout (stat err %v)", err)
+	}
+	if !strings.Contains(h.stderr.String(), i18n.T("accept.refused.gate")) {
+		t.Errorf("stderr lacks the refusal:\n%s", h.stderr)
 	}
 }
