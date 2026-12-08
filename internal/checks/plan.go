@@ -11,6 +11,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/gitx"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/secrets"
+	"github.com/Tefouet/hugin-ci/internal/tests"
 	"github.com/Tefouet/hugin-ci/internal/workflows"
 )
 
@@ -26,15 +27,16 @@ type language struct {
 	id     string
 	detect func(root string) bool
 	tools  func(root string) []string
-	run    func(ctx context.Context, root string, ws Workspace, out io.Writer) Outcome
+	// native runs a check that provides its own test data. Node uses JUnit.
+	native func(ctx context.Context, root string, ws Workspace, out io.Writer) Outcome
 }
 
 // languages is in pre-push execution order.
 var languages = []language{
-	{"node", detectNode, nodeTools, plain(runNode)},
+	{"node", detectNode, nodeTools, nil},
 	{"rust", detectRust, rustTools, plain(runRust)},
 	{"go", detectGo, goTools, runGo},
-	{"python", detectPython, pythonTools, plain(runPython)},
+	{"python", detectPython, pythonTools, runPythonIn},
 }
 
 // plain adapts a language runner that does not use the workspace.
@@ -135,21 +137,55 @@ func languageCheck(r gitx.Repo, c config.Config, ws Workspace, l language) Check
 		ID:    l.id,
 		Title: i18n.T("checks." + l.id + ".title"),
 		Run: func(ctx context.Context, out io.Writer) Outcome {
+			start := time.Now()
 			// One deadline for the whole check, shared by all its steps.
 			ctx, cancel := withCheckTimeout(withCheckID(ctx, l.id), c.Timeout)
 			defer cancel()
-			if cmds := c.Commands[l.id]; len(cmds) > 0 {
+			cmds := c.Commands[l.id]
+			if len(cmds) == 0 && l.native != nil {
+				return l.native(ctx, r.Root, ws, out)
+			}
+
+			var o Outcome
+			if len(cmds) > 0 {
 				var steps []func(context.Context) Outcome
 				for _, entry := range cmds {
 					steps = append(steps, func(ctx context.Context) Outcome {
 						return runShell(ctx, r.Root, out, 0, entry)
 					})
 				}
-				return runSteps(ctx, steps)
+				o = runSteps(ctx, steps)
+			} else {
+				var missedTest bool
+				o, missedTest = runNode(ctx, r.Root, out)
+				if missedTest {
+					return o
+				}
 			}
-			return l.run(ctx, r.Root, ws, out)
+			if o.Status != NotRun && testSink(ctx) != nil {
+				paths := tests.FindJUnit(r.Root, c.Tests.JUnit, start)
+				reportTests(ctx, junitReport(l.id, paths, ReasonNoJUnit))
+			}
+			return o
 		},
 	}
+}
+
+func junitReport(check string, paths []string, missing string) TestReport {
+	r := TestReport{Check: check, Reason: missing}
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		results, err := tests.ParseJUnit(data)
+		if err == nil {
+			r.OK = true
+			r.Reason = ""
+			r.Results = append(r.Results, results...)
+		}
+	}
+	return r
 }
 
 func lintWorkflows(root string, out io.Writer) Outcome {

@@ -70,21 +70,46 @@ func VenvBinary(root, tool string) (string, bool) {
 }
 
 func runPython(ctx context.Context, root string, out io.Writer) Outcome {
+	return runPythonIn(ctx, root, Workspace{}, out)
+}
+
+func runPythonIn(ctx context.Context, root string, ws Workspace, out io.Writer) Outcome {
 	var steps []func(context.Context) Outcome
 	if hasRuff(root) {
 		steps = append(steps, func(ctx context.Context) Outcome {
 			return runCmd(ctx, root, out, 0, pythonBinary(root, "ruff"), "check", ".")
 		})
 	}
-	if hasPytest(root) {
+	collect := testSink(ctx) != nil
+	var junitPath string
+	var pytestRan bool
+	pytest := hasPytest(root)
+	if pytest {
 		steps = append(steps, func(ctx context.Context) Outcome {
-			return runPytest(ctx, root, out)
+			var args []string
+			if collect && ws.Artifacts != "" {
+				junitPath = filepath.Join(ws.Artifacts, "pytest.xml")
+				args = append(args, "--junitxml="+junitPath)
+			}
+			o := runPytest(ctx, root, out, args...)
+			pytestRan = o.Status != NotRun
+			return o
 		})
 	}
+	o := runSteps(ctx, steps)
 	if len(steps) == 0 {
-		return Outcome{Passed, i18n.T("checks.python.notools")}
+		o.Reason = i18n.T("checks.python.notools")
 	}
-	return runSteps(ctx, steps)
+	if collect && o.Status != NotRun && (pytestRan || !pytest && o.Status == Passed) {
+		r := TestReport{Check: "python", Reason: ReasonPytestXML}
+		if ws.Artifacts == "" {
+			r.Reason = ReasonNoArtifacts
+		} else if junitPath != "" {
+			r = junitReport("python", []string{junitPath}, ReasonPytestXML)
+		}
+		reportTests(ctx, r)
+	}
+	return o
 }
 
 // pytestNoTests is pytest's exit code when it collected no tests.
@@ -92,13 +117,14 @@ const pytestNoTests = 5
 
 // runPytest runs pytest. Collecting no tests is a pass with a reason, not a
 // failure: a project may configure pytest before writing its first test.
-func runPytest(ctx context.Context, root string, out io.Writer) Outcome {
+func runPytest(ctx context.Context, root string, out io.Writer, args ...string) Outcome {
 	bin := pythonBinary(root, "pytest")
-	o, _ := executeWith(ctx, root, out, 0, bin, nil, func(o Outcome, code int) Outcome {
+	display := strings.Join(append([]string{bin}, args...), " ")
+	o, _ := executeWith(ctx, root, out, 0, display, nil, func(o Outcome, code int) Outcome {
 		if o.Status == Failed && code == pytestNoTests {
 			return Outcome{Passed, i18n.T("checks.python.nocollected")}
 		}
 		return o
-	}, bin)
+	}, bin, args...)
 	return o
 }
