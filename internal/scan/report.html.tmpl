@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{t "scan.html.title"}} - {{.Project}}</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1d2127;--mut:#5b6572;--line:#d9dee5;--acc:#1f6feb;--bad:#b42318;--ok:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--bg:#14171c;--fg:#e6e9ee;--mut:#9aa5b1;--line:#2b323b;--acc:#6ea8ff;--bad:#ff8a80;--ok:#5fd07a}}
+body{margin:0;padding:1.5rem;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif;max-width:60rem;margin-inline:auto}
+h1{font-size:1.5rem;margin:0 0 .25rem}
+h2{font-size:1.15rem;margin:2rem 0 .5rem;border-bottom:1px solid var(--line);padding-bottom:.25rem}
+.meta,.mut{color:var(--mut)}
+.score{font-size:3rem;font-weight:700;line-height:1}
+table{border-collapse:collapse;width:100%;margin:.5rem 0}
+th,td{text-align:left;padding:.3rem .6rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600}
+th.s{cursor:pointer}
+code,pre{font-family:ui-monospace,monospace;font-size:.9em}
+pre{background:rgba(127,127,127,.12);padding:.5rem;overflow:auto;margin:.25rem 0}
+.bad{color:var(--bad)}.ok{color:var(--ok)}
+</style>
+</head>
+<body>
+<h1>{{t "scan.html.title"}} - {{.Project}}</h1>
+<p class="meta">{{t "scan.html.meta" .Profile .Commit (date .At)}}</p>
+
+<h2 id="score">{{t "scan.html.score.title"}}</h2>
+{{if .Score}}<p class="score">{{f0 .Score}}<span class="mut"> / 100</span></p>
+{{else}}<p>{{t "scan.html.noscore"}}</p>{{end}}
+{{if not .Trend.HasPrevious}}<p class="mut">{{t "scan.html.trend.none"}}</p>
+{{else if .Trend.Comparable}}<p>{{t "scan.html.trend.delta" (sign .Trend.Delta)}}</p>
+{{else}}<p class="mut">{{t "scan.html.trend.notcomparable"}}</p>
+<ul>{{range .Trend.Changes}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .Trend.HasPrevious}}<p class="mut">{{t "scan.html.trend.todo" .Trend.TodoDelta}}</p>{{end}}
+
+<h2 id="hotspots">{{t "scan.html.hotspots.title"}}</h2>
+<p class="mut">{{t "scan.html.hotspots.note"}}</p>
+{{if .Hotspots}}<table class="sortable"><thead><tr><th class="s">{{t "scan.html.col.file"}}</th><th class="s">{{t "scan.html.col.churn"}}</th><th class="s">{{t "scan.html.col.complexity"}}</th><th class="s">{{t "scan.html.col.value"}}</th></tr></thead><tbody>
+{{range .Hotspots}}<tr><td><code>{{.File}}</code></td><td>{{.Churn}}</td><td>{{.Complexity}}</td><td>{{.Value}}</td></tr>
+{{end}}</tbody></table>{{else}}<p class="mut">{{t "scan.html.empty"}}</p>{{end}}
+
+<h2 id="notrun">{{t "scan.html.notrun.title"}}</h2>
+{{if .NotRun}}<ul>{{range .NotRun}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="mut">{{t "scan.html.notrun.none"}}</p>{{end}}
+
+<h2 id="complexity">{{t "scan.html.complexity.title"}}</h2>
+{{if .Complex}}<table class="sortable"><thead><tr><th class="s">{{t "scan.html.col.function"}}</th><th class="s">{{t "scan.html.col.location"}}</th><th class="s">{{t "scan.html.col.complexity"}}</th></tr></thead><tbody>
+{{range .Complex}}<tr><td><code>{{.Name}}</code></td><td><code>{{.File}}:{{.Line}}</code></td><td>{{.Complexity}}</td></tr>
+{{end}}</tbody></table>{{else}}<p class="mut">{{t "scan.html.empty"}}</p>{{end}}
+
+<h2 id="duplication">{{t "scan.html.duplication.title"}}</h2>
+{{if .Dups}}<table class="sortable"><thead><tr><th class="s">{{t "scan.html.col.location"}}</th><th class="s">{{t "scan.html.col.sameas"}}</th><th class="s">{{t "scan.html.col.tokens"}}</th></tr></thead><tbody>
+{{range .Dups}}<tr><td><code>{{.File}}:{{.Line}}</code></td><td><code>{{.OtherFile}}:{{.OtherLine}}</code></td><td>{{.Tokens}}</td></tr>
+{{end}}</tbody></table>{{else}}<p class="mut">{{t "scan.html.empty"}}</p>{{end}}
+
+<h2 id="deadcode">{{t "scan.html.deadcode.title"}}</h2>
+{{if .Unused}}<table class="sortable"><thead><tr><th class="s">{{t "scan.html.col.symbol"}}</th><th class="s">{{t "scan.html.col.kind"}}</th><th class="s">{{t "scan.html.col.location"}}</th></tr></thead><tbody>
+{{range .Unused}}<tr><td><code>{{.Symbol}}</code></td><td>{{.Kind}}</td><td><code>{{.File}}:{{.Line}}</code></td></tr>
+{{end}}</tbody></table>{{else}}<p class="mut">{{t "scan.html.empty"}}</p>{{end}}
+
+<h2 id="coverage">{{t "scan.html.coverage.title"}}</h2>
+{{if .CovTotal}}<p>{{t "scan.html.coverage.total" (f1 .CovTotal)}}</p>{{end}}
+{{if .Reports}}<ul>{{range .Reports}}<li><code>{{.Path}}</code> ({{date .Date}}){{if .Stale}} <span class="bad">{{t "scan.html.coverage.stale"}}</span>{{end}}</li>{{end}}</ul>{{end}}
+{{if .Coverage}}<table class="sortable"><thead><tr><th class="s">{{t "scan.html.col.file"}}</th><th class="s">{{t "scan.html.col.lines"}}</th><th class="s">%</th></tr></thead><tbody>
+{{range .Coverage}}<tr><td><code>{{.File}}</code></td><td>{{.Covered}} / {{.Total}}</td><td>{{f1 .Percent}}</td></tr>
+{{end}}</tbody></table>{{else}}<p class="mut">{{t "scan.html.empty"}}</p>{{end}}
+
+<h2 id="todo">{{t "scan.html.todo.title"}}</h2>
+<p>{{t "scan.html.todo.total" .TodoTotal}}</p>
+{{if .Todos}}<table class="sortable"><thead><tr><th class="s">{{t "scan.html.col.file"}}</th><th class="s">{{t "scan.html.col.count"}}</th></tr></thead><tbody>
+{{range .Todos}}<tr><td><code>{{.File}}</code></td><td>{{.Count}}</td></tr>
+{{end}}</tbody></table>{{end}}
+
+<h2 id="checks">{{t "scan.html.checks.title"}}</h2>
+{{if .Steps}}<table><thead><tr><th>{{t "scan.html.col.step"}}</th><th>{{t "scan.html.col.status"}}</th><th>{{t "scan.html.col.duration"}}</th></tr></thead><tbody>
+{{range .Steps}}<tr><td><code>{{.Step}}</code> <span class="mut">({{.Check}})</span>{{if .Reason}}<br><span class="mut">{{.Reason}}</span>{{end}}{{if .Tail}}<pre>{{.Tail}}</pre>{{end}}</td><td class="{{if failed .Status}}bad{{end}}">{{status .Status}}</td><td>{{ms .Duration}}</td></tr>
+{{end}}</tbody></table>{{else}}<p class="mut">{{t "scan.html.checks.none"}}</p>{{end}}
+
+<h2 id="outdated">{{t "scan.html.outdated.title"}}</h2>
+{{if .Outdated}}<table class="sortable"><thead><tr><th class="s">{{t "scan.html.col.ecosystem"}}</th><th class="s">{{t "scan.html.col.package"}}</th><th class="s">{{t "scan.html.col.current"}}</th><th class="s">{{t "scan.html.col.latest"}}</th></tr></thead><tbody>
+{{range .Outdated}}<tr><td>{{.Ecosystem}}</td><td><code>{{.Name}}</code></td><td>{{.Current}}</td><td>{{.Latest}}</td></tr>
+{{end}}</tbody></table>{{else}}<p class="mut">{{t "scan.html.empty"}}</p>{{end}}
+
+<h2 id="formula">{{t "scan.html.formula.title"}}</h2>
+<p>{{t "scan.html.formula.intro"}}</p>
+<table><thead><tr><th>{{t "scan.html.col.part"}}</th><th>{{t "scan.html.col.weight"}}</th><th>{{t "scan.html.col.formula"}}</th></tr></thead><tbody>
+<tr><td>{{part "coverage"}}</td><td>30</td><td>{{formula "coverage"}}</td></tr>
+<tr><td>{{part "complexity"}}</td><td>20</td><td>{{formula "complexity"}}</td></tr>
+<tr><td>{{part "duplication"}}</td><td>15</td><td>{{formula "duplication"}}</td></tr>
+<tr><td>{{part "deadcode"}}</td><td>10</td><td>{{formula "deadcode"}}</td></tr>
+<tr><td>{{part "checks"}}</td><td>15</td><td>{{formula "checks"}}</td></tr>
+<tr><td>{{part "todo"}}</td><td>10</td><td>{{formula "todo"}}</td></tr>
+</tbody></table>
+<p>{{t "scan.html.formula.notrun"}}</p>
+<p>{{t "scan.html.formula.partial"}}</p>
+<p>{{t "scan.html.formula.hotspots"}}</p>
+<h3>{{t "scan.html.formula.counted"}}</h3>
+{{if .Parts}}<ul>{{range .Parts}}<li>{{part .Name}}: {{t "scan.html.formula.countedline" (f0 .Value) (f0 .Weight) (langs .Langs)}}</li>{{end}}</ul>
+{{else}}<p class="mut">{{t "scan.html.formula.nocounted"}}</p>{{end}}
+
+<script>
+document.querySelectorAll("table.sortable").forEach(function(t){
+  t.querySelectorAll("th.s").forEach(function(th,i){
+    th.addEventListener("click",function(){
+      var b=t.tBodies[0],rows=Array.prototype.slice.call(b.rows),d=th.dataset.d==="1"?-1:1;
+      th.dataset.d=d===1?"1":"0";
+      rows.sort(function(x,y){
+        var a=x.cells[i].textContent.trim(),c=y.cells[i].textContent.trim(),n=parseFloat(a),m=parseFloat(c);
+        return (isNaN(n)||isNaN(m)?a.localeCompare(c):n-m)*d;
+      });
+      rows.forEach(function(r){b.appendChild(r);});
+    });
+  });
+});
+</script>
+</body>
+</html>

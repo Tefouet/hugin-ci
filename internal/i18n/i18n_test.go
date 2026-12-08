@@ -117,3 +117,14 @@ func TestFrenchNoCommittez(t *testing.T) {
 		}
 	}
 }
+
+func TestScanHTMLKeysPresent(t *testing.T) {
+	for _, f := range []string{"en.json", "fr.json"} {
+		keys := keysOf(t, f)
+		for _, k := range []string{"scan.html.noscore", "scan.html.formula.title", "scan.html.hotspots.title"} {
+			if !keys[k] {
+				t.Errorf("%s: missing %q", f, k)
+			}
+		}
+	}
+}
