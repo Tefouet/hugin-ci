@@ -307,5 +307,8 @@
   "scan.summary.stale": "Stale coverage reports (older than HEAD):",
   "scan.summary.report": "Report: %s",
   "scan.open.failed": "could not open the report (%v): open %s yourself",
-  "scan.notrun.nosource": "no tracked source file: nothing to measure"
+  "scan.notrun.nosource": "no tracked source file: nothing to measure",
+  "tests.flaky.hint": "  test %s looks flaky: failed %s and passed %s on identical code (last 90 days)",
+  "tests.flaky.times.one": "1 time",
+  "tests.flaky.times.other": "%d times"
 }

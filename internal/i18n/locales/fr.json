@@ -307,5 +307,8 @@
   "scan.summary.stale": "Rapports de couverture périmés (plus anciens que HEAD) :",
   "scan.summary.report": "Rapport : %s",
   "scan.open.failed": "impossible d'ouvrir le rapport (%v) : ouvrez %s vous-même",
-  "scan.notrun.nosource": "aucun fichier source suivi : rien à mesurer"
+  "scan.notrun.nosource": "aucun fichier source suivi : rien à mesurer",
+  "tests.flaky.hint": "  le test %s semble instable : %s en échec et %s réussi sur un code identique (90 derniers jours)",
+  "tests.flaky.times.one": "1 fois",
+  "tests.flaky.times.other": "%d fois"
 }
