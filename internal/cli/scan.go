@@ -135,6 +135,8 @@ func writeScanSummary(w io.Writer, r scan.Result, threshold int, htmlPath string
 		}
 	}
 
+	fmt.Fprintln(w, i18n.T("scan.summary.flaky", len(r.Flaky)))
+
 	// With quality.complexity: 0 the rule is off; the not-run lines say so.
 	if threshold > 0 {
 		fmt.Fprintln(w, i18n.T("scan.summary.complexity", len(r.Complex), threshold))

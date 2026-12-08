@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Tefouet/hugin-ci/internal/config"
+	"github.com/Tefouet/hugin-ci/internal/flaky"
 	"github.com/Tefouet/hugin-ci/internal/gitx"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/record"
@@ -85,10 +86,23 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 
 	var extra []string
 	if ranChecks {
-		steps, notRun, reports, cleanup := RunChecks(ctx, repo, cfg, log)
+		var col *flaky.Collector
+		var key string
+		if store != nil {
+			if k, err := flaky.Key(ctx, repo, cfg); err == nil {
+				key = k
+				col = &flaky.Collector{}
+			}
+		}
+		steps, notRun, reports, cleanup := RunChecks(ctx, repo, cfg, log, col)
 		defer cleanup()
 		res.Steps, extra = steps, reports
 		res.NotRun = append(res.NotRun, notRun...)
+		if col != nil {
+			if err := flaky.Record(store, res.Project, key, col, now); err != nil {
+				res.NotRun = append(res.NotRun, i18n.T("scan.notrun.history.err", err))
+			}
+		}
 	}
 	// Only release may use the network: elsewhere the analysis tools run
 	// offline, so deadcode (go list) cannot fetch modules or a toolchain.
@@ -119,10 +133,18 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 
 	if store == nil {
 		res.NotRun = append(res.NotRun, i18n.T("scan.notrun.history"))
-	} else if prev, ok, err := store.LastScan(res.Project, res.Profile); err != nil {
-		res.NotRun = append(res.NotRun, i18n.T("scan.notrun.history.err", err))
 	} else {
-		res.Trend = CompareTrend(res.Parts, res.Score, res.TodoTotal, prev, ok)
+		prev, ok, err := store.LastScan(res.Project, res.Profile)
+		if err == nil {
+			res.Trend = CompareTrend(res.Parts, res.Score, res.TodoTotal, prev, ok)
+		}
+		flakyErr := readFlakyHistory(&res, store, now.Add(-flaky.Window))
+		if err == nil {
+			err = flakyErr
+		}
+		if err != nil {
+			res.NotRun = append(res.NotRun, i18n.T("scan.notrun.history.err", err))
+		}
 	}
 
 	htmlPath, jsonPath, err := writeReports(res, dataDir, o.Out, now)
@@ -143,6 +165,28 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 		}
 	}
 	return res, htmlPath, nil
+}
+
+func readFlakyHistory(res *Result, store *record.Store, since time.Time) error {
+	var err error
+	res.Flaky, err = store.FlakyTests(res.Project, since)
+	if err != nil {
+		return err
+	}
+	res.FlakyChecks, err = store.FlakyChecks(res.Project, since)
+	if err != nil {
+		return err
+	}
+	sources, err := store.MissingTestSources(res.Project, since)
+	if err != nil {
+		return err
+	}
+	for _, src := range sources {
+		reason := i18n.T("tests.source." + src.Reason)
+		fix := i18n.T("tests.fix." + src.Reason)
+		res.NotRun = append(res.NotRun, i18n.T("scan.notrun.flaky", reason, src.Check, fix))
+	}
+	return nil
 }
 
 // offlineEnv returns env with the Go toolchain kept off the network:

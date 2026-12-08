@@ -18,6 +18,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/config"
 	"github.com/Tefouet/hugin-ci/internal/fingerprint"
+	"github.com/Tefouet/hugin-ci/internal/flaky"
 	"github.com/Tefouet/hugin-ci/internal/gitx"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/notify"
@@ -41,6 +42,7 @@ type mode struct {
 	plan         func(gitx.Repo, config.Config, checks.Workspace) []checks.Check
 	worktree     bool // warn about uncommitted changes, mark the tree passed on success
 	readCache    bool
+	tests        bool // record per-test outcomes and show flaky hints
 	// conclude, when set, decides the exit code instead of the usual rule
 	// and replaces marking the tree passed. It gets the run's report and the
 	// gate's report, nil when the gate did not complete an evaluation.
@@ -59,13 +61,13 @@ var (
 	}
 	prePushMode = mode{
 		kind: "pre-push", source: "git", plan: checks.PrePushIn,
-		worktree: true, readCache: true, notification: pushNotification,
+		worktree: true, readCache: true, tests: true, notification: pushNotification,
 	}
 	// verifyMode does not notify: the user is at the terminal, and the fixed
 	// notification copy speaks of a push that is not happening.
 	verifyMode = mode{
 		kind: "verify", source: "manual", plan: checks.PrePushIn,
-		worktree:     true,
+		worktree: true, tests: true,
 		notification: func(config.Config, bool) (string, bool) { return "", false },
 	}
 	// acceptMode runs the verify checks, never reads or writes the pass
@@ -229,6 +231,18 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 		return 0
 	}
 
+	var col flaky.Collector
+	var testKey, project string
+	checkCtx := ctx
+	collectTests := m.tests && h.store != nil
+	if collectTests {
+		k, err := flaky.Key(ctx, repo, cfg)
+		if err == nil {
+			testKey = k
+		}
+		project = record.ProjectID(repo.Root)
+		checkCtx = col.Context(ctx)
+	}
 	for _, c := range cs {
 		h.event(c.ID, record.StatusPlanned, "")
 	}
@@ -239,7 +253,7 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 		h.event(id, recordStatus(st), reason)
 	}
 	started := time.Now()
-	rep := checks.RunAll(ctx, cs, out, onEvent)
+	rep := checks.RunAll(checkCtx, cs, out, onEvent)
 	var gateRep *quality.Report
 	if gate {
 		in := quality.In{
@@ -264,7 +278,28 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 			gateRep = &captured
 		}
 	}
+	if collectTests {
+		for _, r := range rep.Results {
+			if languageIDs[r.Check.ID] {
+				st := r.Outcome.Status
+				if checks.IsInterrupted(r.Outcome) {
+					st = checks.NotRun
+				}
+				col.SetOutcome(r.Check.ID, st)
+			}
+		}
+		h.withStore(func(s *record.Store) {
+			_ = flaky.Record(s, project, testKey, &col, time.Now())
+		})
+	}
 	writeSummary(out, rep)
+	if collectTests {
+		h.withStore(func(s *record.Store) {
+			for _, line := range flaky.Hints(s, project, &col, time.Now()) {
+				fmt.Fprintln(out, line)
+			}
+		})
+	}
 
 	code := 0
 	if m.conclude != nil {
@@ -442,6 +477,14 @@ func (h *history) output() io.Writer {
 		return io.Discard
 	}
 	return h.run.Output()
+}
+
+func (h *history) withStore(f func(*record.Store)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.store != nil {
+		f(h.store)
+	}
 }
 
 func (h *history) event(check string, st record.Status, reason string) {

@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -205,5 +206,71 @@ func TestE2EScanOut(t *testing.T) {
 	}
 	if status := mustRun(t, work, "git", "status", "--porcelain"); status != "" {
 		t.Fatalf("scan must not modify the repository:\n%s", status)
+	}
+}
+
+func TestE2EFlaky(t *testing.T) {
+	bin := buildBinary(t)
+	isolate(t)
+	work := testutil.NewRepo(t)
+	testutil.Commit(t, work, map[string]string{
+		".hugin-ci.yml": "lang: en\nnotify: never\ndisable: [quality]\n",
+		"go.mod":        "module example.com/flip\n\ngo 1.26.0\n",
+		"flip_test.go": `package flip
+
+import (
+	"os"
+	"testing"
+)
+
+func TestFlip(t *testing.T) {
+	state, err := os.ReadFile(os.Getenv("FLIP_STATE_FILE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(state) == "fail" {
+		t.Fatal("external state is fail")
+	}
+}
+`,
+	})
+
+	// Go tracks getenv for its test cache. Changing the input path makes
+	// both runs execute while the working tree and config stay identical.
+	inputs := t.TempDir()
+	testutil.Write(t, inputs, map[string]string{"first": "pass", "second": "fail"})
+	t.Setenv("FLIP_STATE_FILE", filepath.Join(inputs, "first"))
+	mustRun(t, work, bin, "verify")
+
+	t.Setenv("FLIP_STATE_FILE", filepath.Join(inputs, "second"))
+	cmd := exec.Command(bin, "verify")
+	cmd.Dir = work
+	stdout, err := cmd.Output()
+	exit, ok := err.(*exec.ExitError)
+	if !ok || exit.ExitCode() != 1 {
+		t.Fatalf("verify with failing test: want exit 1, got %v\n%s", err, stdout)
+	}
+	for _, want := range []string{"--- FAIL: TestFlip", "FAIL\texample.com/flip", "TestFlip looks flaky"} {
+		if !bytes.Contains(stdout, []byte(want)) {
+			t.Errorf("verify stdout lacks %q:\n%s\nstderr:\n%s", want, stdout, exit.Stderr)
+		}
+	}
+
+	out := t.TempDir()
+	mustRun(t, work, bin, "scan", "--out", out)
+	data, err := os.ReadFile(filepath.Join(out, "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report struct {
+		Flaky []struct {
+			Test string `json:"test"`
+		} `json:"flaky"`
+	}
+	if err := json.Unmarshal(data, &report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Flaky) != 1 || report.Flaky[0].Test != "example.com/flip.TestFlip" {
+		t.Fatalf("unexpected flaky tests in scan report: %+v", report.Flaky)
 	}
 }

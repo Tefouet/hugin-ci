@@ -3,6 +3,7 @@ package scan
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/quality"
+	"github.com/Tefouet/hugin-ci/internal/record"
 )
 
 func TestWriteJSONShape(t *testing.T) {
@@ -32,7 +34,7 @@ func TestWriteJSONShape(t *testing.T) {
 		t.Errorf("schema = %v", m["schema"])
 	}
 	for _, k := range []string{"parts", "hotspots", "complexity", "duplication", "deadcode", "coverage",
-		"coverage_reports", "todos", "checks", "outdated", "not_run"} {
+		"coverage_reports", "todos", "checks", "outdated", "flaky", "flaky_checks", "not_run"} {
 		if a, ok := m[k].([]any); !ok || len(a) != 0 {
 			t.Errorf("%s = %#v, want []", k, m[k])
 		}
@@ -117,7 +119,7 @@ func TestWriteHTMLSelfContained(t *testing.T) {
 	if !strings.Contains(out, "<style>") || !strings.Contains(out, `<html lang="en">`) {
 		t.Error("missing style or lang")
 	}
-	order := []string{`id="score"`, `id="hotspots"`, `id="notrun"`, `id="complexity"`, `id="duplication"`, `id="deadcode"`,
+	order := []string{`id="score"`, `id="hotspots"`, `id="flaky"`, `id="notrun"`, `id="complexity"`, `id="duplication"`, `id="deadcode"`,
 		`id="coverage"`, `id="todo"`, `id="checks"`, `id="outdated"`, `id="formula"`}
 	last := -1
 	for _, id := range order {
@@ -164,5 +166,30 @@ func TestHTMLNoScore(t *testing.T) {
 	_ = WriteHTML(&b, r)
 	if !strings.Contains(b.String(), i18n.T("scan.html.noscore")) || i18n.T("scan.html.noscore") == "scan.html.noscore" {
 		t.Error("no-score text missing")
+	}
+}
+
+func TestFlakyCheckReports(t *testing.T) {
+	i18n.Init("en")
+	now := time.Now().UTC().Truncate(time.Second)
+	r := Result{FlakyChecks: []record.FlakyCheck{{Check: "node", Key: "11111111111122222222", Fails: 2, Passes: 3, LastAt: now}}}
+	var b bytes.Buffer
+	if err := WriteJSON(&b, r); err != nil {
+		t.Fatal(err)
+	}
+	var report map[string]any
+	if err := json.Unmarshal(b.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	want := []any{map[string]any{"check": "node", "key": "111111111111", "fails": 2.0, "passes": 3.0, "last_seen": now.Format(time.RFC3339)}}
+	if !reflect.DeepEqual(report["flaky_checks"], want) {
+		t.Errorf("flaky_checks = %v", report["flaky_checks"])
+	}
+	b.Reset()
+	if err := WriteHTML(&b, r); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "test names unknown") || !strings.Contains(b.String(), ">111111111111<") {
+		t.Error("missing fallback table or shortened key")
 	}
 }

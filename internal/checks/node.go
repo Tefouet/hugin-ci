@@ -82,29 +82,35 @@ func nodeTools(root string) []string {
 	return []string{nodeManager(root, pkg)}
 }
 
-func runNode(ctx context.Context, root string, out io.Writer) Outcome {
+// runNode also reports whether it attempted the test or ci:local script.
+func runNode(ctx context.Context, root string, out io.Writer) (Outcome, bool) {
 	pkg, err := readPackageJSON(root)
 	if err != nil {
 		var syn *json.SyntaxError
 		var typ *json.UnmarshalTypeError
 		if errors.As(err, &syn) || errors.As(err, &typ) {
-			return failWith(out, i18n.T("checks.node.err.json", err))
+			return failWith(out, i18n.T("checks.node.err.json", err)), false
 		}
-		return failWith(out, i18n.T("checks.node.err.read", err))
+		return failWith(out, i18n.T("checks.node.err.read", err)), false
 	}
 	manager := nodeManager(root, pkg)
 	if !supportedManagers[manager] {
-		return failWith(out, i18n.T("checks.node.err.manager", manager))
+		return failWith(out, i18n.T("checks.node.err.manager", manager)), false
 	}
 	scripts := nodeScripts(pkg)
 	if len(scripts) == 0 {
-		return Outcome{Passed, i18n.T("checks.node.noscripts")}
+		return Outcome{Passed, i18n.T("checks.node.noscripts")}, false
 	}
 	var steps []func(context.Context) Outcome
+	var testAttempted bool
 	for _, s := range scripts {
 		steps = append(steps, func(ctx context.Context) Outcome {
+			if s == "test" || s == "ci:local" {
+				testAttempted = true
+			}
 			return runCmd(ctx, root, out, 0, manager, "run", s)
 		})
 	}
-	return runSteps(ctx, steps)
+	o := runSteps(ctx, steps)
+	return o, testAttempted
 }

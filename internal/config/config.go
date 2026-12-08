@@ -31,6 +31,12 @@ type Config struct {
 	Quality  Quality             // quality gate thresholds
 	Budgets  Budgets             // size and duration budgets
 	Scan     Scan                `json:"-"` // hugin-ci scan settings; never part of Hash
+	Tests    Tests               `json:"-"` // report discovery does not affect how tests run
+}
+
+// Tests holds the settings for collecting per-test results.
+type Tests struct {
+	JUnit []string // repo-relative report paths or globs; empty uses the default globs
 }
 
 // Scan holds the settings of the scan command.
@@ -94,6 +100,9 @@ type fileConfig struct {
 		Hotspots *int    `yaml:"hotspots"`
 		Profile  *string `yaml:"profile"`
 	} `yaml:"scan"`
+	Tests *struct {
+		JUnit *[]string `yaml:"junit"`
+	} `yaml:"tests"`
 }
 
 func defaults() Config {
@@ -230,6 +239,9 @@ func apply(cfg *Config, path string) error {
 			}
 			cfg.Budgets.Files = files
 		}
+	}
+	if fc.Tests != nil && fc.Tests.JUnit != nil {
+		cfg.Tests.JUnit = *fc.Tests.JUnit
 	}
 	if fc.Scan != nil {
 		sc := fc.Scan

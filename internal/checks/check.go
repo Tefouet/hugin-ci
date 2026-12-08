@@ -6,6 +6,8 @@ package checks
 import (
 	"context"
 	"io"
+
+	"github.com/Tefouet/hugin-ci/internal/tests"
 )
 
 // Status is the result class of a check.
@@ -30,6 +32,8 @@ const (
 type Workspace struct {
 	// Artifacts is a per-run temp directory outside the repository, "" if none.
 	Artifacts string
+	// JUnit contains repository-relative patterns for project reports.
+	JUnit []string
 }
 
 // Outcome is what a check reports. Reason is a user-facing, already
@@ -44,4 +48,47 @@ type Check struct {
 	ID    string // gitleaks, actionlint, node, rust, go, python
 	Title string // translated display name
 	Run   func(ctx context.Context, out io.Writer) Outcome
+}
+
+// TestReport describes the per-test data available from one language check.
+// A successfully read source can contain zero completed tests.
+type TestReport struct {
+	Check   string
+	Results []tests.Result
+	OK      bool
+	Reason  string // Reason code when OK is false.
+}
+
+const (
+	ReasonNoJUnit     = "nojunit"
+	ReasonGoJSON      = "gojson"
+	ReasonPytestXML   = "pytestxml"
+	ReasonCargo       = "cargo"
+	ReasonNoArtifacts = "noartifacts"
+)
+
+type testSinkKey struct{}
+
+// WithTestSink enables per-test reporting. Parallel checks may call sink concurrently.
+func WithTestSink(ctx context.Context, sink func(TestReport)) context.Context {
+	return context.WithValue(ctx, testSinkKey{}, sink)
+}
+
+func testSink(ctx context.Context) func(TestReport) {
+	sink, _ := ctx.Value(testSinkKey{}).(func(TestReport))
+	return sink
+}
+
+func reportTests(ctx context.Context, r TestReport) {
+	if sink := testSink(ctx); sink != nil {
+		sink(r)
+	}
+}
+
+func (r *TestReport) setResults(results []tests.Result, ok bool) {
+	if ok {
+		r.Results = results
+		r.OK = true
+		r.Reason = ""
+	}
 }

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/Tefouet/hugin-ci/internal/glob"
 )
 
 // maxDupFileSize is the largest file considered for duplicate detection.
@@ -151,14 +153,14 @@ func isWordRune(r rune) bool {
 }
 
 // SourceFile reports whether p has a known source extension and matches none
-// of the ignore globs. See globMatch for the glob syntax.
+// of the ignore globs. See glob.Match for the glob syntax.
 func SourceFile(p string, ignore []string) bool {
 	p = filepath.ToSlash(p)
 	return sourceExts[strings.ToLower(path.Ext(p))] && !Ignored(p, ignore)
 }
 
 // Ignored reports whether the slash path p matches one of the globs (see
-// globMatch).
+// glob.Match).
 func Ignored(p string, globs []string) bool {
 	p = filepath.ToSlash(p)
 	for _, g := range globs {
@@ -169,34 +171,7 @@ func Ignored(p string, globs []string) bool {
 	return false
 }
 
-// globMatch matches a slash path against a pattern anchored at the root.
-// Each segment is matched with path.Match; a segment equal to "**" matches
-// any number of path segments, including zero.
-func globMatch(pattern, p string) bool {
-	return matchSegs(strings.Split(pattern, "/"), strings.Split(p, "/"))
-}
-
-func matchSegs(pat, segs []string) bool {
-	for len(pat) > 0 {
-		if pat[0] == "**" {
-			rest := pat[1:]
-			for i := 0; i <= len(segs); i++ {
-				if matchSegs(rest, segs[i:]) {
-					return true
-				}
-			}
-			return false
-		}
-		if len(segs) == 0 {
-			return false
-		}
-		if ok, err := path.Match(pat[0], segs[0]); err != nil || !ok {
-			return false
-		}
-		pat, segs = pat[1:], segs[1:]
-	}
-	return len(segs) == 0
-}
+func globMatch(pattern, p string) bool { return glob.Match(pattern, p) }
 
 // Block is a maximal run of duplicated tokens that is new in the change.
 type Block struct {

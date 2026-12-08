@@ -124,12 +124,12 @@ func Evaluate(ctx context.Context, in In) (Report, error) {
 // files that are not source files (junit.xml, htmlcov/...) are ignored too.
 func ContentKey(ctx context.Context, r gitx.Repo, q config.Quality) (string, error) {
 	return fingerprint.WorktreeKeep(ctx, r, "accept",
-		func(p string) bool { return SourceFile(p, nil) }, keyExcludes(r.Root, q)...)
+		func(p string) bool { return SourceFile(p, nil) }, KeyExcludes(r.Root, q)...)
 }
 
-// keyExcludes lists, as repo-relative slash paths, the files left out of the
+// KeyExcludes lists, as repo-relative slash paths, the files left out of the
 // content key. Report paths outside the repository are dropped.
-func keyExcludes(root string, q config.Quality) []string {
+func KeyExcludes(root string, q config.Quality) []string {
 	ex := []string{AcceptedPath}
 	for _, p := range append(append([]string{}, defaultReports...), q.CoverageReports...) {
 		if rel, ok := relToRoot(root, p); ok && !slices.Contains(ex, rel) {

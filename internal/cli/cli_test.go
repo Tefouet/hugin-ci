@@ -10,8 +10,10 @@ import (
 	"testing"
 
 	"github.com/Tefouet/hugin-ci/internal/gitx"
+	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/notify"
 	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/scan"
 	"github.com/Tefouet/hugin-ci/internal/testutil"
 )
 
@@ -558,5 +560,14 @@ func TestScanCmdUnwritableOut(t *testing.T) {
 	}
 	if r := runCLI(t, "", "scan", "--out", filepath.Join(file, "sub")); r.code != 1 || r.stderr == "" {
 		t.Fatalf("code %d, stderr %q", r.code, r.stderr)
+	}
+}
+
+func TestScanSummaryFlaky(t *testing.T) {
+	i18n.Init("en")
+	var out bytes.Buffer
+	writeScanSummary(&out, scan.Result{Flaky: []record.FlakyTest{{TestID: "TestA"}}}, 10, "report.html")
+	if !strings.Contains(out.String(), "Flaky tests: 1\n") {
+		t.Errorf("summary missing flaky count: %s", &out)
 	}
 }

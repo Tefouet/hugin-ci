@@ -10,6 +10,7 @@ import (
 
 	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/config"
+	"github.com/Tefouet/hugin-ci/internal/flaky"
 	"github.com/Tefouet/hugin-ci/internal/gitx"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 )
@@ -26,7 +27,7 @@ import (
 // NotRun check with no not-run step and a check that passed without running
 // any step (nothing to run) add a translated notRun line, and so does every
 // NotRun step.
-func RunChecks(ctx context.Context, repo gitx.Repo, cfg config.Config, log io.Writer) (steps []checks.StepResult, notRun []string, extraReports []string, cleanup func()) {
+func RunChecks(ctx context.Context, repo gitx.Repo, cfg config.Config, log io.Writer, col *flaky.Collector) (steps []checks.StepResult, notRun []string, extraReports []string, cleanup func()) {
 	dir, err := os.MkdirTemp("", "hugin-scan-*")
 	if err != nil {
 		dir = ""
@@ -35,6 +36,9 @@ func RunChecks(ctx context.Context, repo gitx.Repo, cfg config.Config, log io.Wr
 		if dir != "" {
 			_ = os.RemoveAll(dir)
 		}
+	}
+	if col != nil {
+		ctx = col.Context(ctx)
 	}
 	var mu sync.Mutex
 	ctx = checks.WithAllSteps(ctx, func(r checks.StepResult) {
@@ -48,6 +52,13 @@ func RunChecks(ctx context.Context, repo gitx.Repo, cfg config.Config, log io.Wr
 		}
 		before, start := len(steps), time.Now()
 		o := c.Run(ctx, log)
+		if col != nil {
+			status := o.Status
+			if checks.IsInterrupted(o) {
+				status = checks.NotRun
+			}
+			col.SetOutcome(c.ID, status)
+		}
 		mu.Lock()
 		own := steps[before:]
 		mu.Unlock()
