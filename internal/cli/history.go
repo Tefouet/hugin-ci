@@ -13,6 +13,7 @@ import (
 
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/watch"
 )
 
 func openStore() (*record.Store, error) {
@@ -113,7 +114,7 @@ func newLogsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			id, err := matchRun(runs, args[0])
+			id, _, err := watch.PickRun(runs, args[0], record.PIDAlive)
 			if err != nil {
 				return err
 			}
@@ -129,24 +130,5 @@ func newLogsCmd() *cobra.Command {
 			_, err = io.Copy(cmd.OutOrStdout(), f)
 			return err
 		},
-	}
-}
-
-// matchRun returns the only run whose id starts with prefix (case-insensitive).
-func matchRun(runs []record.RunInfo, prefix string) (string, error) {
-	p := strings.ToLower(strings.TrimSpace(prefix))
-	var ids []string
-	for _, ri := range runs {
-		if strings.HasPrefix(ri.ID, p) {
-			ids = append(ids, ri.ID)
-		}
-	}
-	switch len(ids) {
-	case 0:
-		return "", errors.New(i18n.T("logs.err.unknown", prefix))
-	case 1:
-		return ids[0], nil
-	default:
-		return "", errors.New(i18n.T("logs.err.ambiguous", prefix, strings.Join(ids, "\n  ")))
 	}
 }
