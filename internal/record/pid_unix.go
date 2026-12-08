@@ -1,15 +1,15 @@
 //go:build !windows
 
-package cli
+package record
 
 import (
 	"errors"
 	"syscall"
 )
 
-// pidAlive reports whether a process with this PID exists. EPERM means it
+// PIDAlive reports whether a process with this PID exists. EPERM means it
 // exists but belongs to someone else. A reused PID reads as alive.
-func pidAlive(pid int) bool {
+func PIDAlive(pid int) bool {
 	if pid <= 0 {
 		return false
 	}

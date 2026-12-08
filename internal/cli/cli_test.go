@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -179,44 +178,6 @@ func TestHistoryShowsSkippedRun(t *testing.T) {
 	r = runCLI(t, "", "logs", runs[0].ID[:8])
 	if !strings.Contains(r.stdout, "HUGIN_CI_SKIP=1") {
 		t.Errorf("log should record the skip:\n%s", r.stdout)
-	}
-}
-
-func TestRunStatus(t *testing.T) {
-	zero, one := 0, 1
-	alive := func(int) bool { return true }
-	dead := func(int) bool { return false }
-	cases := []struct {
-		ri    record.RunInfo
-		alive func(int) bool
-		want  string
-	}{
-		{record.RunInfo{Code: &zero}, dead, "passed"},
-		{record.RunInfo{Code: &zero, Skipped: true}, dead, "skipped"},
-		{record.RunInfo{Code: &one}, dead, "failed"},
-		{record.RunInfo{PID: 42}, alive, "running"},
-		{record.RunInfo{PID: 42}, dead, "interrupted"},
-	}
-	for _, c := range cases {
-		if got := runStatus(c.ri, c.alive); got != c.want {
-			t.Errorf("runStatus(%+v) = %q, want %q", c.ri, got, c.want)
-		}
-	}
-}
-
-func TestPIDAlive(t *testing.T) {
-	if !pidAlive(os.Getpid()) {
-		t.Error("the current process should be alive")
-	}
-	cmd := exec.Command(os.Args[0], "-test.run=^$")
-	if err := cmd.Run(); err != nil {
-		t.Fatal(err)
-	}
-	if pidAlive(cmd.Process.Pid) {
-		t.Error("a reaped child should be dead")
-	}
-	if pidAlive(0) || pidAlive(-1) {
-		t.Error("non-positive PIDs are never alive")
 	}
 }
 

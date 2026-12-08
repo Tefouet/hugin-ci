@@ -325,7 +325,7 @@ func TestSqliteDSN(t *testing.T) {
 		"/home/me/My Data/hugin-ci/history.db":          "file:///home/me/My%20Data/hugin-ci/history.db" + q,
 	}
 	for in, want := range cases {
-		if got := sqliteDSN(in); got != want {
+		if got := sqliteDSN(in, false); got != want {
 			t.Errorf("sqliteDSN(%q) = %q, want %q", in, got, want)
 		}
 	}

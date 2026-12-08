@@ -51,7 +51,7 @@ type Store struct {
 
 type RunInfo struct {
 	ID, Project, Branch, Kind, Source string
-	Started, Ended                    time.Time
+	Started, Ended, LastActivity      time.Time
 	Code                              *int
 	PID                               int
 	Skipped                           bool // a skipped event was recorded (HUGIN_CI_SKIP=1)
@@ -96,7 +96,7 @@ func Open(dataDir string) (*Store, error) {
 		return nil, err
 	}
 	f.Close()
-	db, err := sql.Open("sqlite", sqliteDSN(filepath.ToSlash(dbPath)))
+	db, err := sql.Open("sqlite", sqliteDSN(filepath.ToSlash(dbPath), false))
 	if err != nil {
 		return nil, err
 	}
@@ -117,13 +117,17 @@ func Open(dataDir string) (*Store, error) {
 // sqliteDSN builds the file: URI for a slash-separated path. A path that does
 // not start with "/" (Windows drive path "C:/...") gets one, so the drive is
 // not parsed as a URI authority: file:///C:/...
-func sqliteDSN(slashPath string) string {
+func sqliteDSN(slashPath string, readOnly bool) string {
 	if !strings.HasPrefix(slashPath, "/") {
 		slashPath = "/" + slashPath
 	}
 	q := url.Values{}
 	q.Add("_pragma", "busy_timeout(2000)")
-	q.Add("_pragma", "journal_mode(WAL)")
+	if readOnly {
+		q.Set("mode", "ro")
+	} else {
+		q.Add("_pragma", "journal_mode(WAL)")
+	}
 	u := url.URL{Scheme: "file", Path: slashPath, RawQuery: q.Encode()}
 	return u.String()
 }
@@ -221,11 +225,17 @@ func (s *Store) prune(now time.Time) error {
 	return err
 }
 
+const runColumns = `id,project,branch,kind,source,started,ended,code,pid,
+        EXISTS(SELECT 1 FROM events WHERE run_id=runs.id AND status='skipped')`
+
 // List returns the most recent runs, newest first.
 func (s *Store) List(limit int) ([]RunInfo, error) {
-	rows, err := s.db.Query(`SELECT id,project,branch,kind,source,started,ended,code,pid,
-		EXISTS(SELECT 1 FROM events WHERE run_id=runs.id AND status=?) FROM runs
-		ORDER BY started DESC, rowid DESC LIMIT ?`, string(StatusSkipped), limit)
+	return s.queryRuns(`SELECT `+runColumns+`, NULL FROM runs
+        ORDER BY started DESC, rowid DESC LIMIT ?`, limit)
+}
+
+func (s *Store) queryRuns(query string, args ...any) ([]RunInfo, error) {
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -234,14 +244,17 @@ func (s *Store) List(limit int) ([]RunInfo, error) {
 	for rows.Next() {
 		var ri RunInfo
 		var started float64
-		var ended sql.NullFloat64
+		var ended, activity sql.NullFloat64
 		var code, pid sql.NullInt64
 		var project, branch, kind, source sql.NullString
-		if err := rows.Scan(&ri.ID, &project, &branch, &kind, &source, &started, &ended, &code, &pid, &ri.Skipped); err != nil {
+		if err := rows.Scan(&ri.ID, &project, &branch, &kind, &source, &started, &ended, &code, &pid, &ri.Skipped, &activity); err != nil {
 			return nil, err
 		}
 		ri.Project, ri.Branch, ri.Kind, ri.Source = project.String, branch.String, kind.String, source.String
 		ri.Started = fromUnix(started)
+		if activity.Valid {
+			ri.LastActivity = fromUnix(activity.Float64)
+		}
 		if ended.Valid {
 			ri.Ended = fromUnix(ended.Float64)
 		}
