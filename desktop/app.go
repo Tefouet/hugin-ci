@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Tefouet/hugin-ci/desktop/services"
@@ -39,6 +40,9 @@ type App struct {
 	// Serialize new launches with removal and the decision to quit.
 	mu                      sync.Mutex
 	asking, quitting, ready bool
+
+	// relabel asks the tray to rebuild its menu in a new language.
+	relabel atomic.Bool
 }
 
 func newApp(dataDir string) *App {
@@ -181,15 +185,48 @@ func (a *App) OpenReport(id string) error {
 	if err != nil {
 		return err
 	}
+	if err := a.native.Browser.OpenURL(fileURL(path)); err != nil {
+		return errors.New(i18n.T("app.err.openreport", err))
+	}
+	return nil
+}
+
+func fileURL(path string) string {
 	path = filepath.ToSlash(path)
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path // Windows drive letter.
 	}
-	report := url.URL{Scheme: "file", Path: path}
-	if err := a.native.Browser.OpenURL(report.String()); err != nil {
-		return errors.New(i18n.T("app.err.openreport", err))
+	return (&url.URL{Scheme: "file", Path: path}).String()
+}
+
+// RevealProject opens a registered project's folder in the file manager.
+func (a *App) RevealProject(root string) error {
+	roots, err := a.projects.List()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(roots, root) {
+		return errors.New(i18n.T("app.err.unknownproject"))
+	}
+	if err := a.native.Browser.OpenURL(fileURL(root)); err != nil {
+		return errors.New(i18n.T("app.err.reveal", err))
 	}
 	return nil
+}
+
+func (a *App) Preferences() map[string]string { return a.projects.Prefs() }
+
+// SetPreference saves a display choice and returns the strings of the active language.
+func (a *App) SetPreference(key, value string) (map[string]string, error) {
+	if err := a.projects.SetPref(key, value); err != nil {
+		return nil, err
+	}
+	if key == "lang" {
+		i18n.Init(value)
+		a.relabel.Store(true)
+		a.projectsChanged()
+	}
+	return services.Strings(), nil
 }
 
 func (a *App) LastProject() string { return a.projects.LastProject() }

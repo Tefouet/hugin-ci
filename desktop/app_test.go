@@ -45,3 +45,27 @@ func TestRemoveProjectWithActiveCheck(t *testing.T) {
 		t.Fatal("started a check after removal")
 	}
 }
+
+func TestSetPreferenceSwitchesLanguage(t *testing.T) {
+	defer i18n.Init("en")
+	a := &App{projects: services.NewProjects(t.TempDir()), projectChanges: make(chan struct{}, 1)}
+	strings, err := a.SetPreference("lang", "fr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings["app.lang"] != "fr" || i18n.Lang() != "fr" {
+		t.Fatalf("after fr: strings %q, i18n %q", strings["app.lang"], i18n.Lang())
+	}
+	if !a.relabel.Load() || len(a.projectChanges) != 1 {
+		t.Fatal("the tray is not asked to relabel")
+	}
+	if a.Preferences()["lang"] != "fr" {
+		t.Fatalf("language not saved: %v", a.Preferences())
+	}
+	if strings, _ = a.SetPreference("lang", "en"); strings["app.lang"] != "en" {
+		t.Fatalf("after en: %q", strings["app.lang"])
+	}
+	if _, err := a.SetPreference("theme", "sepia"); err == nil {
+		t.Fatal("unknown theme accepted")
+	}
+}

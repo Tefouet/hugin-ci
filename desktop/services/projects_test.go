@@ -139,3 +139,50 @@ func TestLastProjectSurvivesReopenAndClearsOnRemoval(t *testing.T) {
 		t.Fatalf("selection after removal: %q, %v", p.LastProject(), err)
 	}
 }
+
+func TestPrefsRoundTripAndValidation(t *testing.T) {
+	i18n.Init("en")
+	dir := t.TempDir()
+	p := NewProjects(dir)
+	if err := p.SetPref("theme", "dark"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SetPref("lang", "fr"); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Prefs(); !reflect.DeepEqual(got, map[string]string{"theme": "dark", "lang": "fr"}) {
+		t.Fatalf("prefs = %v", got)
+	}
+	if err := p.SetPref("theme", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Prefs(); !reflect.DeepEqual(got, map[string]string{"lang": "fr"}) {
+		t.Fatalf("after reset = %v", got)
+	}
+	for _, bad := range [][2]string{{"theme", "sepia"}, {"unknown", "x"}, {"lang", "de"}} {
+		if err := p.SetPref(bad[0], bad[1]); err == nil {
+			t.Errorf("SetPref(%q, %q) accepted", bad[0], bad[1])
+		}
+	}
+	// Other settings survive a preference change.
+	if _, err := p.Add(tempRepo(t)); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SetPref("projects.sort", "recent"); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := p.List(); len(list) != 1 {
+		t.Fatalf("projects lost: %v", list)
+	}
+}
+
+func TestPrefsDropUnknownSavedValues(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"projects":[],"prefs":{"theme":"sepia","lang":"fr","other":"x"}}`
+	if err := os.WriteFile(filepath.Join(dir, "desktop.json"), []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := NewProjects(dir).Prefs(); !reflect.DeepEqual(got, map[string]string{"lang": "fr"}) {
+		t.Fatalf("prefs = %v", got)
+	}
+}

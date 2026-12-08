@@ -8,16 +8,24 @@ import { overviewView } from "./overview";
 import { projectsView } from "./projects";
 import { qualityView } from "./quality";
 import { workflowsView } from "./workflows";
-import { button, el, errorText, icon, notice, tickClocks } from "./ui";
+import { button, el, errorText, icon, notice, segmented, tickClocks, toast } from "./ui";
 
 const main = document.querySelector("main")!;
 const pages = ["live", "history", "projects", "workflows", "quality"] as const;
 type Page = typeof pages[number];
 
+// The saved theme overrides the system appearance; no value follows the system.
+function applyTheme(theme: string) {
+  if (theme) document.documentElement.dataset.theme = theme;
+  else delete document.documentElement.dataset.theme;
+}
+
+const navOrder: Page[] = ["live", "history", "workflows", "quality", "projects"];
+
 async function start() {
-  const [strings, canStop] = await Promise.all([App.Strings(), App.CanStop()]);
+  const [strings, canStop, prefs] = await Promise.all([App.Strings(), App.CanStop(), App.Preferences()]);
+  applyTheme(prefs.theme ?? "");
   initStrings(strings);
-  document.querySelector("#name")!.textContent = t("app.name");
   const nav = document.querySelector("nav")!;
   const count = el("span", "count");
   let page: Page = "live";
@@ -59,23 +67,61 @@ async function start() {
 
   const groups: [string, Page[]][] = [["runs", ["live", "history"]], ["analysis", ["workflows", "quality"]],
     ["setup", ["projects"]]];
-  for (const [group, names] of groups) {
-    nav.append(el("p", "nav-group", t("app.nav.group." + group)));
-    for (const name of names) {
-      const item = button("", () => { if (page !== name) open(name); });
-      item.append(icon(name), el("span", "nav-label", t("app.nav." + name)));
-      item.dataset.page = name;
-      if (name === "live") item.append(count);
-      nav.append(item);
+  const foot = document.querySelector<HTMLElement>(".sidebar-foot")!;
+  const cliState = el("span", "cli-state");
+  let theme = prefs.theme ?? "";
+
+  // Builds the labelled chrome; a language change rebuilds it in place.
+  function chrome() {
+    document.querySelector("#name")!.textContent = t("app.name");
+    nav.replaceChildren();
+    for (const [group, names] of groups) {
+      nav.append(el("p", "nav-group", t("app.nav.group." + group)));
+      for (const name of names) {
+        const item = button("", () => { if (page !== name) open(name); });
+        item.append(icon(name), el("span", "nav-label", t("app.nav." + name)));
+        item.dataset.page = name;
+        item.title = `${t("app.nav." + name)} (⌘${navOrder.indexOf(name) + 1})`;
+        if (name === "live") item.append(count);
+        nav.append(item);
+      }
+    }
+
+    const themes = segmented(t("app.prefs.theme"), [
+      ["", t("app.prefs.theme.system"), "auto"],
+      ["light", t("app.prefs.theme.light"), "sun"],
+      ["dark", t("app.prefs.theme.dark"), "moon"],
+    ], theme, value => {
+      theme = value;
+      applyTheme(value);
+      void App.SetPreference("theme", value).catch(error => toast(errorText(error), "bad"));
+    });
+    themes.classList.add("compact");
+    const languages = segmented(t("app.prefs.lang"), [["fr", "FR"], ["en", "EN"]], t("app.lang"),
+      value => void switchLanguage(value));
+    languages.classList.add("compact");
+    const settings = el("div", "prefs");
+    settings.append(themes, languages);
+
+    // The sidebar foot tells whether the app found the CLI it launches.
+    const cliText = el("span", "cli-text");
+    cliText.append(el("strong", "", t("app.cli.name")), cliState);
+    const cli = el("div", "cli");
+    cli.append(icon("terminal"), cliText);
+    foot.replaceChildren(settings, cli);
+  }
+
+  async function switchLanguage(lang: string) {
+    try {
+      initStrings(await App.SetPreference("lang", lang));
+      chrome();
+      void refreshCLI();
+      open(page);
+    } catch (error) {
+      toast(errorText(error), "bad");
     }
   }
 
-  // The sidebar foot tells whether the app found the CLI it launches.
-  const foot = document.querySelector<HTMLElement>(".sidebar-foot")!;
-  const cliState = el("span", "cli-state");
-  const cliText = el("span", "cli-text");
-  cliText.append(el("strong", "", t("app.cli.name")), cliState);
-  foot.append(icon("terminal"), cliText);
   async function refreshCLI() {
     try {
       const list = await App.Projects();
@@ -86,8 +132,27 @@ async function start() {
       cliState.textContent = "";
     }
   }
+  chrome();
   void refreshCLI();
   open("live");
+
+  // ⌘1 to ⌘5 follow the sidebar; ⌘F reaches the screen's search field.
+  document.addEventListener("keydown", event => {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+    const index = Number(event.key) - 1;
+    if (index >= 0 && index < navOrder.length) {
+      event.preventDefault();
+      if (page !== navOrder[index]) open(navOrder[index]);
+      nav.querySelector<HTMLElement>(`[data-page="${navOrder[index]}"]`)?.focus();
+    } else if (event.key.toLowerCase() === "f") {
+      const field = main.querySelector<HTMLInputElement>('input[type="search"]');
+      if (field) {
+        event.preventDefault();
+        field.focus();
+        field.select();
+      }
+    }
+  });
 
   function update(state: LiveState) {
     snapshot = state;

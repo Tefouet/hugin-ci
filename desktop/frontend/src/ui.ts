@@ -108,6 +108,12 @@ const shapes: Record<string, string> = {
   calendar: '<rect x="4" y="5.5" width="16" height="14" rx="2.5"/><path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4"/>',
   alert: '<path d="M10.3 5.2a2 2 0 0 1 3.4 0l6.6 11.3a2 2 0 0 1-1.7 3H5.4a2 2 0 0 1-1.7-3z"/><path d="M12 10v3.5M12 16.6v.1"/>',
   bars: '<path d="M5 19.5v-6M10 19.5v-11M15 19.5v-8M20 19.5V5"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+  moon: '<path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/>',
+  auto: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/>',
+  folder: '<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2h7.4a2 2 0 0 1 2 2V11"/><path d="M3.5 7.5v10a2 2 0 0 0 2 2h12.3a2 2 0 0 0 1.9-1.4l1.6-5a1.5 1.5 0 0 0-1.4-2H8.2a2 2 0 0 0-1.9 1.4L4 19"/>',
+  stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 4.5 4.5"/>',
   passed: '<circle cx="8" cy="8" r="6.25"/><path d="m5.4 8.3 1.8 1.8 3.4-3.7"/>',
   failed: '<circle cx="8" cy="8" r="6.25"/><path d="m5.9 5.9 4.2 4.2m0-4.2-4.2 4.2"/>',
   running: '<circle cx="8" cy="8" r="6.25" opacity=".25"/><path d="M8 1.75A6.25 6.25 0 0 1 14.25 8"/>',
@@ -150,18 +156,66 @@ export function cardHead(title: string, name: string, ...extra: HTMLElement[]) {
 }
 
 // A segmented control; the chosen segment is pressed and the change callback gets its value.
-export function segmented(label: string, options: [string, string][], value: string, change: (value: string) => void) {
+// An option may carry an icon; the segment then shows the icon and names itself with the label.
+export function segmented(label: string, options: [string, string, string?][], value: string, change: (value: string) => void) {
   const group = el("div", "segmented");
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", label);
   const select = (next: string) => {
     group.querySelectorAll("button").forEach(item => item.setAttribute("aria-pressed", String(item.dataset.value === next)));
   };
-  for (const [key, text] of options) {
-    const item = button(text.charAt(0).toLocaleUpperCase() + text.slice(1), () => { select(key); change(key); });
+  for (const [key, text, iconName] of options) {
+    const caption = text.charAt(0).toLocaleUpperCase() + text.slice(1);
+    const item = button(iconName ? "" : caption, () => { select(key); change(key); });
+    if (iconName) {
+      item.append(icon(iconName));
+      item.setAttribute("aria-label", caption);
+      item.title = caption;
+    }
     item.dataset.value = key;
     group.append(item);
   }
   select(value);
   return group;
+}
+
+// A short confirmation that an action went through, announced to assistive technology.
+export function toast(message: string, tone: "good" | "bad" | "" = "") {
+  let region = document.querySelector<HTMLElement>(".toasts");
+  if (!region) {
+    region = el("div", "toasts");
+    region.setAttribute("role", "status");
+    region.setAttribute("aria-live", "polite");
+    document.body.append(region);
+  }
+  const item = el("p", "toast", message);
+  if (tone) item.dataset.tone = tone;
+  region.append(item);
+  while (region.childElementCount > 3) region.firstElementChild!.remove();
+  window.setTimeout(() => {
+    item.classList.add("leaving");
+    window.setTimeout(() => item.remove(), 200);
+  }, 3600);
+}
+
+// A destructive button asks for a second click within a few seconds before it acts.
+export function confirmButton(label: string, confirmLabel: string, act: () => void, className = "") {
+  let timer: number | undefined;
+  const node = button(label, () => {
+    if (node.dataset.armed) {
+      window.clearTimeout(timer);
+      disarm();
+      act();
+      return;
+    }
+    node.dataset.armed = "true";
+    node.textContent = confirmLabel;
+    timer = window.setTimeout(disarm, 3000);
+  }, className);
+  function disarm() {
+    delete node.dataset.armed;
+    node.textContent = label;
+  }
+  node.addEventListener("blur", () => { window.clearTimeout(timer); disarm(); });
+  return node;
 }

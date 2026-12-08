@@ -3,7 +3,7 @@ import type { ProjectView } from "../bindings/github.com/Tefouet/hugin-ci/deskto
 import type { ScanView, Series } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
 import { marks, segments, timeRange } from "./chart";
 import { exitText, launchLabel, t } from "./i18n";
-import { cardHead, el, empty, errorText, iconButton, notice, pageHead, projectOptions } from "./ui";
+import { cardHead, el, empty, errorText, iconButton, notice, pageHead, projectOptions, toast } from "./ui";
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -173,11 +173,13 @@ export function qualityView(panel: HTMLElement) {
 
   async function runScan() {
     if (!project || run.disabled) return;
+    const name = project.Name;
     launching = true;
     message.textContent = "";
     controls();
     try {
       await App.RunScan(project.Root);
+      toast(t("app.toast.scan", name));
       await refresh();
     } catch (error) {
       message.textContent = errorText(error);

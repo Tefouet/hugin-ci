@@ -17,6 +17,15 @@ type Settings struct {
 	Projects []string `json:"projects"`
 	CLI      string   `json:"cli,omitempty"`
 	Last     string   `json:"last,omitempty"`
+	// Prefs holds the window's display choices, such as language and theme.
+	Prefs map[string]string `json:"prefs,omitempty"`
+}
+
+// prefChoices lists the accepted values of each preference; "" restores the default.
+var prefChoices = map[string][]string{
+	"lang":          {"", "en", "fr"},
+	"theme":         {"", "light", "dark"},
+	"projects.sort": {"", "name", "recent", "state"},
 }
 
 type Projects struct {
@@ -86,6 +95,46 @@ func (p *Projects) SetLastProject(root string) error {
 		return nil
 	}
 	s.Last = root
+	return p.save(s)
+}
+
+// Prefs returns a copy of the saved display preferences.
+func (p *Projects) Prefs() map[string]string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, _ := p.read()
+	prefs := make(map[string]string, len(s.Prefs))
+	for key, value := range s.Prefs {
+		if slices.Contains(prefChoices[key], value) {
+			prefs[key] = value
+		}
+	}
+	return prefs
+}
+
+// SetPref saves one display preference. An empty value removes it.
+func (p *Projects) SetPref(key, value string) error {
+	choices, known := prefChoices[key]
+	if !known || !slices.Contains(choices, value) {
+		return errors.New(i18n.T("app.err.pref"))
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, err := p.read()
+	if err != nil {
+		return err
+	}
+	if s.Prefs[key] == value {
+		return nil
+	}
+	if s.Prefs == nil {
+		s.Prefs = map[string]string{}
+	}
+	if value == "" {
+		delete(s.Prefs, key)
+	} else {
+		s.Prefs[key] = value
+	}
 	return p.save(s)
 }
 

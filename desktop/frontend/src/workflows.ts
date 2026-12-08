@@ -5,7 +5,7 @@ import type { Issue, Job } from "../bindings/github.com/Tefouet/hugin-ci/interna
 import { layoutBoxes } from "./graph";
 import { exitText, launchLabel, t } from "./i18n";
 import { status } from "./live";
-import { button, el, empty, errorText, iconButton, notice, pageHead, projectOptions } from "./ui";
+import { button, el, empty, errorText, iconButton, notice, pageHead, projectOptions, toast } from "./ui";
 
 function issues(items: Issue[]) {
   const section = el("section");
@@ -292,13 +292,18 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
 
   async function launch(stopping: boolean) {
     if (!project || busy) return;
-    const root = project.Root;
+    const { Root: root, Name: name } = project;
     busy = true;
     message.textContent = "";
     controls();
     try {
-      if (stopping) await App.StopCheck(root);
-      else if (file) await App.RunWorkflow(root, file.File.Name, event.value);
+      if (stopping) {
+        await App.StopCheck(root);
+        toast(t("app.toast.stopping", name));
+      } else if (file) {
+        await App.RunWorkflow(root, file.File.Name, event.value);
+        toast(t("app.toast.act", name));
+      }
       await refresh();
     } catch (error) {
       if (project?.Root === root) message.textContent = errorText(error);
