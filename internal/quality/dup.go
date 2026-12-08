@@ -32,11 +32,29 @@ type Token struct {
 // /* */ comments are skipped.
 func Tokenize(src []byte) []Token { return tokenize(src, false) }
 
+// Comments returns the comments of src as the tokenizer sees them: one
+// Token per //, # or /* */ comment, with its markers and the line it starts
+// on. Text inside string literals is not a comment. For a .rs path, a
+// lifetime tick does not open a character literal.
+func Comments(src []byte, path string) []Token {
+	var out []Token
+	lex(src, isRust(path), func(Token) {}, func(c Token) { out = append(out, c) })
+	return out
+}
+
+func isRust(name string) bool { return strings.EqualFold(path.Ext(name), ".rs") }
+
 // tokenize is Tokenize; with rustLifetimes, a ' that starts a lifetime is a
 // plain punctuation token instead of opening a character literal.
 func tokenize(src []byte, rustLifetimes bool) []Token {
-	s := string(src)
 	var toks []Token
+	lex(src, rustLifetimes, func(t Token) { toks = append(toks, t) }, func(Token) {})
+	return toks
+}
+
+// lex walks src once, passing each token to tok and each comment to comment.
+func lex(src []byte, rustLifetimes bool, tok, comment func(Token)) {
+	s := string(src)
 	line := 1
 	for i := 0; i < len(s); {
 		r, w := utf8.DecodeRuneInString(s[i:])
@@ -47,26 +65,29 @@ func tokenize(src []byte, rustLifetimes bool) []Token {
 		case unicode.IsSpace(r):
 			i += w
 		case r == '#' || strings.HasPrefix(s[i:], "//"):
+			start := i
 			for i < len(s) && s[i] != '\n' {
 				i++
 			}
+			comment(Token{s[start:i], line})
 		case strings.HasPrefix(s[i:], "/*"):
 			end := strings.Index(s[i+2:], "*/")
 			stop := len(s)
 			if end >= 0 {
 				stop = i + 2 + end + 2
 			}
+			comment(Token{s[i:stop], line})
 			line += strings.Count(s[i:stop], "\n")
 			i = stop
 		case r == '"' || r == '\'' || r == '`':
 			j := quoteEnd(s, i, rustLifetimes)
 			if j == i+1 {
 				// Not a string: a lifetime tick or an unterminated quote.
-				toks = append(toks, Token{s[i : i+1], line})
+				tok(Token{s[i : i+1], line})
 				i++
 				continue
 			}
-			toks = append(toks, Token{s[i:j], line})
+			tok(Token{s[i:j], line})
 			line += strings.Count(s[i:j], "\n")
 			i = j
 		case isWordRune(r):
@@ -78,14 +99,13 @@ func tokenize(src []byte, rustLifetimes bool) []Token {
 				}
 				j += cw
 			}
-			toks = append(toks, Token{s[i:j], line})
+			tok(Token{s[i:j], line})
 			i = j
 		default:
-			toks = append(toks, Token{s[i : i+w], line})
+			tok(Token{s[i : i+w], line})
 			i += w
 		}
 	}
-	return toks
 }
 
 // quoteEnd returns the end of the string literal starting at s[i], or i+1
@@ -134,15 +154,19 @@ func isWordRune(r rune) bool {
 // of the ignore globs. See globMatch for the glob syntax.
 func SourceFile(p string, ignore []string) bool {
 	p = filepath.ToSlash(p)
-	if !sourceExts[strings.ToLower(path.Ext(p))] {
-		return false
-	}
-	for _, g := range ignore {
+	return sourceExts[strings.ToLower(path.Ext(p))] && !Ignored(p, ignore)
+}
+
+// Ignored reports whether the slash path p matches one of the globs (see
+// globMatch).
+func Ignored(p string, globs []string) bool {
+	p = filepath.ToSlash(p)
+	for _, g := range globs {
 		if globMatch(g, p) {
-			return false
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 // globMatch matches a slash path against a pattern anchored at the root.
@@ -201,7 +225,7 @@ func loadDupFiles(files map[string][]byte, minTokens int) map[string]*dupFile {
 		if len(src) > maxDupFileSize || !utf8.Valid(src) {
 			continue
 		}
-		toks := tokenize(src, strings.EqualFold(path.Ext(name), ".rs"))
+		toks := tokenize(src, isRust(name))
 		f := &dupFile{toks: toks}
 		for i := 0; i+minTokens <= len(toks); i++ {
 			f.hashes = append(f.hashes, windowHash(toks[i:i+minTokens]))
@@ -222,13 +246,8 @@ func windowHash(w []Token) uint64 {
 
 // occurrences groups window positions by hash, in sorted file order.
 func occurrences(files map[string]*dupFile) map[uint64][]occurrence {
-	names := make([]string, 0, len(files))
-	for n := range files {
-		names = append(names, n)
-	}
-	sort.Strings(names)
 	occ := map[uint64][]occurrence{}
-	for _, n := range names {
+	for _, n := range sortedNames(files) {
 		for i, h := range files[n].hashes {
 			occ[h] = append(occ[h], occurrence{n, i})
 		}
@@ -265,65 +284,146 @@ func NewDuplicates(cur, base map[string][]byte, changed map[string][]int, minTok
 	}
 	curFiles := loadDupFiles(cur, minTokens)
 	curOcc := occurrences(curFiles)
-	baseOcc := occurrences(loadDupFiles(base, minTokens))
-	curCount, baseCount := map[uint64]int{}, map[uint64]int{}
-	for h, o := range curOcc {
-		curCount[h] = countOcc(o, minTokens)
-	}
-	for h, o := range baseOcc {
-		baseCount[h] = countOcc(o, minTokens)
-	}
-
-	names := make([]string, 0, len(curFiles))
-	for n := range curFiles {
-		names = append(names, n)
-	}
-	sort.Strings(names)
+	curCount := countAll(curOcc, minTokens)
+	baseCount := countAll(occurrences(loadDupFiles(base, minTokens)), minTokens)
 
 	var blocks []Block
-	for _, name := range names {
+	for _, name := range sortedNames(curFiles) {
 		f := curFiles[name]
-		if len(f.hashes) == 0 {
-			continue
-		}
-		dup := make([]bool, len(f.toks))
 		fresh := make([]bool, len(f.hashes))
 		for i, h := range f.hashes {
-			c := curCount[h]
-			if c < 2 {
-				continue
+			if c := curCount[h]; c >= 2 {
+				fresh[i] = baseCount[h] < c
 			}
-			for k := i; k < i+minTokens; k++ {
-				dup[k] = true
-			}
-			fresh[i] = baseCount[h] < c
 		}
 		changedSet := map[int]bool{}
 		for _, l := range changed[name] {
 			changedSet[l] = true
 		}
-		for start := 0; start < len(dup); {
-			if !dup[start] {
-				start++
-				continue
-			}
-			end := start
-			for end < len(dup) && dup[end] {
-				end++
-			}
-			if b, ok := buildBlock(name, f, start, end, fresh, changedSet, curFiles, curOcc, minTokens); ok {
+		for _, run := range dupRuns(f, curCount, minTokens) {
+			if b, ok := buildBlock(name, f, run[0], run[1], fresh, changedSet, curFiles, curOcc, minTokens); ok {
 				blocks = append(blocks, b)
 			}
-			start = end
 		}
 	}
+	sortBlocks(blocks)
+	return blocks
+}
+
+// AllDuplicates finds every block of at least minTokens duplicated tokens
+// across files, with NewDuplicates' windowing and no base. Each maximal run
+// of duplicated tokens is reported from its file when one of its windows
+// occurs again later in path order (in a later file, or further on in the
+// same file at least minTokens tokens away). Other is the first such later
+// occurrence, so a pair is reported once, from its first location, and n
+// copies of a block give n-1 blocks. Files that are not valid UTF-8 or
+// exceed 1 MiB are skipped. Output is sorted by file and line.
+func AllDuplicates(files map[string][]byte, minTokens int) []Block {
+	if minTokens <= 0 {
+		return nil
+	}
+	loaded := loadDupFiles(files, minTokens)
+	occ := occurrences(loaded)
+	count := countAll(occ, minTokens)
+	var blocks []Block
+	for _, name := range sortedNames(loaded) {
+		f := loaded[name]
+		for _, run := range dupRuns(f, count, minTokens) {
+			start, end := run[0], run[1]
+			for i := start; i+minTokens <= end; i++ {
+				o, ok := laterOccurrence(occ[f.hashes[i]], name, i, minTokens)
+				if !ok {
+					continue
+				}
+				blocks = append(blocks, Block{
+					File: name, Line: f.toks[start].Line, EndLine: f.toks[end-1].Line, Tokens: end - start,
+					Fingerprint: blockPrint(f.toks[start:end]),
+					OtherFile:   o.file, OtherLine: loaded[o.file].toks[o.start].Line,
+				})
+				break
+			}
+		}
+	}
+	sortBlocks(blocks)
+	return blocks
+}
+
+// laterOccurrence returns the first occurrence after name:start in (file,
+// position) order that does not overlap it.
+func laterOccurrence(occs []occurrence, name string, start, minTokens int) (occurrence, bool) {
+	for _, o := range occs {
+		if o.file > name || (o.file == name && o.start-start >= minTokens) {
+			return o, true
+		}
+	}
+	return occurrence{}, false
+}
+
+// countAll counts the occurrences of each window hash (see countOcc).
+func countAll(occ map[uint64][]occurrence, minTokens int) map[uint64]int {
+	out := make(map[uint64]int, len(occ))
+	for h, o := range occ {
+		out[h] = countOcc(o, minTokens)
+	}
+	return out
+}
+
+// dupRuns returns the maximal runs [start, end) of f's tokens covered by a
+// window that occurs at least twice.
+func dupRuns(f *dupFile, count map[uint64]int, minTokens int) [][2]int {
+	if len(f.hashes) == 0 {
+		return nil
+	}
+	dup := make([]bool, len(f.toks))
+	for i, h := range f.hashes {
+		if count[h] >= 2 {
+			for k := i; k < i+minTokens; k++ {
+				dup[k] = true
+			}
+		}
+	}
+	var runs [][2]int
+	for start := 0; start < len(dup); {
+		if !dup[start] {
+			start++
+			continue
+		}
+		end := start
+		for end < len(dup) && dup[end] {
+			end++
+		}
+		runs = append(runs, [2]int{start, end})
+		start = end
+	}
+	return runs
+}
+
+func sortedNames(files map[string]*dupFile) []string {
+	names := make([]string, 0, len(files))
+	for n := range files {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func sortBlocks(blocks []Block) {
 	sort.SliceStable(blocks, func(i, j int) bool {
 		if blocks[i].File != blocks[j].File {
 			return blocks[i].File < blocks[j].File
 		}
 		return blocks[i].Line < blocks[j].Line
 	})
-	return blocks
+}
+
+// blockPrint identifies a block by its token texts.
+func blockPrint(toks []Token) string {
+	parts := make([]string, 0, len(toks))
+	for _, t := range toks {
+		parts = append(parts, t.Text)
+	}
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(sum[:])
 }
 
 // buildBlock turns the token run [start,end) into a Block when it touches a
@@ -353,12 +453,7 @@ func buildBlock(name string, f *dupFile, start, end int, fresh []bool, changed m
 	if !found {
 		return Block{}, false
 	}
-	parts := make([]string, 0, end-start)
-	for _, t := range f.toks[start:end] {
-		parts = append(parts, t.Text)
-	}
-	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
-	b.Fingerprint = hex.EncodeToString(sum[:])
+	b.Fingerprint = blockPrint(f.toks[start:end])
 	return b, true
 }
 

@@ -73,7 +73,7 @@ func Evaluate(ctx context.Context, in In) (Report, error) {
 	}
 	gated, source := map[string][]int{}, map[string][]int{}
 	for f, lines := range changed {
-		if f == AcceptedPath || ignored(f, q.Ignore) {
+		if f == AcceptedPath || Ignored(f, q.Ignore) {
 			continue
 		}
 		gated[f] = lines
@@ -114,15 +114,6 @@ func Evaluate(ctx context.Context, in In) (Report, error) {
 		}
 	}
 	return rep, nil
-}
-
-func ignored(p string, globs []string) bool {
-	for _, g := range globs {
-		if globMatch(g, p) {
-			return true
-		}
-	}
-	return false
 }
 
 // ContentKey identifies the pushed content for coverage and budget

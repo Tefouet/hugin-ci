@@ -190,5 +190,8 @@
   "quality.notrun.budget": "budget %s: no matching file",
   "quality.accepted.err.read": "cannot read the file: %v",
   "quality.accepted.err.parse": "malformed exceptions file: %v",
-  "quality.accepted.err.version": "unsupported version %d (expected 1)"
+  "quality.accepted.err.version": "unsupported version %d (expected 1)",
+  "scan.notrun.complexity": "complexity of %s files not measured: install lizard",
+  "scan.notrun.coverage": "no coverage report for %s: run the tests or use `--profile full`",
+  "scan.notrun.deadcode": "dead code of %s files not measured: install %s"
 }
