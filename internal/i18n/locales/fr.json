@@ -1,4 +1,5 @@
 {
+  "app.name": "hugin-ci",
   "root.short": "CI locale via des hooks Git globaux",
   "version.short": "Afficher la version de hugin-ci",
   "config.err.read": "%s : lecture de la configuration impossible : %v",
