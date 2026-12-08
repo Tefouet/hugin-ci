@@ -2,7 +2,7 @@ import * as App from "../bindings/github.com/Tefouet/hugin-ci/desktop/app";
 import type { ProjectView } from "../bindings/github.com/Tefouet/hugin-ci/desktop/models";
 import type { ScanView, Series } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
 import { segments, timeRange } from "./chart";
-import { t } from "./i18n";
+import { exitText, launchLabel, t } from "./i18n";
 import { button, el, errorText, notice } from "./ui";
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>) {
@@ -114,9 +114,9 @@ export function qualityView(panel: HTMLElement) {
     const launch = project.Launch;
     if (!project.CLIFound) launchInfo.append(notice(t("app.err.nocli")));
     if (launch.Active) {
-      launchInfo.append(notice(t("app.project.active", [launch.Kind, launch.File].filter(Boolean).join(" "))));
+      launchInfo.append(notice(t("app.project.active", launchLabel(launch.Kind, launch.File))));
     } else if (launch.Kind === "scan" && !launch.ScanID) {
-      if (launch.ExitCode != null) launchInfo.append(el("p", "meta", t("app.project.exit", launch.ExitCode)));
+      if (launch.ExitCode != null) launchInfo.append(el("p", "meta", exitText(launch.ExitCode)));
       if (launch.Error) launchInfo.append(notice(launch.Error));
       if (launch.Output) launchInfo.append(el("pre", "log", launch.Output));
     }

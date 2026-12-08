@@ -55,7 +55,9 @@ func Describe(root string) ([]File, error) {
 func describeFile(name string, src []byte) File {
 	f := File{Name: name}
 	w, errs := actionlint.Parse(src)
-	if len(errs) > 0 {
+	// Parse also reports semantic problems on a usable workflow. Lint shows
+	// those; only a workflow that could not be built is a parse error.
+	if w == nil {
 		var messages []string
 		for _, e := range errs {
 			e.Filepath = name

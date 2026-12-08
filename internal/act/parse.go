@@ -110,7 +110,13 @@ func (j *jobState) observeVariant(l Line) {
 	}
 }
 
-func (t *Tracker) Finish(exitCode int) []Change {
+// Finish settles the jobs still unfinished. reason explains a not-run job;
+// empty means act gave no result for it.
+func (t *Tracker) Finish(exitCode int, reason ...string) []Change {
+	why := "act.reason.noresult"
+	if len(reason) > 0 && reason[0] != "" {
+		why = reason[0]
+	}
 	var changes []Change
 	for _, id := range t.ids {
 		job := t.jobs[id]
@@ -120,7 +126,7 @@ func (t *Tracker) Finish(exitCode int) []Change {
 		status := job.matrixResult(exitCode)
 		c := Change{JobID: id, Status: status}
 		if status == record.StatusNotRun {
-			c.Reason = "act.reason.noresult"
+			c.Reason = why
 		}
 		job.status = status
 		changes = append(changes, c)

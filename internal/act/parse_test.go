@@ -85,3 +85,8 @@ func TestTrackerRepeatedMatrixValue(t *testing.T) {
 	tr.Feed(second)
 	wantChanges(t, tr.Finish(0), Change{"build", record.StatusNotRun, "act.reason.noresult"})
 }
+
+func TestTrackerFinishReason(t *testing.T) {
+	tr := NewTracker([]string{"a"})
+	wantChanges(t, tr.Finish(1, "act.reason.canceled"), Change{"a", record.StatusNotRun, "act.reason.canceled"})
+}

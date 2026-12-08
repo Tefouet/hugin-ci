@@ -73,6 +73,7 @@ func (w Workflow) Run(ctx context.Context, event string, out io.Writer, onChange
 		switch {
 		case !l.JSON:
 			fmt.Fprintln(out, l.Raw)
+		case l.Msg == "":
 		case l.JobID == "":
 			fmt.Fprintln(out, l.Msg)
 		default:
@@ -87,9 +88,15 @@ func (w Workflow) Run(ctx context.Context, event string, out io.Writer, onChange
 	cmd.Env = checks.CleanEnv(os.Environ())
 	cmd.Stdout, cmd.Stderr = stream, stream // one pipe preserves interleaved log order
 	prepareProcess(cmd)
+	// A descendant outside the group may keep the pipe open after act exits.
+	cmd.WaitDelay = 2 * time.Second
 	code, err := runProcess(ctx, cmd)
 	stream.flush()
-	for _, c := range tracker.Finish(code) {
+	why := ""
+	if ctx.Err() != nil {
+		why = "act.reason.canceled"
+	}
+	for _, c := range tracker.Finish(code, why) {
 		onChange(c)
 	}
 	return code, err

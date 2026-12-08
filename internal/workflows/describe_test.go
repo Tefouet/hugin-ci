@@ -62,16 +62,17 @@ func TestDescribeParseErrorIsolated(t *testing.T) {
 	root := t.TempDir()
 	writeWorkflow(t, root, "c.yaml", validWorkflow)
 	writeWorkflow(t, root, "a.yml", "on: [\n")
-	// Valid YAML with a syntax error in the workflow produces a partial AST.
+	// An unknown key still yields a usable workflow; Lint reports the key.
 	writeWorkflow(t, root, "b.yml", strings.Replace(validWorkflow, "    steps:", "    unexpected: true\n    steps:", 1))
 	files, err := Describe(root)
 	if err != nil || len(files) != 3 {
 		t.Fatalf("Describe = %+v, %v", files, err)
 	}
-	for i, name := range []string{"a.yml", "b.yml"} {
-		if f := files[i]; f.Name != name || f.ParseError == "" || len(f.Jobs) != 0 {
-			t.Errorf("broken file %s: %+v", name, f)
-		}
+	if f := files[0]; f.Name != "a.yml" || f.ParseError == "" || len(f.Jobs) != 0 {
+		t.Errorf("broken file a.yml: %+v", f)
+	}
+	if f := files[1]; f.Name != "b.yml" || f.ParseError != "" || len(f.Jobs) != 1 {
+		t.Errorf("semantic error b.yml: %+v", f)
 	}
 	if f := files[2]; f.Name != "c.yaml" || f.ParseError != "" || len(f.Jobs) != 1 || f.Jobs[0].ID != "build" {
 		t.Errorf("valid file: %+v", f)
@@ -118,5 +119,17 @@ func TestAttachByRange(t *testing.T) {
 	wantFiles := map[string][]Issue{"ci.yml": {issues[0], issues[5]}, "broken.yml": {issues[6]}}
 	if !reflect.DeepEqual(byJob, wantJobs) || !reflect.DeepEqual(byFile, wantFiles) {
 		t.Fatalf("Attach = %+v, %+v", byJob, byFile)
+	}
+}
+
+func TestDescribeKeepsJobsWithSemanticErrors(t *testing.T) {
+	root := t.TempDir()
+	writeWorkflow(t, root, "ci.yml", "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    future-key: true\n    steps:\n      - run: echo hi\n")
+	files, err := Describe(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0].ParseError != "" || len(files[0].Jobs) != 1 || files[0].Jobs[0].ID != "build" {
+		t.Fatalf("got %+v", files)
 	}
 }

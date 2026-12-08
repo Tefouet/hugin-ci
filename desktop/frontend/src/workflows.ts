@@ -3,7 +3,7 @@ import type { ProjectView } from "../bindings/github.com/Tefouet/hugin-ci/deskto
 import type { FileView, LiveState } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
 import type { Issue, Job } from "../bindings/github.com/Tefouet/hugin-ci/internal/workflows/models";
 import { layoutBoxes } from "./graph";
-import { t } from "./i18n";
+import { exitText, launchLabel, t } from "./i18n";
 import { status } from "./live";
 import { button, el, errorText, notice } from "./ui";
 
@@ -156,9 +156,9 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     launchInfo.replaceChildren();
     if (project && !project.CLIFound) launchInfo.append(notice(t("app.err.nocli")));
     if (active?.Active) {
-      launchInfo.append(notice(t("app.project.active", [active.Kind, active.File].filter(Boolean).join(" "))));
+      launchInfo.append(notice(t("app.project.active", launchLabel(active.Kind, active.File))));
     } else if (active?.Kind === "act" && active.File === file?.File.Name) {
-      if (active.ExitCode != null) launchInfo.append(el("p", "meta", t("app.project.exit", active.ExitCode)));
+      if (active.ExitCode != null) launchInfo.append(el("p", "meta", exitText(active.ExitCode)));
       if (active.Error) launchInfo.append(notice(active.Error));
       if (!active.RunID && active.Output) launchInfo.append(el("pre", "log", active.Output));
     }
@@ -189,7 +189,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     const info = el("section", "workflow-file");
     info.append(el("h2", "", view.File.Title || view.File.Name),
       el("p", "meta", (view.File.Events ?? []).join(", ")));
-    if (view.File.ParseError) info.append(el("pre", "workflow-error", view.File.ParseError));
+    if (view.File.ParseError && !view.FileIssues?.length) info.append(el("pre", "workflow-error", view.File.ParseError));
     const detail = el("div");
     const jobs = view.File.Jobs ?? [];
     if (jobs.length) {

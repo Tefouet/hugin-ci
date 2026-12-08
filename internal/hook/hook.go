@@ -131,6 +131,10 @@ func Act(ctx context.Context, e Env, file, event string) int {
 		fmt.Fprintln(e.Stderr, err)
 		return 2
 	}
+	if w.ParseError != "" || len(w.Jobs) == 0 {
+		fmt.Fprintln(e.Stderr, i18n.T("act.err.nojobs", file))
+		return 2
+	}
 	source := e.Source
 	if source == "" {
 		source = "manual"
@@ -167,7 +171,10 @@ func Act(ctx context.Context, e Env, file, event string) int {
 		}
 		h.event(c.JobID, c.Status, reason)
 	})
-	if err != nil {
+	switch {
+	case ctx.Err() != nil:
+		fmt.Fprintln(out, i18n.T("act.reason.canceled"))
+	case err != nil:
 		fmt.Fprintln(io.MultiWriter(e.Stderr, h.output()), i18n.T("act.err.run", err))
 	}
 	if code != 0 || err != nil {
