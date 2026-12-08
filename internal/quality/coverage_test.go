@@ -343,3 +343,20 @@ func TestGoProfileNoModule(t *testing.T) {
 		t.Errorf("hits=%v used=%v reasons=%q", hits, used, reasons)
 	}
 }
+
+func TestLoadCoverageIgnoresGoProfileDefaults(t *testing.T) {
+	i18n.Init("en")
+	root, art := goProfileRoot(t)
+	for _, n := range []string{"cover.out", "coverage.out"} {
+		p := filepath.Join(root, n)
+		writeFile(t, p, goProfileA)
+		old := time.Now().Add(-time.Hour)
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hits, ok, reasons := LoadCoverage(root, art, nil, time.Now().Add(-time.Minute))
+	if !ok || !hits["a.go"][1] || len(reasons) != 0 {
+		t.Errorf("ok=%v hits=%v reasons=%q", ok, hits, reasons)
+	}
+}

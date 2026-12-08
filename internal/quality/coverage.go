@@ -279,8 +279,12 @@ func coberturaPath(root, dir string, sources []string, filename string) (string,
 var defaultReports = []string{
 	"coverage/lcov.info", "lcov.info", "coverage.xml", "cobertura.xml",
 	"coverage/cobertura-coverage.xml",
-	"cover.out", "coverage.out",
 }
+
+// scanReports are the extra defaults only scan looks for: Go profiles. The
+// gate ignores them (a leftover profile would be reported stale on every
+// push; it uses its own artifacts profile).
+var scanReports = []string{"cover.out", "coverage.out"}
 
 // firstDefault returns the first existing default report, as the gate uses.
 func firstDefault(root string) []string {
@@ -339,7 +343,7 @@ func ScanCoverage(root string, reports []string, extra []string) (hits LineHits,
 	candidates, configured := reports, len(reports) > 0
 	if !configured {
 		candidates = nil
-		for _, c := range defaultReports {
+		for _, c := range append(append([]string(nil), defaultReports...), scanReports...) {
 			if isFile(filepath.Join(root, filepath.FromSlash(c))) {
 				candidates = append(candidates, c)
 			}
