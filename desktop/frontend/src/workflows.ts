@@ -5,7 +5,7 @@ import type { Issue, Job } from "../bindings/github.com/Tefouet/hugin-ci/interna
 import { layoutBoxes } from "./graph";
 import { exitText, launchLabel, t } from "./i18n";
 import { status } from "./live";
-import { button, el, errorText, notice } from "./ui";
+import { button, el, empty, errorText, iconButton, notice, pageHead, projectOptions } from "./ui";
 
 function issues(items: Issue[]) {
   const section = el("section");
@@ -21,7 +21,7 @@ function issues(items: Issue[]) {
 }
 
 function badge(count: number) {
-  const node = el("span", "count", String(count));
+  const node = el("span", "count problems", String(count));
   node.setAttribute("aria-label", t("app.workflow.problemcount", count));
   node.title = t("app.workflow.problemcount", count);
   return node;
@@ -51,7 +51,7 @@ function jobDetail(job: Job, problems: Issue[]) {
   return detail;
 }
 
-const size = { width: 132, height: 48, columnGap: 36, rowGap: 16 };
+const size = { width: 156, height: 48, columnGap: 36, rowGap: 16 };
 const svgNS = "http://www.w3.org/2000/svg";
 
 function drawGraph(view: FileView, problems: Map<string, Issue[] | undefined>, selected: string, select: (id: string) => void) {
@@ -59,7 +59,7 @@ function drawGraph(view: FileView, problems: Map<string, Issue[] | undefined>, s
   const columnJobs = (ids: string[]) => ids.map(id => jobs.get(id)!);
   const columns = (view.Columns ?? []).map(columnJobs);
   const unresolved = columnJobs(view.Unresolved ?? []);
-  const { boxes, edges } = layoutBoxes(columns, unresolved, size);
+  const { boxes, edges } = layoutBoxes(columns, unresolved, size, 3);
   const graph = el("div", "job-graph");
   const stateSlots = new Map<string, HTMLElement>();
   const buttons = new Map<string, HTMLButtonElement>();
@@ -117,16 +117,15 @@ function drawGraph(view: FileView, problems: Map<string, Issue[] | undefined>, s
 }
 
 export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: LiveState) {
-  const heading = el("header", "page-head");
   const picker = el("select");
   picker.setAttribute("aria-label", t("app.workflow.project"));
-  heading.append(el("h1", "", t("app.nav.workflows")), picker);
+  const heading = pageHead(t("app.nav.workflows"), picker);
   const toolbar = el("div", "toolbar");
-  const check = button(t("app.workflow.check"), () => void load());
+  const check = iconButton("refresh", t("app.workflow.check"), () => void load());
   const event = el("select");
   event.setAttribute("aria-label", t("app.workflow.event"));
   for (const name of ["push", "pull_request", "workflow_dispatch"]) event.add(new Option(name, name));
-  const run = button(t("app.workflow.run"), () => void launch(false), "primary");
+  const run = iconButton("play", t("app.workflow.run"), () => void launch(false), "primary");
   const stop = button(t("app.project.stop"), () => void launch(true));
   toolbar.append(check, event, run, stop);
   const message = notice("");
@@ -202,7 +201,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       const { graph, stateSlots } = drawGraph(view, problems, selectedJob, select);
       const scroll = el("div", "graph-scroll");
       scroll.append(graph);
-      info.append(scroll);
+      info.append(scroll, detail);
       slots = stateSlots;
     } else {
       slots = new Map();
@@ -216,10 +215,11 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       control.setAttribute("aria-pressed", String(item === view));
       const count = Object.values(item.JobIssues ?? {}).reduce((n, group) => n + (group?.length ?? 0), 0)
         + (item.FileIssues?.length ?? 0);
-      control.append(badge(count || (item.File.ParseError ? 1 : 0)));
+      const total = count || (item.File.ParseError ? 1 : 0);
+      if (total) control.append(badge(total));
       list.append(control);
     }
-    content.replaceChildren(list, info, detail);
+    content.replaceChildren(list, info);
     controls();
     void match();
   }
@@ -239,7 +239,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       else {
         file = undefined;
         slots.clear();
-        content.replaceChildren(notice(t("app.workflow.empty")));
+        content.replaceChildren(empty(t("app.workflow.empty"), "workflows"));
       }
     } catch (error) {
       if (version === loadVersion) message.textContent = errorText(error);
@@ -262,7 +262,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       message.textContent = "";
       content.replaceChildren();
       if (next) void load();
-      else content.append(notice(t("app.project.empty")));
+      else content.append(empty(t("app.project.empty"), "projects"));
     } else void match();
     controls();
   }
@@ -283,7 +283,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       const [items, last] = await Promise.all([App.Projects(), App.LastProject()]);
       if (version !== projectVersion) return;
       projects = items;
-      picker.replaceChildren(...items.map(item => new Option(item.Root, item.Root)));
+      picker.replaceChildren(...projectOptions(items));
       choose(items.find(item => item.Root === project?.Root) ?? items.find(item => item.Root === last) ?? items[0]);
     } catch (error) {
       if (version === projectVersion) message.textContent = errorText(error);

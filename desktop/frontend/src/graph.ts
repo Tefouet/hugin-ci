@@ -10,18 +10,23 @@ interface Box {
 }
 
 export function layoutBoxes(columns: GraphJob[][], unresolved: GraphJob[],
-  size: { width: number; height: number; columnGap: number; rowGap: number }) {
+  size: { width: number; height: number; columnGap: number; rowGap: number }, perRow = 0) {
   const groups = unresolved.length ? [...columns, unresolved] : columns;
   const boxes: Box[] = [];
   const byID = new Map<string, Box>();
-  groups.forEach((jobs, column) => {
-    jobs.forEach((job, row) => {
-      const box = { id: job.ID, x: column * (size.width + size.columnGap),
-        y: row * (size.height + size.rowGap) };
-      boxes.push(box);
-      byID.set(job.ID.toLowerCase(), box);
-    });
-  });
+  const place = (job: GraphJob, column: number, row: number) => {
+    const box = { id: job.ID, x: column * (size.width + size.columnGap),
+      y: row * (size.height + size.rowGap) };
+    boxes.push(box);
+    byID.set(job.ID.toLowerCase(), box);
+  };
+  // Jobs that need nothing form a single column; wrap them so a long list stays readable.
+  const independent = groups.length === 1 && groups[0].every(job => !(job.Needs ?? []).length);
+  if (independent && perRow > 1) {
+    groups[0].forEach((job, index) => place(job, index % perRow, Math.floor(index / perRow)));
+  } else {
+    groups.forEach((jobs, column) => jobs.forEach((job, row) => place(job, column, row)));
+  }
 
   const edges: { from: string; to: string; path: string }[] = [];
   for (const job of groups.flat()) {

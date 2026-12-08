@@ -1,16 +1,28 @@
 import * as App from "../bindings/github.com/Tefouet/hugin-ci/desktop/app";
 import type { ProjectView } from "../bindings/github.com/Tefouet/hugin-ci/desktop/models";
+import type { LiveState } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
 import { exitText, launchLabel, t } from "./i18n";
-import { button, el, errorText, notice } from "./ui";
+import { status } from "./live";
+import { button, el, empty, errorText, iconButton, notice, pageHead, when } from "./ui";
 
-export function projectsView(panel: HTMLElement, canStop: boolean) {
-  const heading = el("header", "page-head");
+export function projectsView(panel: HTMLElement, canStop: boolean, snapshot?: LiveState,
+  openRun?: (id: string) => void) {
   const message = notice("");
   const list = el("div", "project-list");
-  const add = button(t("app.project.add"), () => void act(add, App.AddProject), "primary");
-  heading.append(el("h1", "", t("app.nav.projects")), add);
-  panel.replaceChildren(heading, message, list);
+  const add = iconButton("plus", t("app.project.add"), () => void act(add, App.AddProject), "primary");
+  panel.replaceChildren(pageHead(t("app.nav.projects"), add), message, list);
   let version = 0;
+  const lastSlots = new Map<string, HTMLElement>();
+
+  // Runs carry the project's folder name, the same name the card shows.
+  function showLast(slot: HTMLElement, name: string) {
+    const run = [...(snapshot?.Running ?? []), ...(snapshot?.Recent ?? [])].find(item => item.Project === name);
+    slot.replaceChildren();
+    if (!run) return;
+    const link = button("", () => openRun?.(run.ID), "last-run-link");
+    link.append(status(run.State), when(run.Started));
+    slot.append(el("span", "", t("app.project.last")), link);
+  }
 
   async function act(control: HTMLButtonElement, action: () => PromiseLike<unknown>) {
     control.disabled = true;
@@ -29,9 +41,13 @@ export function projectsView(panel: HTMLElement, canStop: boolean) {
     const { Root, Name, CLIFound, Launch } = project;
     const node = el("article", "card");
     node.append(el("h2", "", Name), el("code", "root-path", Root));
+    const last = el("p", "last-run");
+    lastSlots.set(Name, last);
+    showLast(last, Name);
+    node.append(last);
     if (Launch.Active) node.append(notice(t("app.project.active", launchLabel(Launch.Kind, Launch.File))));
     const actions = el("div", "actions");
-    const run = button(t("app.tray.run"), () => void act(run, () => App.RunCheck(Root)), "primary");
+    const run = iconButton("play", t("app.tray.run"), () => void act(run, () => App.RunCheck(Root)));
     run.disabled = !CLIFound || Launch.Active;
     actions.append(run);
     if (canStop && Launch.Active) {
@@ -40,7 +56,7 @@ export function projectsView(panel: HTMLElement, canStop: boolean) {
       stop.disabled = Launch.Stopping;
       actions.append(stop);
     }
-    const remove = button(t("app.project.remove"), () => void act(remove, () => App.RemoveProject(Root)));
+    const remove = button(t("app.project.remove"), () => void act(remove, () => App.RemoveProject(Root)), "quiet");
     remove.disabled = Launch.Active;
     actions.append(remove);
     node.append(actions);
@@ -56,12 +72,19 @@ export function projectsView(panel: HTMLElement, canStop: boolean) {
     try {
       const projects = await App.Projects();
       if (requested !== version) return;
+      lastSlots.clear();
       list.replaceChildren(...projects.map(card));
-      if (!projects.length) list.append(notice(t("app.project.empty")));
+      if (!projects.length) list.append(empty(t("app.project.empty"), "projects"));
     } catch (error) {
       if (requested === version) list.replaceChildren(notice(errorText(error)));
     }
   }
   void refresh();
-  return { refresh };
+  return {
+    refresh,
+    live(state: LiveState) {
+      snapshot = state;
+      lastSlots.forEach((slot, name) => showLast(slot, name));
+    },
+  };
 }

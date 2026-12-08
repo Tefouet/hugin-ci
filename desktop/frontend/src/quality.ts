@@ -1,9 +1,9 @@
 import * as App from "../bindings/github.com/Tefouet/hugin-ci/desktop/app";
 import type { ProjectView } from "../bindings/github.com/Tefouet/hugin-ci/desktop/models";
 import type { ScanView, Series } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
-import { segments, timeRange } from "./chart";
+import { marks, segments, timeRange } from "./chart";
 import { exitText, launchLabel, t } from "./i18n";
-import { button, el, errorText, notice } from "./ui";
+import { cardHead, el, empty, errorText, iconButton, notice, pageHead, projectOptions } from "./ui";
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -14,9 +14,9 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<st
 function trend(series: Series[]) {
   const width = 600, height = 150;
   const section = el("section", "card");
-  const title = el("h2", "", t("app.quality.trend"));
+  const title = cardHead(t("app.quality.trend"), "quality");
   const chart = svg("svg", { viewBox: `-36 -12 ${width + 50} ${height + 50}`,
-    class: "quality-chart", role: "img", "aria-label": title.textContent! });
+    class: "quality-chart", role: "img", "aria-label": t("app.quality.trend") });
   const legend = el("ul", "quality-legend");
 
   for (const score of [100, 75, 50, 25, 0]) {
@@ -41,15 +41,21 @@ function trend(series: Series[]) {
     }
   }
 
+  const lang = document.documentElement.lang;
+  const detail = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" });
+  const scored = marks(series, width, height);
   for (const { profile, paths } of segments(series, width, height)) {
     const group = svg("g", { "data-profile": profile });
     for (const points of paths) {
       if (points.includes(" ")) group.append(svg("polyline", { points }));
-      else {
-        // An isolated score has no line to stroke.
-        const [cx, cy] = points.split(",");
-        group.append(svg("circle", { cx, cy, r: 3 }));
-      }
+    }
+    // Every scan gets a marker whose tooltip names its profile, score and date.
+    for (const mark of scored.filter(item => item.profile === profile)) {
+      const dot = svg("circle", { cx: mark.x, cy: mark.y, r: 3.5, class: "score-mark" });
+      const tip = svg("title", {});
+      tip.textContent = `${profile} · ${mark.score.toLocaleString(lang, { maximumFractionDigits: 0 })} · ${detail.format(mark.at)}`;
+      dot.append(tip);
+      group.append(dot);
     }
     chart.append(group);
     const item = el("li", "", profile);
@@ -73,7 +79,7 @@ function latestScan(scan: ScanView) {
   ]) {
     fields.append(el("dt", "", t("app.quality." + key)), el("dd", "", value));
   }
-  section.append(el("h2", "", t("app.quality.latest")), fields);
+  section.append(cardHead(t("app.quality.latest"), "gauge"), fields);
   if (scan.PartsOK && scan.Parts.length) {
     const parts = el("dl", "fields");
     for (const part of scan.Parts) {
@@ -86,13 +92,12 @@ function latestScan(scan: ScanView) {
 }
 
 export function qualityView(panel: HTMLElement) {
-  const heading = el("header", "page-head");
   const picker = el("select");
   picker.setAttribute("aria-label", t("app.workflow.project"));
-  heading.append(el("h1", "", t("app.nav.quality")), picker);
+  const heading = pageHead(t("app.nav.quality"), picker);
   const actions = el("div", "toolbar");
-  const run = button(t("app.quality.run"), () => void runScan(), "primary");
-  const open = button(t("app.quality.open"), () => void openReport());
+  const run = iconButton("play", t("app.quality.run"), () => void runScan(), "primary");
+  const open = iconButton("external", t("app.quality.open"), () => void openReport());
   actions.append(run, open);
   const message = notice("");
   const launchInfo = el("div");
@@ -130,7 +135,7 @@ export function qualityView(panel: HTMLElement) {
       if (request !== version) return;
       const next = items.find(item => item.Root === picker.value)
         ?? items.find(item => item.Root === last) ?? items[0];
-      picker.replaceChildren(...items.map(item => new Option(item.Root, item.Root)));
+      picker.replaceChildren(...projectOptions(items));
       picker.value = next?.Root ?? "";
       if (next?.Root !== project?.Root) {
         latest = null;
@@ -139,13 +144,13 @@ export function qualityView(panel: HTMLElement) {
       project = next;
       controls();
       if (!next) {
-        content.replaceChildren(notice(t("app.project.empty")));
+        content.replaceChildren(empty(t("app.project.empty"), "projects"));
         return;
       }
       const view = await App.Quality(next.Root);
       if (request !== version) return;
       latest = view.Latest;
-      content.replaceChildren(...(latest ? [trend(view.Series), latestScan(latest)] : [notice(t("app.quality.empty"))]));
+      content.replaceChildren(...(latest ? [trend(view.Series), latestScan(latest)] : [empty(t("app.quality.empty"), "quality")]));
       controls();
     } catch (error) {
       if (request === version) message.textContent = errorText(error);

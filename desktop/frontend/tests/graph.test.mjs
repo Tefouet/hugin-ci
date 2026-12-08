@@ -24,3 +24,19 @@ test("draws only declared needs and keeps edges between unresolved jobs", () => 
     ["Build", "test"], ["y", "x"], ["x", "y"],
   ]);
 });
+
+test("wraps a workflow of independent jobs into rows", () => {
+  const jobs = ["a", "b", "c", "d", "e"].map(id => job(id));
+  const { boxes, edges } = layoutBoxes([jobs], [], size, 2);
+  assert.deepEqual(boxes.map(({ id, x, y }) => [id, x, y]), [
+    ["a", 0, 0], ["b", 130, 0], ["c", 0, 50], ["d", 130, 50], ["e", 0, 100],
+  ]);
+  assert.equal(edges.length, 0);
+});
+
+test("keeps the column layout as soon as one job has a dependency", () => {
+  const { boxes } = layoutBoxes([[job("a"), job("b")], [job("c", "a")]], [], size, 4);
+  assert.deepEqual(boxes.map(({ id, x, y }) => [id, x, y]), [
+    ["a", 0, 0], ["b", 0, 50], ["c", 130, 0],
+  ]);
+});
