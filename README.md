@@ -99,11 +99,17 @@ duplicated.
 | Coverage | the changed lines are covered below the threshold | 80 % | Go: built in (hugin-ci adds `-coverprofile` to `go test`, in a temporary directory outside the repository). Other languages: an existing report, `coverage/lcov.info`, `lcov.info`, `coverage.xml`, `cobertura.xml` or `coverage/cobertura-coverage.xml`, or the files of `quality.coverage_reports`. A report older than the run, unreadable, or configured but absent is not used, and coverage is then *not run* with that report named, even when another report loaded. |
 | Complexity | a function you touched exceeds the cyclomatic complexity | 12 | Go: built in. Other languages: [lizard](https://github.com/terryyin/lizard) |
 | Duplication | a block of changed code duplicates another one | 50 tokens | built in |
-| Dead code | a new unused item is declared on a changed line | on | Go: `deadcode`. JS/TS: `knip`, as a dev dependency of the project. Python: `vulture` |
+| Dead code | a changed line falls on an unused item (Go: anywhere in its body) | on | Go: `deadcode`. JS/TS: `knip`, as a dev dependency of the project. Python: `vulture` |
 | Budgets | a file budget or the test time budget is exceeded | none | built in |
 
 A failure shows `file:line`, the symbol, the measured value and the
 threshold, then how to fix it or run `hugin-ci accept`.
+
+**Dead code.** For Go, a change anywhere inside an unused function, method,
+type, var or const counts, not only on its declaration line; in a grouped
+`var (...)` only the item's own spec counts. JS/TS and Python items count on
+their declaration line only. An item that became dead because its last caller
+was removed elsewhere is not detected, since the item itself did not change.
 
 **New files with no test.** A changed JS/TS or Python source file that no
 loaded coverage report mentions was never measured, so its lines that hold

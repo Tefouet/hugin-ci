@@ -598,3 +598,34 @@ func TestGateLCOVInSubdirectoryRelativePaths(t *testing.T) {
 		t.Fatalf("outcome = %+v, violations = %+v\n%s", o, rep.Violations, out)
 	}
 }
+
+// A Go dead item whose body changed but whose declaration line did not is
+// reported; an unrelated dead item in the same file is not.
+func TestGateDeadcodeBodyChange(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script tool")
+	}
+	in := degraded(t)
+	dir := in.Repo.Root
+	oldSrc := "package a\n\n// Dead is unused.\nfunc Dead() {\n\tx := 1\n\t_ = x\n}\n\nfunc Other() {\n\ty := 1\n\t_ = y\n}\n"
+	testutil.Commit(t, dir, map[string]string{"go.mod": "module example.com/a\n", "a.go": oldSrc, "b.go": "package a\n"})
+	in.Target.Base = testutil.Git(t, dir, "rev-parse", "HEAD")
+	testutil.Write(t, dir, map[string]string{"a.go": strings.Replace(oldSrc, "\tx := 1\n", "\tx := 2\n", 1)})
+	in.Config.Quality = config.Quality{DeadCode: true}
+	script := filepath.Join(t.TempDir(), "deadcode")
+	out := "#!/bin/sh\necho 'a.go:4:6: unreachable func: Dead'\necho 'a.go:9:6: unreachable func: Other'\n"
+	if err := os.WriteFile(script, []byte(out), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	in.LookPath = func(string) (string, error) { return script, nil }
+	rep := evaluate(t, in)
+	var got []string
+	for _, v := range rep.Violations {
+		if v.Rule == "deadcode" {
+			got = append(got, v.Key)
+		}
+	}
+	if !reflect.DeepEqual(got, []string{"a.go#Dead"}) {
+		t.Fatalf("deadcode keys = %q, violations = %+v, notrun = %q", got, rep.Violations, rep.NotRun)
+	}
+}

@@ -105,11 +105,18 @@ déjà trop complexe qui n'empire pas passe, et un bloc déjà dupliqué aussi.
 | Couverture | les lignes modifiées sont couvertes sous le seuil | 80 % | Go : intégré (hugin-ci ajoute `-coverprofile` à `go test`, dans un dossier temporaire hors du dépôt). Autres langages : un rapport existant, `coverage/lcov.info`, `lcov.info`, `coverage.xml`, `cobertura.xml` ou `coverage/cobertura-coverage.xml`, ou les fichiers de `quality.coverage_reports`. Un rapport plus ancien que l'exécution, illisible, ou configuré mais absent n'est pas utilisé : la couverture est alors *non exécutée*, avec ce rapport nommé, même si un autre rapport a été chargé. |
 | Complexité | une fonction modifiée dépasse la complexité cyclomatique | 12 | Go : intégré. Autres langages : [lizard](https://github.com/terryyin/lizard) |
 | Duplication | un bloc de code modifié en duplique un autre | 50 jetons | intégré |
-| Code mort | un nouvel élément inutilisé est déclaré sur une ligne modifiée | activé | Go : `deadcode`. JS/TS : `knip`, en dépendance de développement du projet. Python : `vulture` |
+| Code mort | une ligne modifiée tombe sur un élément inutilisé (Go : n'importe où dans son corps) | activé | Go : `deadcode`. JS/TS : `knip`, en dépendance de développement du projet. Python : `vulture` |
 | Budgets | un budget de fichiers ou de durée des tests est dépassé | aucun | intégré |
 
 Un échec indique `fichier:ligne`, le symbole, la valeur mesurée et le seuil,
 puis comment corriger ou lancer `hugin-ci accept`.
+
+**Code mort.** En Go, une modification n'importe où dans une fonction, une
+méthode, un type, une var ou une const inutilisés compte, pas seulement sur sa
+ligne de déclaration ; dans un `var (...)` groupé, seule la spécification de
+l'élément compte. Les éléments JS/TS et Python ne comptent que sur leur ligne
+de déclaration. Un élément devenu mort parce que son dernier appelant a été
+supprimé ailleurs n'est pas détecté, puisque l'élément lui-même n'a pas changé.
 
 **Nouveaux fichiers sans test.** Un fichier source JS/TS ou Python modifié
 qu'aucun rapport de couverture chargé ne mentionne n'a jamais été mesuré : ses

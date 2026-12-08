@@ -229,3 +229,84 @@ func TestFindUnusedDeadcodeExitOneIsError(t *testing.T) {
 		}
 	}
 }
+
+func TestNewUnusedBodyChange(t *testing.T) {
+	items := []Unused{{File: "a.go", Line: 10, EndLine: 20, Symbol: "F"}}
+	if vs := NewUnused(items, map[string][]int{"a.go": {15}}); len(vs) != 1 || vs[0].Key != "a.go#F" || vs[0].Line != 10 {
+		t.Fatalf("body change: %+v", vs)
+	}
+	if vs := NewUnused(items, map[string][]int{"a.go": {25}}); len(vs) != 0 {
+		t.Fatalf("outside: %+v", vs)
+	}
+	if vs := NewUnused(items, map[string][]int{"a.go": {9}}); len(vs) != 0 {
+		t.Fatalf("before: %+v", vs)
+	}
+}
+
+func TestNewUnusedDeclarationOnly(t *testing.T) {
+	items := []Unused{{File: "a.py", Line: 10, Symbol: "f"}}
+	if vs := NewUnused(items, map[string][]int{"a.py": {11}}); len(vs) != 0 {
+		t.Fatalf("line 11: %+v", vs)
+	}
+	if vs := NewUnused(items, map[string][]int{"a.py": {10}}); len(vs) != 1 {
+		t.Fatalf("line 10: %+v", vs)
+	}
+}
+
+func TestGoSpans(t *testing.T) {
+	src := "package p\n" + // 1
+		"\n" + // 2
+		"// A is dead.\n" + // 3
+		"func A() {\n" + // 4
+		"\tx := 1\n" + // 5
+		"\t_ = x\n" + // 6
+		"}\n" + // 7
+		"\n" + // 8
+		"func (t *T) B() int {\n" + // 9
+		"\treturn 1\n" + // 10
+		"}\n" + // 11
+		"\n" + // 12
+		"type T struct {\n" + // 13
+		"\tn int\n" + // 14
+		"}\n" + // 15
+		"\n" + // 16
+		"var (\n" + // 17
+		"\tv1 = 1\n" + // 18
+		"\tv2 = []int{\n" + // 19
+		"\t\t2,\n" + // 20
+		"\t}\n" + // 21
+		")\n" + // 22
+		"\n" + // 23
+		"const C = 3\n" // 24
+	read := func(p string) ([]byte, bool) {
+		if p == "p.go" {
+			return []byte(src), true
+		}
+		return nil, false
+	}
+	items := []Unused{
+		{File: "p.go", Line: 4, Symbol: "A"},
+		{File: "p.go", Line: 9, Symbol: "(*T).B"},
+		{File: "p.go", Line: 13, Symbol: "T"},
+		{File: "p.go", Line: 18, Symbol: "v1"},
+		{File: "p.go", Line: 19, Symbol: "v2"},
+		{File: "p.go", Line: 24, Symbol: "C"},
+		{File: "p.go", Line: 100, Symbol: "gone"},
+		{File: "missing.go", Line: 1, Symbol: "M"},
+		{File: "x.py", Line: 4, Symbol: "f"},
+	}
+	got := GoSpans(items, read)
+	for i, want := range []int{7, 11, 15, 18, 21, 24, 0, 0, 0} {
+		if got[i].EndLine != want {
+			t.Errorf("%s: EndLine = %d, want %d", got[i].Symbol, got[i].EndLine, want)
+		}
+	}
+	if items[0].EndLine != 0 {
+		t.Error("input modified")
+	}
+	// Unparsable file: unchanged.
+	bad := GoSpans(items[:1], func(string) ([]byte, bool) { return []byte("package"), true })
+	if bad[0].EndLine != 0 {
+		t.Errorf("unparsable: %+v", bad)
+	}
+}

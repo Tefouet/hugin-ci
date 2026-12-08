@@ -320,7 +320,12 @@ func (e *evaluation) deadcode(changed map[string][]int) {
 		e.notRun = append(e.notRun, i18n.T("quality.notrun.deadcode.err", err))
 		return
 	}
-	e.all = append(e.all, NewUnused(res.Items, changed)...)
+	root := e.in.Repo.Root
+	items := GoSpans(res.Items, func(path string) ([]byte, bool) {
+		b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
+		return b, err == nil
+	})
+	e.all = append(e.all, NewUnused(items, changed)...)
 }
 
 func (e *evaluation) budgets() error {
