@@ -7,12 +7,14 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/config"
 	"github.com/Tefouet/hugin-ci/internal/gitx"
 	"github.com/Tefouet/hugin-ci/internal/hookinstall"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
+	"github.com/Tefouet/hugin-ci/internal/quality"
 )
 
 // Level is the severity of a Diagnosis.
@@ -21,6 +23,7 @@ type Level string
 const (
 	OK    Level = "ok"
 	Warn  Level = "warn"
+	Info  Level = "info" // an optional suggestion, never a problem
 	Error Level = "error"
 )
 
@@ -143,6 +146,37 @@ func toolItems(ctx context.Context, repo gitx.Repo, configDir string) []Diagnosi
 				out = append(out, item(Warn, i18n.T("doctor.tool.missing", req.CheckID, tool), i18n.T("doctor.tool.missing.fix", tool)))
 			}
 		}
+	}
+	return append(out, qualityToolItems(ctx, repo, cfg)...)
+}
+
+// qualityToolHints says what each optional quality tool enables and how to
+// get it. hugin-ci never installs them.
+var qualityToolHints = map[string]struct{ enables, fix string }{
+	"lizard":   {"doctor.quality.lizard", "pipx install lizard"},
+	"deadcode": {"doctor.quality.deadcode", "go install golang.org/x/tools/cmd/deadcode@latest"},
+	"knip":     {"doctor.quality.knip", "npm install --save-dev knip"},
+	"vulture":  {"doctor.quality.vulture", "pipx install vulture"},
+}
+
+// qualityToolItems suggests the optional quality tools that apply to the
+// repository and are missing. Nothing is suggested when the gate is disabled.
+func qualityToolItems(ctx context.Context, repo gitx.Repo, cfg config.Config) []Diagnosis {
+	if cfg.Disabled["quality"] {
+		return nil
+	}
+	var tracked []string
+	if listing, err := repo.Git(ctx, "ls-files", "-z"); err == nil {
+		for _, p := range strings.Split(string(listing), "\x00") {
+			if p != "" {
+				tracked = append(tracked, p)
+			}
+		}
+	}
+	var out []Diagnosis
+	for _, tool := range quality.MissingTools(repo.Root, tracked, cfg.Quality, exec.LookPath) {
+		h := qualityToolHints[tool]
+		out = append(out, item(Info, i18n.T("doctor.quality.missing", tool, i18n.T(h.enables)), h.fix))
 	}
 	return out
 }

@@ -1,0 +1,4 @@
+mode: set
+github.com/acme/proj/internal/a/a.go:3.10,5.2 1 1
+github.com/acme/proj/internal/a/a.go:7.10,8.2 1 0
+other.org/x/y.go:1.1,2.2 1 1

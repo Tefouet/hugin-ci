@@ -10,6 +10,8 @@ with no per-project setup and no wait for the remote CI.
   content.
 - **Before each push:** GitHub Actions workflow lint (Actionlint, built in),
   then the checks of the languages it detects: Node, Rust, Go, Python.
+- **Quality gate** on push: coverage, complexity, duplication, dead code and
+  budgets, measured on what the push changes. See [Quality gate](#quality-gate).
 - A local history with logs, a desktop notification with the result, and a
   cache that skips a tree that already passed.
 
@@ -84,6 +86,102 @@ not checked.
 - **Timeout:** each check is stopped after 15 minutes by default.
 - **Ctrl-C** stops the running checks and blocks the push.
 
+## Quality gate
+
+Before each push, a quality gate measures **what the push changes**, not the
+whole project. It is the last check of `git push` and of `hugin-ci verify`.
+Debt that already exists never blocks: a function that was already too
+complex and does not get worse passes, and so does a block that was already
+duplicated.
+
+| Rule | Blocks when | Default | Tool |
+|---|---|---|---|
+| Coverage | the changed lines are covered below the threshold | 80 % | Go: built in (hugin-ci adds `-coverprofile` to `go test`, in a temporary directory outside the repository). Other languages: an existing report, `coverage/lcov.info`, `lcov.info`, `coverage.xml`, `cobertura.xml` or `coverage/cobertura-coverage.xml`, or the files of `quality.coverage_reports`. A report older than the run, unreadable, or configured but absent is not used, and coverage is then *not run* with that report named, even when another report loaded. |
+| Complexity | a function you touched exceeds the cyclomatic complexity | 12 | Go: built in. Other languages: [lizard](https://github.com/terryyin/lizard) |
+| Duplication | a block of changed code duplicates another one | 50 tokens | built in |
+| Dead code | a new unused item is declared on a changed line | on | Go: `deadcode`. JS/TS: `knip`, as a dev dependency of the project. Python: `vulture` |
+| Budgets | a file budget or the test time budget is exceeded | none | built in |
+
+A failure shows `file:line`, the symbol, the measured value and the
+threshold, then how to fix it or run `hugin-ci accept`.
+
+**What "changed" means.** The diff goes from a base to the **working tree**.
+The base is the first of:
+
+1. the sha the remote already has for the pushed branch, when that commit
+   exists locally. `hugin-ci verify` and `hugin-ci accept` push nothing, so
+   they use its local copy: the remote-tracking branch `git push` would
+   update (`@{push}`), else the upstream branch (`@{upstream}`) when it is an
+   ancestor of `HEAD`. They then measure from the same base as the push
+   (as of your last fetch);
+2. the merge-base of `HEAD` with `origin/HEAD`, then `origin/main`, then
+   `origin/master` (the first that exists);
+3. no base: the absolute thresholds then apply to all the code.
+
+The gate applies only to the pushed ref that matches `HEAD`. Any other pushed
+ref prints "quality gate not run: branch not checked out" and is never
+blocked, even with `strict: true`. Files matching `quality.ignore` are left
+out (default: `vendor/**`, `node_modules/**`, `**/testdata/**`,
+`**/*.min.js`).
+
+**Optional tools.** hugin-ci installs nothing. `hugin-ci doctor` suggests the
+tools that apply to the repository: `pipx install lizard`,
+`go install golang.org/x/tools/cmd/deadcode@latest`,
+`npm install --save-dev knip`, `pipx install vulture`.
+
+**"Not run" and `strict`.** A missing tool or report (no lizard for a Python
+file, no coverage report, a budget glob that matches nothing) sets that
+measure to *not run*, with the reason shown. It does not block, unless
+`strict: true`. Violations always block. If the gate itself fails (a broken
+exceptions file, git errors, or the `timeout` is reached), the push is
+blocked.
+
+### Accepting a degradation
+
+When a degradation is deliberate, record it:
+
+```sh
+hugin-ci accept
+git add .hugin-ci/accepted.json
+git commit -m "accept complexity of Classify"
+```
+
+`accept` runs the checks and writes `.hugin-ci/accepted.json`; **commit it
+yourself**, hugin-ci never commits. Each entry holds a rule, a key and the
+accepted value:
+
+- complexity and dead code: `file#symbol`;
+- duplication: the fingerprint of the block;
+- coverage and budgets: the pushed content (a hash of the tree without
+  `accepted.json`), so the exception holds for that exact content only.
+
+An exception stops applying as soon as the measured value gets worse than the
+accepted one. `accept` removes entries that no longer apply, but keeps those
+of a rule this machine could not measure (a missing tool). It refuses to
+write when another check fails.
+
+### Configuration
+
+```yaml
+quality:
+  coverage: 80          # % of changed lines; 0 turns the rule off
+  complexity: 12        # 0 turns the rule off
+  duplication: 50       # minimum block size in tokens; 0 turns the rule off
+  deadcode: true        # false turns the rule off
+  coverage_reports:     # repo-relative paths; default: the usual locations
+    - build/reports/lcov.info
+  ignore:               # globs left out of the gate (replaces the default list)
+    - generated/**
+budgets:
+  tests: 5m             # total duration of the language checks
+  files:                # summed size of the files matching a glob
+    - path: dist/*.js
+      max: 500KB        # an integer, optionally followed by B, KB or MB
+```
+
+`disable: [quality]` turns the whole gate off, and `HUGIN_CI_SKIP=1` skips it
+with the other checks (see Bypass).
+
 ## Configuration
 
 Everything works without configuration. An optional `.hugin-ci.yml` at the
@@ -100,7 +198,7 @@ timeout: 15m            # per-check timeout
 push:
   mode: worktree        # the only mode for now
 disable:                # checks to skip
-  - actionlint          # gitleaks, actionlint, node, rust, go, python
+  - actionlint          # gitleaks, actionlint, node, rust, go, python, quality
 commands:               # replace the detected commands of a language
   node:
     - npm run lint
@@ -141,8 +239,9 @@ printed.
 |---|---|
 | `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback]` | Install the hooks |
 | `uninstall [--repo]` | Remove the hooks |
-| `doctor` | Check Git, the installed hooks, `core.hooksPath` conflicts and the tools each language needs; say what to fix |
-| `verify` | Run the push checks without pushing |
+| `doctor` | Check Git, the installed hooks, `core.hooksPath` conflicts, the tools each language needs and the optional quality tools; say what to fix |
+| `verify` | Run the push checks, quality gate included, without pushing |
+| `accept` | Record the current quality degradations in `.hugin-ci/accepted.json` (you commit it) |
 | `history [--limit N]`, `logs <id>` | Browse the history and a log |
 | `version` | Print the version |
 

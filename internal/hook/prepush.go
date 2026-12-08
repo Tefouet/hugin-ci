@@ -1,10 +1,9 @@
 package hook
 
 import (
-	"bufio"
 	"context"
-	"io"
-	"strings"
+
+	"github.com/Tefouet/hugin-ci/internal/quality"
 )
 
 // PrePush runs the pre-push checks on the working tree. A push made only of
@@ -16,34 +15,20 @@ func PrePush(ctx context.Context, e Env) int {
 	if !ok {
 		return code
 	}
-	if !pushesCommits(e.Stdin) || repo.IsBare(ctx) {
+	// A malformed line counts as sending commits: when in doubt, the checks run.
+	refs, bad := quality.ParsePush(e.Stdin)
+	if !bad && !sendsCommits(refs) || repo.IsBare(ctx) {
 		return 0
 	}
-	return execute(ctx, e, repo, cfg, prePushMode)
+	return execute(ctx, e, repo, cfg, prePushMode, refs)
 }
 
-// pushesCommits reads the pre-push lines "<lref> <lsha> <rref> <rsha>" and
-// reports whether any of them sends commits, i.e. has a local sha that is not
-// all zeros. Blank lines are ignored and CRLF or extra spaces are tolerated.
-// A malformed line, or a read error, counts as sending commits: when in
-// doubt, the checks run.
-func pushesCommits(r io.Reader) bool {
-	if r == nil {
-		return false
-	}
-	sc := bufio.NewScanner(r)
-	for sc.Scan() {
-		f := strings.Fields(sc.Text()) // \r is a space for Fields
-		if len(f) == 0 {
-			continue
-		}
-		if len(f) != 4 || !allZeros(f[1]) {
+// sendsCommits reports whether any ref is not a delete.
+func sendsCommits(refs []quality.PushRef) bool {
+	for _, ref := range refs {
+		if !ref.Deletes() {
 			return true
 		}
 	}
-	return sc.Err() != nil
-}
-
-func allZeros(sha string) bool {
-	return sha != "" && strings.Trim(sha, "0") == ""
+	return false
 }

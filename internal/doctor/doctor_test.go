@@ -183,3 +183,74 @@ func TestMissingExecutable(t *testing.T) {
 		t.Fatalf("want one missing-exe error naming %s, got %+v", exe, ds)
 	}
 }
+
+func TestDoctorSuggestsQualityTools(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinked git")
+	}
+	repo := testutil.NewRepo(t)
+	onlyGitOnPath(t)
+	testutil.Write(t, repo, map[string]string{"go.mod": "module x\n", "a.go": "package x\n"})
+	ds := Diagnose(ctx, repo, filepath.Join(t.TempDir(), "data"))
+	got := find(ds, Info, "deadcode")
+	if len(got) != 1 || !strings.Contains(got[0].Fix, "go install golang.org/x/tools/cmd/deadcode@latest") {
+		t.Fatalf("want one deadcode suggestion, got %+v", ds)
+	}
+	for _, other := range []string{"lizard", "knip", "vulture"} {
+		if len(find(ds, Info, other)) != 0 {
+			t.Fatalf("%s does not apply to a Go repository: %+v", other, ds)
+		}
+	}
+}
+
+func TestQualityToolSuggestionsFollowTheRepository(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinked git")
+	}
+	suggested := func(files map[string]string, cfg string) map[string]string {
+		repo := testutil.NewRepo(t)
+		onlyGitOnPath(t)
+		if cfg != "" {
+			files[".hugin-ci.yml"] = cfg
+		}
+		testutil.Write(t, repo, files)
+		testutil.Git(t, repo, "add", "-A")
+		out := map[string]string{}
+		for _, d := range Diagnose(ctx, repo, filepath.Join(t.TempDir(), "data")) {
+			if d.Level != Info {
+				continue
+			}
+			for _, tool := range []string{"lizard", "deadcode", "knip", "vulture"} {
+				if strings.HasPrefix(d.Message, tool) {
+					out[tool] = d.Fix
+				}
+			}
+		}
+		return out
+	}
+	js := suggested(map[string]string{"package.json": "{}", "a.ts": "export {}\n"}, "")
+	if len(js) != 2 || !strings.Contains(js["knip"], "npm install --save-dev knip") || js["lizard"] != "pipx install lizard" {
+		t.Fatalf("JS/TS wants knip and lizard, got %v", js)
+	}
+	py := suggested(map[string]string{"main.py": "x = 1\n"}, "")
+	if len(py) != 2 || py["vulture"] != "pipx install vulture" || py["lizard"] == "" {
+		t.Fatalf("Python wants vulture and lizard, got %v", py)
+	}
+	rs := suggested(map[string]string{"Cargo.toml": "[package]\n", "src/lib.rs": "\n"}, "")
+	if len(rs) != 1 || rs["lizard"] == "" {
+		t.Fatalf("Rust wants lizard only, got %v", rs)
+	}
+	off := suggested(map[string]string{"go.mod": "module x\n", "main.py": "x = 1\n"}, "quality:\n  deadcode: false\n  complexity: 0\n")
+	if len(off) != 0 {
+		t.Fatalf("rules turned off need no tool, got %v", off)
+	}
+	gone := suggested(map[string]string{"go.mod": "module x\n"}, "disable: [quality]\n")
+	if len(gone) != 0 {
+		t.Fatalf("a disabled gate needs no tool, got %v", gone)
+	}
+	// knip installed as a dev dependency is not suggested again.
+	installed := suggested(map[string]string{"package.json": "{}", "node_modules/.bin/knip": "x"}, "quality:\n  complexity: 0\n")
+	if len(installed) != 0 {
+		t.Fatalf("knip is installed, got %v", installed)
+	}
+}

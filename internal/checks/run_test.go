@@ -282,3 +282,10 @@ func TestMissingFinalNewline(t *testing.T) {
 		t.Fatalf("output = %q", buf.String())
 	}
 }
+
+func TestBlockingIgnoresSkipped(t *testing.T) {
+	rep := Report{Results: []Result{{Outcome: Outcome{Status: Skipped}}}}
+	if rep.Blocking(true) {
+		t.Fatal("Skipped must never block")
+	}
+}

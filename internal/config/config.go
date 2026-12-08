@@ -10,6 +10,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -23,9 +25,33 @@ type Config struct {
 	Notify   string              // "always" (default) | "failures" | "never"
 	Strict   bool                // a missing tool becomes a blocking failure
 	PushMode string              // "worktree" only in phase 1
-	Disabled map[string]bool     // check IDs: gitleaks, actionlint, node, rust, go, python
+	Disabled map[string]bool     // check IDs: gitleaks, actionlint, node, rust, go, python, quality
 	Commands map[string][]string // per language: replaces auto-detected commands
 	Timeout  time.Duration       // per-check timeout, default 15m
+	Quality  Quality             // quality gate thresholds
+	Budgets  Budgets             // size and duration budgets
+}
+
+// Quality holds the quality gate thresholds. A zero threshold disables its rule.
+type Quality struct {
+	Coverage        float64  // changed-line coverage in percent, default 80
+	Complexity      int      // cyclomatic complexity, default 12
+	Duplication     int      // minimum duplicated block size in tokens, default 50
+	DeadCode        bool     // report new dead code, default true
+	CoverageReports []string // repo-relative report paths; empty = auto-detect
+	Ignore          []string // globs excluded from the gate
+}
+
+// FileBudget caps the summed size of the files matching Path (a glob).
+type FileBudget struct {
+	Path     string
+	MaxBytes int64
+}
+
+// Budgets holds the optional budgets; the zero value means no budget.
+type Budgets struct {
+	Files []FileBudget
+	Tests time.Duration
 }
 
 // fileConfig is one YAML layer. Pointer fields tell "absent" from "zero value",
@@ -40,6 +66,21 @@ type fileConfig struct {
 	Disable  *[]string            `yaml:"disable"`
 	Commands *map[string][]string `yaml:"commands"`
 	Timeout  *string              `yaml:"timeout"`
+	Quality  *struct {
+		Coverage        *float64  `yaml:"coverage"`
+		Complexity      *int      `yaml:"complexity"`
+		Duplication     *int      `yaml:"duplication"`
+		DeadCode        *bool     `yaml:"deadcode"`
+		CoverageReports *[]string `yaml:"coverage_reports"`
+		Ignore          *[]string `yaml:"ignore"`
+	} `yaml:"quality"`
+	Budgets *struct {
+		Tests *string `yaml:"tests"`
+		Files *[]struct {
+			Path string `yaml:"path"`
+			Max  string `yaml:"max"`
+		} `yaml:"files"`
+	} `yaml:"budgets"`
 }
 
 func defaults() Config {
@@ -49,6 +90,13 @@ func defaults() Config {
 		Disabled: map[string]bool{},
 		Commands: map[string][]string{},
 		Timeout:  15 * time.Minute,
+		Quality: Quality{
+			Coverage:    80,
+			Complexity:  12,
+			Duplication: 50,
+			DeadCode:    true,
+			Ignore:      []string{"vendor/**", "node_modules/**", "**/testdata/**", "**/*.min.js"},
+		},
 	}
 }
 
@@ -134,14 +182,93 @@ func apply(cfg *Config, path string) error {
 		}
 		cfg.Timeout = d
 	}
+	if fc.Quality != nil {
+		if err := applyQuality(cfg, path, fc.Quality.Coverage, fc.Quality.Complexity, fc.Quality.Duplication); err != nil {
+			return err
+		}
+		q := fc.Quality
+		if q.DeadCode != nil {
+			cfg.Quality.DeadCode = *q.DeadCode
+		}
+		if q.CoverageReports != nil {
+			cfg.Quality.CoverageReports = *q.CoverageReports
+		}
+		if q.Ignore != nil {
+			cfg.Quality.Ignore = *q.Ignore
+		}
+	}
+	if fc.Budgets != nil {
+		if fc.Budgets.Tests != nil {
+			d, err := time.ParseDuration(*fc.Budgets.Tests)
+			if err != nil || d <= 0 {
+				return errors.New(i18n.T("config.err.quality", path, "budgets.tests", *fc.Budgets.Tests))
+			}
+			cfg.Budgets.Tests = d
+		}
+		if fc.Budgets.Files != nil {
+			files := make([]FileBudget, 0, len(*fc.Budgets.Files))
+			for _, f := range *fc.Budgets.Files {
+				n, err := parseSize(f.Max)
+				if err != nil {
+					return errors.New(i18n.T("config.err.size", path, f.Max))
+				}
+				files = append(files, FileBudget{Path: f.Path, MaxBytes: n})
+			}
+			cfg.Budgets.Files = files
+		}
+	}
 	return nil
+}
+
+// applyQuality validates and applies the numeric thresholds.
+func applyQuality(cfg *Config, path string, coverage *float64, complexity, duplication *int) error {
+	if coverage != nil {
+		if !(*coverage >= 0 && *coverage <= 100) { // also rejects NaN and ±Inf
+			return errors.New(i18n.T("config.err.quality", path, "quality.coverage", strconv.FormatFloat(*coverage, 'g', -1, 64)))
+		}
+		cfg.Quality.Coverage = *coverage
+	}
+	if complexity != nil {
+		if *complexity < 0 {
+			return errors.New(i18n.T("config.err.quality", path, "quality.complexity", strconv.Itoa(*complexity)))
+		}
+		cfg.Quality.Complexity = *complexity
+	}
+	if duplication != nil {
+		if *duplication < 0 {
+			return errors.New(i18n.T("config.err.quality", path, "quality.duplication", strconv.Itoa(*duplication)))
+		}
+		cfg.Quality.Duplication = *duplication
+	}
+	return nil
+}
+
+// parseSize reads a size: a bare integer or an integer followed by B, KB or MB
+// (powers of 1024).
+func parseSize(s string) (int64, error) {
+	s = strings.TrimSpace(s)
+	mult := int64(1)
+	switch {
+	case strings.HasSuffix(s, "KB"):
+		mult, s = 1<<10, strings.TrimSuffix(s, "KB")
+	case strings.HasSuffix(s, "MB"):
+		mult, s = 1<<20, strings.TrimSuffix(s, "MB")
+	case strings.HasSuffix(s, "B"):
+		s = strings.TrimSuffix(s, "B")
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n < 0 {
+		return 0, errors.New("invalid size")
+	}
+	return n * mult, nil
 }
 
 // Hash returns the sha256 hex of the canonical JSON of c. Map keys are sorted
 // by encoding/json and Timeout is serialised as nanoseconds, so the result is
-// deterministic.
+// deterministic. Marshal cannot fail: the only float, Quality.Coverage, is
+// validated to be finite in apply.
 func (c Config) Hash() string {
-	b, _ := json.Marshal(c) // plain strings, bools, maps and ints: cannot fail
+	b, _ := json.Marshal(c) // no NaN/Inf possible, see above
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }

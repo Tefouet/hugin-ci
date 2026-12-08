@@ -418,3 +418,17 @@ func TestHelpIsLocalizedLANG(t *testing.T) {
 		t.Errorf("install flags are not localized:\n%s", r.stdout)
 	}
 }
+
+func TestAcceptCommandRegistered(t *testing.T) {
+	isolate(t)
+	r := runCLI(t, "", "accept", "--help")
+	if r.code != 0 {
+		t.Fatalf("exit %d\n%s", r.code, r.stderr)
+	}
+	if !strings.Contains(r.stdout, "Accept the current quality degradations (committed exceptions)") {
+		t.Errorf("help lacks the short text:\n%s", r.stdout)
+	}
+	if r = runCLI(t, "", "accept", "extra"); r.code == 0 {
+		t.Error("accept takes no arguments")
+	}
+}

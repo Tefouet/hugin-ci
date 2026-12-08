@@ -63,6 +63,10 @@ var repoSelectionVars = []string{
 	"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE",
 }
 
+// CleanEnv returns environ without the repository selection variables, for
+// every external tool run on behalf of a check.
+func CleanEnv(environ []string) []string { return checkEnv(environ) }
+
 // checkEnv returns environ without the repository selection variables.
 // Variable names are case-insensitive on windows.
 func checkEnv(environ []string) []string {

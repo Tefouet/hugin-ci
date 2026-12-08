@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"testing"
@@ -85,5 +86,12 @@ func TestCheckIgnoresHookGitDir(t *testing.T) {
 	}
 	if got := testutil.Git(t, inner, "log", "--format=%s"); got != "inner" {
 		t.Fatalf("inner repo log = %q, want the inner commit", got)
+	}
+}
+
+func TestCleanEnvExported(t *testing.T) {
+	got := CleanEnv([]string{"GIT_DIR=x", "PATH=/bin"})
+	if !reflect.DeepEqual(got, []string{"PATH=/bin"}) {
+		t.Fatalf("CleanEnv = %q", got)
 	}
 }

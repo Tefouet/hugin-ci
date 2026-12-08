@@ -30,6 +30,9 @@ const (
 	StatusNotRun  Status = "not_run"
 	StatusCached  Status = "cached"
 	StatusSkipped Status = "skipped"
+	// StatusNotApplicable marks a check that did not apply (checks.Skipped).
+	// It is distinct from StatusSkipped, which marks a HUGIN_CI_SKIP bypass.
+	StatusNotApplicable Status = "not_applicable"
 )
 
 const (
