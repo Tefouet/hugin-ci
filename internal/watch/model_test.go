@@ -32,8 +32,8 @@ func TestBuildRunning(t *testing.T) {
 		ID: "live", Project: "hugin", Branch: "main", Kind: "verify", State: "running",
 		Started: start, Duration: 30 * time.Second, HasDuration: true,
 		Checks: []CheckView{
-			{ID: "go", Status: record.StatusStarted, Elapsed: 18 * time.Second},
-			{ID: "node", Status: record.StatusPassed, Elapsed: 12400 * time.Millisecond, Final: true},
+			{ID: "go", Status: record.StatusStarted, Started: now.Add(-18 * time.Second), Elapsed: 18 * time.Second},
+			{ID: "node", Status: record.StatusPassed, Started: start, Elapsed: 12400 * time.Millisecond, Final: true},
 			{ID: "quality", Status: record.StatusPlanned},
 		},
 	}

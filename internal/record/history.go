@@ -89,3 +89,10 @@ func (s *Store) Run(id string) (RunInfo, error) {
 	}
 	return rows[0], nil
 }
+
+// RunEvents reads the selected history row's checks, including unfinished runs
+// older than the live view's cutoff.
+func (s *Store) RunEvents(id string) ([]Event, error) {
+	return s.queryEvents(`SELECT rowid,run_id,at,check_id,status,reason
+		FROM events WHERE run_id=? ORDER BY rowid`, id)
+}

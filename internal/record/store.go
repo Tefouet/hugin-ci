@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"math"
 	"net/url"
@@ -276,7 +275,7 @@ func (s *Store) LogPath(id string) (string, error) {
 		return "", err
 	}
 	if n == 0 {
-		return "", fmt.Errorf("unknown run %q", id)
+		return "", ErrNoRun
 	}
 	return s.logFile(id), nil
 }

@@ -16,6 +16,7 @@ const (
 type CheckView struct {
 	ID      string
 	Status  record.Status
+	Started time.Time
 	Elapsed time.Duration
 	Final   bool
 }
@@ -85,10 +86,12 @@ func buildChecks(events []record.Event, now time.Time) []CheckView {
 		switch event.Status {
 		case record.StatusStarted:
 			starts[event.Check] = event.At
+			check.Started = event.At
 			check.Elapsed = now.Sub(event.At)
 		case record.StatusPassed, record.StatusFailed, record.StatusNotRun, record.StatusCached, record.StatusNotApplicable:
 			check.Final = true
 			if start, ok := starts[event.Check]; ok {
+				check.Started = start
 				check.Elapsed = event.At.Sub(start)
 			}
 		}

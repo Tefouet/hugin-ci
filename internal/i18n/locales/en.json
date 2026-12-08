@@ -1,5 +1,9 @@
 {
   "app.name": "hugin-ci",
+  "app.nohistory": "No runs recorded yet",
+  "app.log.gone": "The log of this run was removed",
+  "app.err.history": "Cannot read run history: %v",
+  "app.err.log": "Cannot read the log: %v",
   "root.short": "Local CI through global Git hooks",
   "version.short": "Print the hugin-ci version",
   "config.err.read": "%s: cannot read configuration: %v",

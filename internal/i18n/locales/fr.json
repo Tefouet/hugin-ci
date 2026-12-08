@@ -1,5 +1,9 @@
 {
   "app.name": "hugin-ci",
+  "app.nohistory": "Aucune exécution enregistrée pour l'instant",
+  "app.log.gone": "Le journal de ce contrôle a été supprimé",
+  "app.err.history": "Impossible de lire l’historique des exécutions : %v",
+  "app.err.log": "Impossible de lire le journal : %v",
   "root.short": "CI locale via des hooks Git globaux",
   "version.short": "Afficher la version de hugin-ci",
   "config.err.read": "%s : lecture de la configuration impossible : %v",
