@@ -144,7 +144,7 @@ func (a *App) RunCheck(root string) error {
 	if !slices.Contains(roots, root) {
 		return errors.New(i18n.T("app.err.unknownproject"))
 	}
-	return a.launcher.Start(root)
+	return a.launcher.Start(root, "verify")
 }
 
 func (a *App) StopCheck(root string) error { return a.launcher.Stop(root) }

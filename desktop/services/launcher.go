@@ -16,7 +16,18 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/record"
 )
 
+type LaunchKind string
+
+const (
+	LaunchVerify LaunchKind = "verify"
+	LaunchAct    LaunchKind = "act"
+	LaunchScan   LaunchKind = "scan"
+)
+
 type LaunchState struct {
+	Kind             LaunchKind
+	File             string // The selected workflow for an act launch.
+	ScanID           string
 	Active, Stopping bool
 	RunID            string
 	ExitCode         *int
@@ -74,17 +85,17 @@ func (l *Launcher) ActiveCount() int {
 	return n
 }
 
-func (l *Launcher) Start(root string) error {
+func (l *Launcher) Start(root string, kind LaunchKind, args ...string) error {
 	l.mu.Lock()
 	if r := l.runs[root]; r != nil && r.state.Active {
 		l.mu.Unlock()
 		return errors.New(i18n.T("app.err.active"))
 	}
-	r := &launch{}
+	r := &launch{state: LaunchState{Kind: kind}}
 	l.runs[root] = r
-	err := l.start(root, r)
+	err := l.start(root, r, args)
 	if err != nil {
-		r.state = LaunchState{Error: err.Error()}
+		r.state.Error = err.Error()
 	}
 	l.mu.Unlock()
 	l.onChange()
@@ -92,10 +103,29 @@ func (l *Launcher) Start(root string) error {
 }
 
 // Called with the launcher locked, so two callers cannot spawn for the same root.
-func (l *Launcher) start(root string, r *launch) error {
+func (l *Launcher) start(root string, r *launch, args []string) error {
 	cli := l.cliPath()
 	if cli == "" {
 		return errors.New(i18n.T("app.err.nocli"))
+	}
+	var command []string
+	switch r.state.Kind {
+	case LaunchAct:
+		if len(args) != 2 {
+			return errors.New(i18n.T("app.err.launchargs"))
+		}
+		r.state.File = args[0]
+		command = []string{"act", "--event", args[1], "--source", "app"}
+	case LaunchScan, LaunchVerify:
+		if len(args) != 0 {
+			return errors.New(i18n.T("app.err.launchargs"))
+		}
+		command = []string{string(r.state.Kind)}
+		if r.state.Kind == LaunchVerify {
+			command = append(command, "--source", "app")
+		}
+	default:
+		return errors.New(i18n.T("app.err.launchargs"))
 	}
 	// Only the child writes the ID. A private directory keeps its name reserved.
 	dir, err := os.MkdirTemp("", "hugin-ci-launch-*")
@@ -103,12 +133,17 @@ func (l *Launcher) start(root string, r *launch) error {
 		return errors.New(i18n.T("app.err.launch", err))
 	}
 	idFile := filepath.Join(dir, "run-id")
-	cmd := exec.Command(cli, "verify", "--source", "app", "--id-file", idFile)
+	command = append(command, "--id-file", idFile)
+	if r.state.Kind == LaunchAct {
+		// A workflow filename can begin with a dash.
+		command = append(command, "--", r.state.File)
+	}
+	cmd := exec.Command(cli, command...)
 	cmd.Dir = root
 	cmd.Env = l.env
 	output := new(outputTail)
 	cmd.Stdout, cmd.Stderr = output, output
-	// A descendant may retain the pipe after verify exits.
+	// A descendant may retain the pipe after the CLI exits.
 	cmd.WaitDelay = 200 * time.Millisecond
 	started := time.Now()
 	if err := cmd.Start(); err != nil {
@@ -124,26 +159,36 @@ func (l *Launcher) start(root string, r *launch) error {
 }
 
 func (l *Launcher) wait(root string, r *launch, cmd *exec.Cmd, started time.Time, idFile string, output *outputTail) {
-	_ = cmd.Wait()
+	exited := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(exited)
+	}()
+	id := l.pollID(r, idFile, exited)
 	code := cmd.ProcessState.ExitCode()
 	elapsed := time.Since(started)
-	id, _ := os.ReadFile(idFile)
 	os.Remove(idFile)
 	os.Remove(filepath.Dir(idFile))
-	state := LaunchState{RunID: strings.TrimSpace(string(id)), ExitCode: &code, Output: output.String()}
-	if state.RunID == "" {
-		state.Error = i18n.T("app.err.norunid")
-	}
+
 	l.mu.Lock()
 	if r.killTimer != nil {
 		r.killTimer.Stop()
 	}
-	r.state = state
 	r.process = nil
+	r.state.Active, r.state.Stopping = false, false
+	r.state.ExitCode, r.state.Output = &code, output.String()
+	r.state.setID(id)
+	if id == "" {
+		if r.state.Kind == LaunchScan {
+			r.state.Error = i18n.T("app.err.noscanid")
+		} else {
+			r.state.Error = i18n.T("app.err.norunid")
+		}
+	}
+	state := r.state
 	l.mu.Unlock()
-
-	if state.RunID != "" && l.notify != nil {
-		_ = l.notify.Notify(i18n.T("app.name"), resultMessage(root, state.RunID, code, elapsed))
+	if id != "" && l.notify != nil {
+		_ = l.notify.Notify(i18n.T("app.name"), resultMessage(root, state, code, elapsed))
 	}
 	l.mu.Lock()
 	close(r.done)
@@ -152,25 +197,80 @@ func (l *Launcher) wait(root string, r *launch, cmd *exec.Cmd, started time.Time
 	l.onChange()
 }
 
-func resultMessage(root, id string, code int, elapsed time.Duration) string {
+func (s *LaunchState) setID(id string) {
+	if s.Kind == LaunchScan {
+		s.ScanID = id
+	} else {
+		s.RunID = id
+	}
+}
+
+// An ID is published atomically by the CLI. Read once more on exit for
+// children that finished between ticks.
+func (l *Launcher) pollID(r *launch, path string, exited <-chan struct{}) string {
+	read := func() string {
+		b, _ := os.ReadFile(path)
+		return strings.TrimSpace(string(b))
+	}
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-exited:
+			return read()
+		case <-ticker.C:
+			id := read()
+			if id == "" {
+				continue
+			}
+			l.mu.Lock()
+			r.state.setID(id)
+			l.mu.Unlock()
+			l.onChange()
+			ticker.Stop()
+			<-exited
+			return id
+		}
+	}
+}
+
+func resultMessage(root string, state LaunchState, code int, elapsed time.Duration) string {
 	project := filepath.Base(root)
+	var store *record.Store
+	if dir, err := paths.DataDir(); err == nil {
+		store, _ = record.OpenReadOnly(dir)
+	}
+	if store != nil {
+		defer store.Close()
+	}
+	if state.Kind == LaunchScan {
+		if store != nil {
+			if row, err := store.Scan(state.ScanID); err == nil && row.Score != nil {
+				return i18n.T("app.notification.score", project, *row.Score)
+			}
+		}
+		return i18n.T("app.notification.scandone", project)
+	}
+
 	result := "passed"
 	if code != 0 {
 		result = "failed"
 	}
-	if dir, err := paths.DataDir(); err == nil {
-		if store, err := record.OpenReadOnly(dir); err == nil {
-			defer store.Close()
-			if row, err := store.Run(id); err == nil {
-				project = row.Project
-				result = row.State(record.PIDAlive)
-				if !row.Ended.IsZero() {
-					elapsed = row.Ended.Sub(row.Started)
-				}
+	if store != nil {
+		if row, err := store.Run(state.RunID); err == nil {
+			project = row.Project
+			result = row.State(record.PIDAlive)
+			if !row.Ended.IsZero() {
+				elapsed = row.Ended.Sub(row.Started)
 			}
 		}
 	}
-	return i18n.T("app.notification.result", project, i18n.T("history.status."+result), elapsed.Round(100*time.Millisecond))
+	status := i18n.T("history.status." + result)
+	duration := elapsed.Round(100 * time.Millisecond)
+	if state.Kind == LaunchAct {
+		return i18n.T("app.notification.act", project, state.File, status, duration)
+	}
+	return i18n.T("app.notification.result", project, status, duration)
 }
 
 func (l *Launcher) Stop(root string) error {
