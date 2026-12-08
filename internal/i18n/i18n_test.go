@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -98,5 +99,21 @@ func TestUnknownKeyReturnsKey(t *testing.T) {
 	Init("en")
 	if got := T("does.not.exist"); got != "does.not.exist" {
 		t.Fatalf("T = %q, want the key", got)
+	}
+}
+
+func TestFrenchNoCommittez(t *testing.T) {
+	data, err := catalogFS.ReadFile("locales/fr.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := map[string]string{}
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range m {
+		if strings.Contains(v, "ommittez") || strings.Contains(v, "ommitez") {
+			t.Errorf("fr key %q says committez: %q", k, v)
+		}
 	}
 }
