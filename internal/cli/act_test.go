@@ -26,7 +26,7 @@ func actFixture(t *testing.T, act, docker string) (dir, data string) {
 	if err := os.WriteFile(filepath.Join(os.Getenv("HOME"), ".actrc"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	testutil.Write(t, dir, map[string]string{".github/workflows/ci.yml": `on: push
+	testutil.Write(t, dir, map[string]string{".github/workflows/ci.yml": `on: [push, pull_request]
 jobs:
   a:
     runs-on: linux
@@ -139,6 +139,36 @@ func TestHookActValidation(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(data, "history.db")); !os.IsNotExist(err) {
 		t.Fatalf("validation created history: %v", err)
+	}
+}
+
+// act stops with "Could not find any stages to run" for an event the workflow
+// does not declare, so hugin-ci refuses it before recording a run.
+func TestHookActUndeclaredEvent(t *testing.T) {
+	dir, data := actFixture(t, "exit 99", "exit 99")
+	testutil.Write(t, dir, map[string]string{".github/workflows/deploy.yml": `on:
+  deployment_status:
+jobs:
+  submit:
+    runs-on: linux
+    steps:
+      - run: test
+`})
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"ci.yml", "--event", "workflow_dispatch"}, "push, pull_request"},
+		{[]string{"deploy.yml"}, "deployment_status"},
+		{[]string{"deploy.yml", "--event", "workflow_dispatch"}, "deployment_status"},
+	} {
+		r := runCLI(t, "", append([]string{"act"}, tc.args...)...)
+		if r.code != 2 || !strings.Contains(r.stderr, tc.want) {
+			t.Fatalf("args %v: %+v", tc.args, r)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(data, "history.db")); !os.IsNotExist(err) {
+		t.Fatalf("an undeclared event created history: %v", err)
 	}
 }
 
