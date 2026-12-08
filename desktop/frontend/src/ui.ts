@@ -20,6 +20,20 @@ export function notice(message: string) {
   return node;
 }
 
+// One empty state for every screen: a drawn icon and a sentence, in a quiet dashed frame.
+export function empty(message: string, name = "live") {
+  const node = el("div", "empty");
+  node.setAttribute("role", "status");
+  node.append(icon(name), el("p", "", message));
+  return node;
+}
+
+export function pageHead(title: string, ...extra: HTMLElement[]) {
+  const head = el("header", "page-head");
+  head.append(el("h1", "", title), ...extra);
+  return head;
+}
+
 export function errorText(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }

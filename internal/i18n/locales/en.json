@@ -103,6 +103,7 @@
   "app.project.stopping": "Stopping…",
   "app.project.remove": "Remove project",
   "app.project.exit": "Exit code %d",
+  "app.project.last": "Last check",
   "act.err.nojobs": "%s has no job that act can run",
   "app.launch.kind.verify": "verify",
   "app.launch.kind.act": "act workflow",

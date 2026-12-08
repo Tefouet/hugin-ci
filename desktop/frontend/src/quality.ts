@@ -1,9 +1,9 @@
 import * as App from "../bindings/github.com/Tefouet/hugin-ci/desktop/app";
 import type { ProjectView } from "../bindings/github.com/Tefouet/hugin-ci/desktop/models";
 import type { ScanView, Series } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
-import { segments, timeRange } from "./chart";
+import { marks, segments, timeRange } from "./chart";
 import { exitText, launchLabel, t } from "./i18n";
-import { button, el, errorText, notice, projectOptions } from "./ui";
+import { button, el, empty, errorText, notice, pageHead, projectOptions } from "./ui";
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -41,15 +41,21 @@ function trend(series: Series[]) {
     }
   }
 
+  const lang = document.documentElement.lang;
+  const detail = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" });
+  const scored = marks(series, width, height);
   for (const { profile, paths } of segments(series, width, height)) {
     const group = svg("g", { "data-profile": profile });
     for (const points of paths) {
       if (points.includes(" ")) group.append(svg("polyline", { points }));
-      else {
-        // An isolated score has no line to stroke.
-        const [cx, cy] = points.split(",");
-        group.append(svg("circle", { cx, cy, r: 3 }));
-      }
+    }
+    // Every scan gets a marker whose tooltip names its profile, score and date.
+    for (const mark of scored.filter(item => item.profile === profile)) {
+      const dot = svg("circle", { cx: mark.x, cy: mark.y, r: 3.5, class: "score-mark" });
+      const tip = svg("title", {});
+      tip.textContent = `${profile} · ${mark.score.toLocaleString(lang, { maximumFractionDigits: 0 })} · ${detail.format(mark.at)}`;
+      dot.append(tip);
+      group.append(dot);
     }
     chart.append(group);
     const item = el("li", "", profile);
@@ -86,10 +92,9 @@ function latestScan(scan: ScanView) {
 }
 
 export function qualityView(panel: HTMLElement) {
-  const heading = el("header", "page-head");
   const picker = el("select");
   picker.setAttribute("aria-label", t("app.workflow.project"));
-  heading.append(el("h1", "", t("app.nav.quality")), picker);
+  const heading = pageHead(t("app.nav.quality"), picker);
   const actions = el("div", "toolbar");
   const run = button(t("app.quality.run"), () => void runScan(), "primary");
   const open = button(t("app.quality.open"), () => void openReport());
@@ -139,13 +144,13 @@ export function qualityView(panel: HTMLElement) {
       project = next;
       controls();
       if (!next) {
-        content.replaceChildren(notice(t("app.project.empty")));
+        content.replaceChildren(empty(t("app.project.empty"), "projects"));
         return;
       }
       const view = await App.Quality(next.Root);
       if (request !== version) return;
       latest = view.Latest;
-      content.replaceChildren(...(latest ? [trend(view.Series), latestScan(latest)] : [notice(t("app.quality.empty"))]));
+      content.replaceChildren(...(latest ? [trend(view.Series), latestScan(latest)] : [empty(t("app.quality.empty"), "quality")]));
       controls();
     } catch (error) {
       if (request === version) message.textContent = errorText(error);

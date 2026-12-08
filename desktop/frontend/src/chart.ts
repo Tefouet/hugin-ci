@@ -27,3 +27,16 @@ export function segments(series: Series[], width: number, height: number) {
     return { profile: Profile, paths };
   });
 }
+
+// Every measured score as a positioned mark, for markers and their tooltips.
+export function marks(series: Series[], width: number, height: number) {
+  const range = timeRange(series);
+  if (!range) return [];
+  return series.flatMap(({ Profile, Points }) => Points.flatMap(point => {
+    if (point.Score === null) return [];
+    const at = Date.parse(point.At);
+    const x = range.last === range.first ? width / 2 : width * (at - range.first) / (range.last - range.first);
+    const score = Math.max(0, Math.min(100, point.Score));
+    return [{ profile: Profile, x, y: height * (100 - score) / 100, score: point.Score, at }];
+  }));
+}

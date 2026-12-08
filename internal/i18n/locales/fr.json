@@ -103,6 +103,7 @@
   "app.project.stopping": "Arrêt en cours…",
   "app.project.remove": "Retirer le projet",
   "app.project.exit": "Code de sortie %d",
+  "app.project.last": "Dernière vérification",
   "act.err.nojobs": "%s ne contient aucun job exécutable par act",
   "app.launch.kind.verify": "vérification",
   "app.launch.kind.act": "workflow act",

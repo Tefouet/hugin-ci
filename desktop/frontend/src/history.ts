@@ -5,7 +5,8 @@ import { t } from "./i18n";
 import { checks, status } from "./live";
 import { SelectedRun } from "./selected-run";
 import { historyRowState } from "./history-row";
-import { button, clock, duration, el, errorText, notice } from "./ui";
+import { logWriter } from "./log";
+import { button, clock, duration, el, empty, errorText, notice, pageHead } from "./ui";
 
 function detailHeader({ Row: row, Checks }: RunDetail) {
   const header = el("header");
@@ -29,7 +30,7 @@ function detailHeader({ Row: row, Checks }: RunDetail) {
   return header;
 }
 
-export function historyView(panel: HTMLElement, snapshot?: LiveState) {
+export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: string) {
   const search = el("input");
   search.type = "search";
   search.placeholder = t("app.history.search");
@@ -51,9 +52,9 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState) {
   more.hidden = true;
   left.append(list, message, more);
   const pane = el("section", "detail");
-  pane.append(notice(t("app.history.select")));
+  pane.append(empty(t("app.history.select"), "history"));
   split.append(left, pane);
-  panel.replaceChildren(el("h1", "", t("app.nav.history")), toolbar, split);
+  panel.replaceChildren(pageHead(t("app.nav.history")), toolbar, split);
 
   let cursor: Cursor | null = null;
   let generation = 0;
@@ -107,6 +108,7 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState) {
       more.hidden = !cursor;
       message.textContent = list.childElementCount ? "" : t(snapshot?.NoHistory ? "app.nohistory" : "app.history.empty");
       left.scrollTop = scroll;
+      if (!after) list.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
     } catch (error) {
       if (version === generation) message.textContent = errorText(error);
     } finally {
@@ -130,6 +132,7 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState) {
     const log = el("pre", "log");
     log.tabIndex = 0;
     log.setAttribute("aria-label", t("app.field.log"));
+    const write = logWriter(log);
     const missing = notice("");
     detailError = notice("");
     pane.replaceChildren(header, el("h3", "", t("app.field.log")), log, missing, detailError);
@@ -144,7 +147,7 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState) {
         const atBottom = log.scrollHeight - log.clientHeight - log.scrollTop <= 2;
         missing.textContent = "";
         log.hidden = false;
-        log.append(text);
+        write(text);
         if (atBottom) log.scrollTop = log.scrollHeight;
       },
       gone: () => {
@@ -165,16 +168,28 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState) {
     selected?.close();
     selected = undefined;
     selectedID = "";
-    pane.replaceChildren(notice(t("app.history.select")));
+    pane.replaceChildren(empty(t("app.history.select"), "history"));
     window.clearTimeout(debounce);
     debounce = undefined;
   }
+
+  // Up and down move the selection like a native source list.
+  list.addEventListener("keydown", event => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const rows = Array.from(list.querySelectorAll<HTMLButtonElement>("button.history-row"));
+    const next = rows[rows.indexOf(document.activeElement as HTMLButtonElement) + (event.key === "ArrowDown" ? 1 : -1)];
+    if (!next || !rows.includes(document.activeElement as HTMLButtonElement)) return;
+    event.preventDefault();
+    next.focus();
+    next.click();
+  });
 
   filter.onchange = () => { invalidate(); void page(null); };
   search.oninput = () => {
     invalidate();
     debounce = window.setTimeout(() => { debounce = undefined; void page(null); }, 250);
   };
+  if (openID) select(openID);
   void page(null);
   return {
     live(state: LiveState) {

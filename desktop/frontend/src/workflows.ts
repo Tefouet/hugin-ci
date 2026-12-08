@@ -5,7 +5,7 @@ import type { Issue, Job } from "../bindings/github.com/Tefouet/hugin-ci/interna
 import { layoutBoxes } from "./graph";
 import { exitText, launchLabel, t } from "./i18n";
 import { status } from "./live";
-import { button, el, errorText, notice, projectOptions } from "./ui";
+import { button, el, empty, errorText, notice, pageHead, projectOptions } from "./ui";
 
 function issues(items: Issue[]) {
   const section = el("section");
@@ -117,10 +117,9 @@ function drawGraph(view: FileView, problems: Map<string, Issue[] | undefined>, s
 }
 
 export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: LiveState) {
-  const heading = el("header", "page-head");
   const picker = el("select");
   picker.setAttribute("aria-label", t("app.workflow.project"));
-  heading.append(el("h1", "", t("app.nav.workflows")), picker);
+  const heading = pageHead(t("app.nav.workflows"), picker);
   const toolbar = el("div", "toolbar");
   const check = button(t("app.workflow.check"), () => void load());
   const event = el("select");
@@ -240,7 +239,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       else {
         file = undefined;
         slots.clear();
-        content.replaceChildren(notice(t("app.workflow.empty")));
+        content.replaceChildren(empty(t("app.workflow.empty"), "workflows"));
       }
     } catch (error) {
       if (version === loadVersion) message.textContent = errorText(error);
@@ -263,7 +262,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       message.textContent = "";
       content.replaceChildren();
       if (next) void load();
-      else content.append(notice(t("app.project.empty")));
+      else content.append(empty(t("app.project.empty"), "projects"));
     } else void match();
     controls();
   }

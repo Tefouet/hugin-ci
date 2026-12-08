@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { segments } from "../src/chart.ts";
+import { marks, segments } from "../src/chart.ts";
 
 const point = (day, Score, Break = false) => ({
   At: new Date(Date.UTC(2026, 11, day)).toISOString(), Score, Break,
@@ -31,4 +31,12 @@ test("coincident dates and out-of-range scores stay inside the chart", () => {
   const [result] = segments([series("full", point(1, -1), point(1, 101))], 60, 20);
   assert.deepEqual(result.paths, ["30,20 30,0"]);
   assert.deepEqual(segments([], 60, 20), []);
+});
+
+test("marks place every measured score and skip unmeasured ones", () => {
+  assert.deepEqual(marks([series("quick", point(1, 75), point(2, null), point(5, 100))], 200, 80).map(
+    ({ profile, x, y, score }) => ({ profile, x, y, score })), [
+    { profile: "quick", x: 0, y: 20, score: 75 },
+    { profile: "quick", x: 200, y: 0, score: 100 },
+  ]);
 });
