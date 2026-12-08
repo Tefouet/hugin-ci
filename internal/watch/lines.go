@@ -37,16 +37,24 @@ func (l *Lines) Update(runs []record.RunInfo, events []record.Event, alive func(
 	events = l.readyEvents(events, byID)
 
 	var ended []record.RunInfo
+	const awaitingExit = "awaiting exit"
 	for _, r := range runs {
 		state := r.State(alive)
 		prev := l.states[r.ID]
-		if state == prev {
+		if prev == "" && (state == "running" || r.Started.After(l.start)) {
+			l.write(r.Started, r, i18n.T("history.status.running"))
+			prev = "running"
+		}
+		if state == "interrupted" && prev == "" {
+			continue // Already inactive when the watcher started.
+		}
+		if state == "interrupted" && prev == "running" {
+			// The hook may have recorded its exit after this row was read.
+			l.states[r.ID] = awaitingExit
 			continue
 		}
 		l.states[r.ID] = state
-		if state == "running" && prev == "" {
-			l.write(r.Started, r, i18n.T("history.status.running"))
-		} else if prev == "running" || (prev == "" && r.Ended.After(l.start)) {
+		if state != "running" && (prev == "running" || prev == awaitingExit || (prev == "" && r.Ended.After(l.start))) {
 			ended = append(ended, r)
 		}
 	}
@@ -87,6 +95,12 @@ func (l *Lines) Update(runs []record.RunInfo, events []record.Event, alive func(
 		}
 		l.write(at, r, label)
 		delete(l.starts, r.ID)
+	}
+	for id := range l.states {
+		if _, present := byID[id]; !present {
+			delete(l.states, id)
+			delete(l.starts, id)
+		}
 	}
 	return l.lastSeq
 }

@@ -189,3 +189,65 @@ func TestLinesOrphanEventRetriedOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestLinesConfirmExitOnNextPoll(t *testing.T) {
+	i18n.Init("en")
+	r := liveRun()
+	var out strings.Builder
+	lines := NewLines(&out, r.Started)
+	runs := []record.RunInfo{r}
+	lines.Update(runs, nil, func(int) bool { return true }, r.Started)
+	out.Reset()
+	lines.Update(runs, nil, func(int) bool { return false }, r.Started)
+	if out.Len() != 0 {
+		t.Errorf("unconfirmed end: %q", &out)
+	}
+	runs[0].Code, runs[0].Ended = new(7), r.Started.Add(time.Second)
+	lines.Update(runs, nil, nil, runs[0].Ended)
+	if out.String() != "14:02:32 api main verify failed 1s\n" {
+		t.Errorf("confirmed end: %q", &out)
+	}
+}
+
+func TestLinesRunBetweenPolls(t *testing.T) {
+	i18n.Init("en")
+	for _, finished := range []bool{true, false} {
+		r := liveRun()
+		var out strings.Builder
+		lines := NewLines(&out, r.Started.Add(-time.Second))
+		now := r.Started.Add(time.Second)
+		if finished {
+			r.Code, r.Ended = new(0), now
+		}
+		runs := []record.RunInfo{r}
+		dead := func(int) bool { return false }
+		lines.Update(runs, nil, dead, now)
+		want := "14:02:31 api main verify running\n"
+		if finished {
+			want += "14:02:32 api main verify passed 1s\n"
+		}
+		if out.String() != want {
+			t.Errorf("first poll (finished=%v): %q", finished, &out)
+		}
+		lines.Update(runs, nil, dead, now.Add(time.Second))
+		lines.Update(runs, nil, dead, now.Add(2*time.Second))
+		if !finished {
+			want += "14:02:33 api main verify interrupted\n"
+		}
+		if out.String() != want {
+			t.Errorf("later polls (finished=%v): %q", finished, &out)
+		}
+	}
+}
+
+func TestLinesForgetPrunedRun(t *testing.T) {
+	r := liveRun()
+	r.Code, r.Ended = new(0), r.Started.Add(time.Second)
+	var out strings.Builder
+	lines := NewLines(&out, r.Started)
+	lines.Update([]record.RunInfo{r}, nil, nil, r.Ended)
+	lines.Update(nil, nil, nil, r.Ended)
+	if _, ok := lines.states[r.ID]; ok {
+		t.Fatal("retained pruned run")
+	}
+}
