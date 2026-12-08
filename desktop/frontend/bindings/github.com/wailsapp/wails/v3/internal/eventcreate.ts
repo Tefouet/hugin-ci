@@ -6,4 +6,17 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
-Object.freeze($Create.Events);
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as services$0 from "../../../../Tefouet/hugin-ci/desktop/services/models.js";
+
+function configure() {
+    Object.freeze(Object.assign($Create.Events, {
+        "live": $$createType0,
+    }));
+}
+
+// Private type creation functions
+const $$createType0 = services$0.LiveState.createFrom;
+
+configure();
