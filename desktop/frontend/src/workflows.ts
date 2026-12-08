@@ -51,7 +51,7 @@ function jobDetail(job: Job, problems: Issue[]) {
   return detail;
 }
 
-const size = { width: 132, height: 48, columnGap: 36, rowGap: 16 };
+const size = { width: 156, height: 48, columnGap: 36, rowGap: 16 };
 const svgNS = "http://www.w3.org/2000/svg";
 
 function drawGraph(view: FileView, problems: Map<string, Issue[] | undefined>, selected: string, select: (id: string) => void) {
@@ -59,7 +59,7 @@ function drawGraph(view: FileView, problems: Map<string, Issue[] | undefined>, s
   const columnJobs = (ids: string[]) => ids.map(id => jobs.get(id)!);
   const columns = (view.Columns ?? []).map(columnJobs);
   const unresolved = columnJobs(view.Unresolved ?? []);
-  const { boxes, edges } = layoutBoxes(columns, unresolved, size);
+  const { boxes, edges } = layoutBoxes(columns, unresolved, size, 3);
   const graph = el("div", "job-graph");
   const stateSlots = new Map<string, HTMLElement>();
   const buttons = new Map<string, HTMLButtonElement>();

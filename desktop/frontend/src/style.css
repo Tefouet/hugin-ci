@@ -137,7 +137,7 @@ dd { margin: 0; overflow-wrap: break-word; }
 .meter[data-tone="good"] > span { background: var(--accent); }
 .meter[data-tone="bad"] > span { background: var(--failed); }
 .activity-body { margin-top: 14px; }
-.activity-plot { display: flex; align-items: flex-end; gap: 4px; height: 120px; padding-bottom: 1px; border-bottom: 1px solid var(--line); }
+.activity-plot { display: flex; align-items: flex-end; justify-content: flex-end; gap: 4px; height: 120px; padding-bottom: 1px; border-bottom: 1px solid var(--line); }
 .bar { flex: 1 1 0; min-width: 5px; max-width: 28px; height: calc(var(--share) * 100%); min-height: 0; padding: 0; border: 0; border-radius: 4px 4px 1px 1px; background: color-mix(in srgb, var(--accent) 72%, transparent); }
 .bar[data-state="failed"] { background: color-mix(in srgb, var(--failed) 78%, transparent); }
 .bar[data-state="running"], .bar[data-state="started"] { background: color-mix(in srgb, var(--running) 75%, transparent); }
