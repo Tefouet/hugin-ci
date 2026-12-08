@@ -30,11 +30,9 @@ func Key(ctx context.Context, repo gitx.Repo, cfg config.Config) (string, error)
 	if err != nil {
 		return "", err
 	}
-	patterns := cfg.Tests.JUnit
-	if len(patterns) == 0 {
-		patterns = tests.DefaultJUnitGlobs
-	}
+	patterns := tests.JUnitGlobs(cfg.Tests.JUnit)
 	excludes := quality.KeyExcludes(repo.Root, cfg.Quality)
+	excludes = append(excludes, quality.ScanReports...)
 	for path := range strings.SplitSeq(string(paths), "\x00") {
 		if path == "" {
 			continue

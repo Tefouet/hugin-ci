@@ -5,7 +5,6 @@ import (
 	"io"
 	"path"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 )
@@ -87,5 +86,16 @@ func (c *CargoCollector) parseLine(line string) {
 func (c *CargoCollector) Results() ([]Result, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return slices.Clone(c.results), c.sawRun
+	// Separate workspace crates can have the same binary and test names.
+	count := make(map[string]int, len(c.results))
+	for _, r := range c.results {
+		count[r.ID]++
+	}
+	var results []Result
+	for _, r := range c.results {
+		if count[r.ID] == 1 {
+			results = append(results, r)
+		}
+	}
+	return results, c.sawRun
 }

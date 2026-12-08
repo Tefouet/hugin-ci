@@ -324,16 +324,23 @@ déclencher le signalement. **Un test instable ne débloque jamais un push.**
 | Contrôle | Source des résultats par test |
 |---|---|
 | Go | `go test -json`. Les paquets dont le résultat provient du cache de Go ne comptent pas. |
-| Python | pytest écrit un rapport JUnit temporaire avec `--junitxml`. |
+| Python | hugin-ci lit les rapports JUnit du projet si la configuration de pytest définit ou désactive la sortie JUnit. Sinon, pytest écrit un rapport temporaire avec `--junitxml`. |
 | Rust | hugin-ci lit le résultat de chaque test dans la sortie de `cargo test`. |
 | Node ou tout contrôle redéfini dans `commands:` | La commande de test du projet écrit un fichier XML JUnit pendant l'exécution. |
 
-Pour Jest avec `jest-junit` installé, utilisez la première commande dans
-votre script de test. Pour Vitest, utilisez la seconde. Toutes deux écrivent
-`reports/junit.xml`.
+Pour Jest avec `jest-junit` installé, intégrez ces réglages à `package.json`
+pour écrire `reports/junit.xml`.
+
+```json
+{
+  "scripts": {"test": "jest --reporters=default --reporters=jest-junit"},
+  "jest-junit": {"outputDirectory": "reports"}
+}
+```
+
+Pour Vitest, utilisez ce script de test pour écrire le même fichier.
 
 ```sh
-JEST_JUNIT_OUTPUT_DIR=reports jest --reporters=default --reporters=jest-junit
 vitest run --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml
 ```
 
@@ -341,6 +348,7 @@ Par défaut, hugin-ci recherche `junit.xml`, `**/junit*.xml` et
 `test-results/**/*.xml`, en ignorant `node_modules`. Pour choisir les
 rapports à lire, renseignez `tests.junit` dans `.hugin-ci.yml` avec des
 chemins ou des motifs relatifs à la racine du dépôt.
+Si deux contrôles écrivent leurs rapports JUnit aux mêmes emplacements par défaut, attribuez à chaque rapport un chemin distinct et indiquez ces chemins dans `tests.junit`.
 
 ```yaml
 tests:

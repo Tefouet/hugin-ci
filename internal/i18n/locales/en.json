@@ -219,7 +219,7 @@
   "scan.html.empty": "Nothing to report.",
   "scan.html.flaky.title": "Flaky tests",
   "scan.html.flaky.none": "No test both failed and passed on identical code in the last 90 days.",
-  "scan.html.flaky.checks": "Checks that failed then passed on identical code (test names unknown)",
+  "scan.html.flaky.checks": "Checks that both failed and passed on identical code (test names unknown)",
   "scan.html.notrun.title": "Not run",
   "scan.html.notrun.none": "Everything was measured.",
   "scan.html.complexity.title": "Complexity",

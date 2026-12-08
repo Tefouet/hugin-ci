@@ -56,6 +56,22 @@ func TestCargoCollectorNoBinary(t *testing.T) {
 	}
 }
 
+func TestCargoCollectorDropsAmbiguousIDs(t *testing.T) {
+	c := NewCargoCollector(io.Discard)
+	fmt.Fprintln(c, `     Running tests/integration.rs (target/debug/deps/integration-abcd)
+running 2 tests
+test smoke ... ok
+test first ... FAILED
+     Running tests/integration.rs (target/debug/deps/integration-1234)
+running 2 tests
+test smoke ... FAILED
+test second ... ok`)
+	want := []Result{{ID: "integration::first", Failed: true}, {ID: "integration::second"}}
+	if got, ok := c.Results(); !ok || !slices.Equal(got, want) {
+		t.Fatalf("Results = %v, %v; want %v, true", got, ok, want)
+	}
+}
+
 func TestCargoCollectorCompileError(t *testing.T) {
 	c := NewCargoCollector(io.Discard)
 	fmt.Fprintln(c, "error[E0425]: cannot find value in this scope")

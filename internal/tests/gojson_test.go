@@ -93,6 +93,42 @@ func TestGoRendererMetadata(t *testing.T) {
 	}
 }
 
+func TestGoRendererPackageTimeout(t *testing.T) {
+	out, results, _ := renderGoStream(t, `{"Action":"run","Package":"p","Test":"TestSlow"}
+{"Action":"output","Package":"q","Test":"TestOther","Output":"another package\n"}
+{"Action":"output","Package":"p","Test":"TestOther","Output":"still running\n"}
+{"Action":"output","Package":"p","Test":"TestSlow","Output":"panic: test timed out after 1s\n"}
+{"Action":"fail","Package":"p"}
+{"Action":"fail","Package":"p"}
+{"Action":"pass","Package":"q","Test":"TestOther"}`)
+	if out != "panic: test timed out after 1s\nstill running\n" || !slices.Equal(results, []Result{{ID: "q.TestOther"}}) {
+		t.Fatalf("package timeout = %q, %v", out, results)
+	}
+}
+
+func TestGoRendererCacheSummary(t *testing.T) {
+	for _, tc := range []struct {
+		line   string
+		cached bool
+	}{
+		{"using fixture (cached)", false},
+		{"ok  \tex/p\t(cached)\tcoverage: 80.0% of statements", true},
+		{"ok ex/p (cached) fixture", false},
+	} {
+		t.Run(tc.line, func(t *testing.T) {
+			_, got, _ := renderGoStream(t, `{"Action":"pass","Package":"ex/p","Test":"TestA"}`+"\n",
+				fmt.Sprintf(`{"Action":"output","Package":"ex/p","Output":%q}`, tc.line+"\n"))
+			var want []Result
+			if !tc.cached {
+				want = []Result{{ID: "ex/p.TestA"}}
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("results = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 func TestGoRendererNoJSON(t *testing.T) {
 	input := "go: error\n{\"message\":\"stderr\"}\npartial diagnostic"
 	got, results, ok := renderGoStream(t, input)

@@ -219,7 +219,7 @@
   "scan.html.empty": "Rien à signaler.",
   "scan.html.flaky.title": "Tests instables",
   "scan.html.flaky.none": "Aucun test n'a à la fois échoué et réussi sur un code identique ces 90 derniers jours.",
-  "scan.html.flaky.checks": "Contrôles en échec puis réussis sur un code identique (noms des tests inconnus)",
+  "scan.html.flaky.checks": "Contrôles ayant à la fois échoué et réussi sur un code identique (noms des tests inconnus)",
   "scan.html.notrun.title": "Non mesuré",
   "scan.html.notrun.none": "Tout a été mesuré.",
   "scan.html.complexity.title": "Complexité",

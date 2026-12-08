@@ -35,6 +35,13 @@ func TestParseJUnitSingleSuiteRoot(t *testing.T) {
 	}
 }
 
+func TestParseJUnitWithBOM(t *testing.T) {
+	got, err := ParseJUnit([]byte("\uFEFF" + `<?xml version="1.0"?><testsuite><testcase name="a"/></testsuite>`))
+	if err != nil || !slices.Equal(got, []Result{{ID: "a"}}) {
+		t.Fatalf("ParseJUnit = %v, %v", got, err)
+	}
+}
+
 func TestParseJUnitTruncated(t *testing.T) {
 	for _, data := range []string{
 		`<testsuites><testsuite><testcase name="a">`,
@@ -69,12 +76,23 @@ func TestFindJUnit(t *testing.T) {
 	writeReport(t, root, "node_modules/x/junit.xml")
 	writeReport(t, root, "web/node_modules/x/junit.xml")
 	writeReport(t, root, ".git/junit.xml")
+	for _, dir := range []string{"target", ".venv", "venv", "vendor", "__pycache__", ".tox"} {
+		writeReport(t, root, filepath.Join("sub", dir, "junit.xml"))
+	}
 	want := []string{top, nested, web}
 	if got := FindJUnit(root, nil, since); !slices.Equal(got, want) {
 		t.Errorf("default globs = %v, want %v", got, want)
 	}
 	if got := FindJUnit(root, []string{"other.xml"}, since); !slices.Equal(got, []string{other}) {
 		t.Errorf("custom globs = %v, want [%s]", got, other)
+	}
+}
+
+func TestFindJUnitBackslashPattern(t *testing.T) {
+	root := t.TempDir()
+	path := writeReport(t, root, "reports/junit.xml")
+	if got := FindJUnit(root, []string{`reports\junit.xml`}, time.Time{}); !slices.Equal(got, []string{path}) {
+		t.Fatalf("FindJUnit = %v, want [%s]", got, path)
 	}
 }
 

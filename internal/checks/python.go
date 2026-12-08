@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/Tefouet/hugin-ci/internal/i18n"
+	"github.com/Tefouet/hugin-ci/internal/tests"
 )
 
 func detectPython(root string) bool {
@@ -38,6 +40,32 @@ func hasPytest(root string) bool {
 		fileContains(filepath.Join(root, "setup.cfg"), "[tool:pytest]") ||
 		fileExists(filepath.Join(root, "conftest.py")) ||
 		dirExists(filepath.Join(root, "tests"))
+}
+
+// pytestConfiguresJUnit also recognizes "-p no:junitxml", where passing a
+// report flag would prevent pytest from starting.
+func pytestConfiguresJUnit(root string) bool {
+	if fileContains(filepath.Join(root, "pytest.ini"), "junitxml") ||
+		fileContains(filepath.Join(root, "tox.ini"), "junitxml") {
+		return true
+	}
+	for _, name := range []string{"pyproject.toml", "setup.cfg"} {
+		data, _ := os.ReadFile(filepath.Join(root, name))
+		inPytest := false
+		for line := range strings.SplitSeq(string(data), "\n") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, "[") && strings.Contains(line, "]") {
+				if name == "setup.cfg" {
+					inPytest = strings.HasPrefix(line, "[tool:pytest]")
+				} else {
+					inPytest = strings.HasPrefix(line, "[tool.pytest]") || strings.HasPrefix(line, "[tool.pytest.")
+				}
+			} else if inPytest && strings.Contains(line, "junitxml") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // pythonTools lists the binaries that apply to this repository.
@@ -82,11 +110,16 @@ func runPythonIn(ctx context.Context, root string, ws Workspace, out io.Writer) 
 	}
 	collect := testSink(ctx) != nil
 	var junitPath string
+	var projectJUnit bool
+	var start time.Time
 	var pytestRan bool
 	if hasPytest(root) {
 		steps = append(steps, func(ctx context.Context) Outcome {
 			var args []string
-			if collect && ws.Artifacts != "" {
+			projectJUnit = collect && pytestConfiguresJUnit(root)
+			if projectJUnit {
+				start = time.Now()
+			} else if collect && ws.Artifacts != "" {
 				junitPath = filepath.Join(ws.Artifacts, "pytest.xml")
 				args = append(args, "--junitxml="+junitPath)
 			}
@@ -101,7 +134,9 @@ func runPythonIn(ctx context.Context, root string, ws Workspace, out io.Writer) 
 	}
 	if collect && pytestRan && o.Status != NotRun {
 		r := TestReport{Check: "python", Reason: ReasonNoArtifacts}
-		if junitPath != "" {
+		if projectJUnit {
+			r = junitReport("python", tests.FindJUnit(root, ws.JUnit, start), ReasonNoJUnit)
+		} else if junitPath != "" {
 			r = junitReport("python", []string{junitPath}, ReasonPytestXML)
 		}
 		reportTests(ctx, r)

@@ -66,6 +66,22 @@ func TestKeyIgnoresReports(t *testing.T) {
 	}
 }
 
+func TestKeyIgnoresGeneratedReports(t *testing.T) {
+	for _, path := range []string{"cover.out", "coverage.out", "reports/junit.xml"} {
+		t.Run(path, func(t *testing.T) {
+			root := testutil.NewRepo(t)
+			testutil.Commit(t, root, map[string]string{path: "before"})
+			var cfg config.Config
+			cfg.Tests.JUnit = []string{`reports\junit.xml`}
+			key := mustKey(t, root, cfg)
+			testutil.Write(t, root, map[string]string{path: "after"})
+			if mustKey(t, root, cfg) != key {
+				t.Fatalf("changing %s changed the test key", path)
+			}
+		})
+	}
+}
+
 func newStore(t *testing.T) *record.Store {
 	t.Helper()
 	st, err := record.Open(t.TempDir())

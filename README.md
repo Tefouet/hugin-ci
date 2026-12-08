@@ -307,21 +307,30 @@ can trigger the hint immediately after a pass. **A flaky test never unblocks a p
 | Language check | Source of test results |
 |---|---|
 | Go | `go test -json`. Packages replayed from the Go test cache do not count. |
-| Python | pytest writes a temporary JUnit report with `--junitxml`. |
+| Python | hugin-ci reads the project's JUnit reports when pytest configures or disables JUnit output. Otherwise, pytest writes a temporary report with `--junitxml`. |
 | Rust | hugin-ci reads individual test results from the output of `cargo test`. |
 | Node or any `commands:` override | The project's test command writes a JUnit XML file during the run. |
 
-For Jest with `jest-junit` installed, use the first command below in your
-test script. For Vitest, use the second. Both write `reports/junit.xml`.
+For Jest with `jest-junit` installed, merge these settings into `package.json`
+to write `reports/junit.xml`.
+
+```json
+{
+  "scripts": {"test": "jest --reporters=default --reporters=jest-junit"},
+  "jest-junit": {"outputDirectory": "reports"}
+}
+```
+
+For Vitest, use this test script to write the same file.
 
 ```sh
-JEST_JUNIT_OUTPUT_DIR=reports jest --reporters=default --reporters=jest-junit
 vitest run --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml
 ```
 
 By default, hugin-ci looks for `junit.xml`, `**/junit*.xml` and
 `test-results/**/*.xml`, skipping `node_modules`. To choose specific
 reports, set `tests.junit` in `.hugin-ci.yml` to repository-relative paths or globs.
+If two checks write JUnit reports to the same default paths, give each report a distinct path and list those paths in `tests.junit`.
 
 ```yaml
 tests:

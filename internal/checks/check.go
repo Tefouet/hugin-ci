@@ -32,6 +32,8 @@ const (
 type Workspace struct {
 	// Artifacts is a per-run temp directory outside the repository, "" if none.
 	Artifacts string
+	// JUnit contains repository-relative patterns for project reports.
+	JUnit []string
 }
 
 // Outcome is what a check reports. Reason is a user-facing, already

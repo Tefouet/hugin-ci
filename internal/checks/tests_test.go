@@ -120,6 +120,45 @@ func TestPytestUnreadableReport(t *testing.T) {
 	reportedCheck(t, root, newConfig(), Workspace{Artifacts: t.TempDir()}, Passed, TestReport{Check: "python", Reason: "pytestxml"})
 }
 
+func TestPytestRespectsProjectJUnit(t *testing.T) {
+	for _, tc := range []struct {
+		file, config, report string
+		globs                []string
+	}{
+		{"pytest.ini", "[pytest]\naddopts = --junitxml=junit.xml", "junit.xml", nil},
+		{"pyproject.toml", "[tool.pytest.ini_options]\naddopts = [\n  '--junitxml=suite.xml',\n]", "suite.xml", []string{"suite.xml"}},
+		{"setup.cfg", "[tool:pytest]\naddopts = -p no:junitxml", "", nil},
+		{"tox.ini", "[pytest]\naddopts = --junitxml=junit.xml", "junit.xml", nil},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, map[string]string{"requirements.txt": "", "conftest.py": "", tc.file: tc.config})
+			cfg := newConfig()
+			cfg.Tests.JUnit = tc.globs
+			t.Setenv("REPORT", tc.report)
+			fakeTool(t, "pytest", `[ "$#" = 0 ]
+if [ -n "$REPORT" ]; then echo '`+sampleJUnit+`' > "$REPORT"; fi`)
+			want := TestReport{Check: "python", Reason: ReasonNoJUnit}
+			if tc.report != "" {
+				want = TestReport{Check: "python", OK: true, Results: []tests.Result{{ID: "suite::a"}}}
+			}
+			reportedCheck(t, root, cfg, Workspace{Artifacts: t.TempDir()}, Passed, want)
+		})
+	}
+}
+
+func TestPytestIgnoresJUnitInUnrelatedSections(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"pyproject.toml": "[tool.pytest]\n[tool.other]\nformat = 'junitxml'",
+		"setup.cfg":      "[other]\nformat = junitxml\n[tool:pytest]\naddopts = -q",
+	})
+	fakeTool(t, "pytest", `[ "$#" = 1 ]
+echo '`+sampleJUnit+`' > "${1#--junitxml=}"`)
+	reportedCheck(t, root, newConfig(), Workspace{Artifacts: t.TempDir()}, Passed,
+		TestReport{Check: "python", OK: true, Results: []tests.Result{{ID: "suite::a"}}})
+}
+
 func TestPytestWithoutArtifacts(t *testing.T) {
 	root := pytestProject(t)
 	fakeTool(t, "pytest", `[ "$#" = 0 ]`)

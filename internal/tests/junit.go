@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Tefouet/hugin-ci/internal/glob"
@@ -16,9 +17,21 @@ import (
 // DefaultJUnitGlobs are the repo-relative patterns used without an override.
 var DefaultJUnitGlobs = []string{"junit.xml", "**/junit*.xml", "test-results/**/*.xml"}
 
+// JUnitGlobs returns the patterns used for both discovery and key exclusion.
+func JUnitGlobs(configured []string) []string {
+	if len(configured) == 0 {
+		return DefaultJUnitGlobs
+	}
+	patterns := make([]string, len(configured))
+	for i, pattern := range configured {
+		patterns[i] = strings.ReplaceAll(pattern, `\`, "/")
+	}
+	return patterns
+}
+
 // ParseJUnit returns completed test cases in document order.
 func ParseJUnit(data []byte) ([]Result, error) {
-	decoder := xml.NewDecoder(bytes.NewReader(data))
+	decoder := xml.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte("\uFEFF"))))
 	var results []Result
 	var seenRoot bool
 	depth := 0
@@ -85,9 +98,7 @@ func FindJUnit(root string, globs []string, since time.Time) []string {
 	if err != nil {
 		return nil
 	}
-	if len(globs) == 0 {
-		globs = DefaultJUnitGlobs
-	}
+	globs = JUnitGlobs(globs)
 	cutoff := since.Truncate(time.Second)
 	var files []string
 	_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
@@ -95,7 +106,8 @@ func FindJUnit(root string, globs []string, since time.Time) []string {
 			return nil
 		}
 		if entry.IsDir() {
-			if entry.Name() == ".git" || entry.Name() == "node_modules" {
+			switch entry.Name() {
+			case ".git", "node_modules", "target", ".venv", "venv", "vendor", "__pycache__", ".tox":
 				return filepath.SkipDir
 			}
 			return nil

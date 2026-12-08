@@ -133,6 +133,7 @@ func detected(r gitx.Repo, c config.Config) []language {
 }
 
 func languageCheck(r gitx.Repo, c config.Config, ws Workspace, l language) Check {
+	ws.JUnit = c.Tests.JUnit
 	return Check{
 		ID:    l.id,
 		Title: i18n.T("checks." + l.id + ".title"),
@@ -163,7 +164,7 @@ func languageCheck(r gitx.Repo, c config.Config, ws Workspace, l language) Check
 				}
 			}
 			if o.Status != NotRun && testSink(ctx) != nil {
-				paths := tests.FindJUnit(r.Root, c.Tests.JUnit, start)
+				paths := tests.FindJUnit(r.Root, ws.JUnit, start)
 				reportTests(ctx, junitReport(l.id, paths, ReasonNoJUnit))
 			}
 			return o
