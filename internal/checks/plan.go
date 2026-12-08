@@ -156,9 +156,9 @@ func languageCheck(r gitx.Repo, c config.Config, ws Workspace, l language) Check
 				}
 				o = runSteps(ctx, steps)
 			} else {
-				var missedTest bool
-				o, missedTest = runNode(ctx, r.Root, out)
-				if missedTest {
+				var testAttempted bool
+				o, testAttempted = runNode(ctx, r.Root, out)
+				if !testAttempted {
 					return o
 				}
 			}

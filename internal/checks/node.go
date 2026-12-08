@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/Tefouet/hugin-ci/internal/i18n"
@@ -83,7 +82,7 @@ func nodeTools(root string) []string {
 	return []string{nodeManager(root, pkg)}
 }
 
-// runNode also reports whether an earlier failure prevented the test script from running.
+// runNode also reports whether it attempted the test or ci:local script.
 func runNode(ctx context.Context, root string, out io.Writer) (Outcome, bool) {
 	pkg, err := readPackageJSON(root)
 	if err != nil {
@@ -103,15 +102,15 @@ func runNode(ctx context.Context, root string, out io.Writer) (Outcome, bool) {
 		return Outcome{Passed, i18n.T("checks.node.noscripts")}, false
 	}
 	var steps []func(context.Context) Outcome
-	testPending := slices.Contains(scripts, "test")
+	var testAttempted bool
 	for _, s := range scripts {
 		steps = append(steps, func(ctx context.Context) Outcome {
-			if s == "test" {
-				testPending = false
+			if s == "test" || s == "ci:local" {
+				testAttempted = true
 			}
 			return runCmd(ctx, root, out, 0, manager, "run", s)
 		})
 	}
 	o := runSteps(ctx, steps)
-	return o, testPending
+	return o, testAttempted
 }

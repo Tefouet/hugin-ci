@@ -126,6 +126,13 @@ func TestPytestWithoutArtifacts(t *testing.T) {
 	reportedCheck(t, root, newConfig(), Workspace{}, Passed, TestReport{Check: "python", Reason: "noartifacts"})
 }
 
+func TestPythonWithoutPytestReportsNothing(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{"pyproject.toml": "[tool.ruff]"})
+	fakeTool(t, "ruff", `[ "$*" = "check ." ]`)
+	reportedCheck(t, root, newConfig(), Workspace{}, Passed)
+}
+
 func TestRustReportsTests(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, map[string]string{"Cargo.toml": ""})
@@ -188,6 +195,13 @@ func TestNodeLintFailureReportsNothing(t *testing.T) {
 	write(t, root, map[string]string{"package.json": `{"scripts":{"lint":"x","test":"x"}}`})
 	fakeTool(t, "npm", `[ "$*" != "run lint" ]`)
 	reportedCheck(t, root, newConfig(), Workspace{}, Failed)
+}
+
+func TestNodeWithoutTestScriptReportsNothing(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{"package.json": `{"scripts":{"lint":"x"}}`})
+	fakeTool(t, "npm", `[ "$*" = "run lint" ]`)
+	reportedCheck(t, root, newConfig(), Workspace{}, Passed)
 }
 
 func TestMissingRuffSuppressesPytestReport(t *testing.T) {

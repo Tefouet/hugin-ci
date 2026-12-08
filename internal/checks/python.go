@@ -83,8 +83,7 @@ func runPythonIn(ctx context.Context, root string, ws Workspace, out io.Writer) 
 	collect := testSink(ctx) != nil
 	var junitPath string
 	var pytestRan bool
-	pytest := hasPytest(root)
-	if pytest {
+	if hasPytest(root) {
 		steps = append(steps, func(ctx context.Context) Outcome {
 			var args []string
 			if collect && ws.Artifacts != "" {
@@ -100,11 +99,9 @@ func runPythonIn(ctx context.Context, root string, ws Workspace, out io.Writer) 
 	if len(steps) == 0 {
 		o.Reason = i18n.T("checks.python.notools")
 	}
-	if collect && o.Status != NotRun && (pytestRan || !pytest && o.Status == Passed) {
-		r := TestReport{Check: "python", Reason: ReasonPytestXML}
-		if ws.Artifacts == "" {
-			r.Reason = ReasonNoArtifacts
-		} else if junitPath != "" {
+	if collect && pytestRan && o.Status != NotRun {
+		r := TestReport{Check: "python", Reason: ReasonNoArtifacts}
+		if junitPath != "" {
 			r = junitReport("python", []string{junitPath}, ReasonPytestXML)
 		}
 		reportTests(ctx, r)
