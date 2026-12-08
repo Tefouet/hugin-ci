@@ -94,6 +94,7 @@ func init() {
 }
 
 const projectMatches = "(:project = '' OR instr(hugin_lower(project), :project) > 0)"
+const lastActivity = `max(started, coalesce((SELECT max(at) FROM events WHERE run_id=runs.id), started))`
 const unfinishedAge = 24 * time.Hour
 
 // Active returns recent unfinished runs and the requested number of finished runs.
@@ -103,8 +104,7 @@ func (s *Store) Active(project string, finished int, now time.Time) ([]RunInfo, 
 		SELECT rowid FROM runs WHERE code IS NOT NULL AND `+projectMatches+`
 		ORDER BY ended DESC, rowid DESC LIMIT :finished
 	)
-	SELECT `+runColumns+`,
-		max(started, coalesce((SELECT max(at) FROM events WHERE run_id=runs.id), started))
+	SELECT `+runColumns+`, `+lastActivity+`
 	FROM runs
 	WHERE (code IS NULL AND started > :cutoff AND `+projectMatches+`)
 	   OR rowid IN (SELECT rowid FROM finished_runs)

@@ -1237,3 +1237,31 @@ func TestAcceptOnPushedBranchUnblocksPrePush(t *testing.T) {
 		t.Errorf("push: the coverage degradation was not measured and waived (want %q):\n%s", want, h.stdout)
 	}
 }
+
+func TestVerifySourceAppAndIDFile(t *testing.T) {
+	h := newHarness(t, testutil.NewRepo(t))
+	h.skip = "1"
+	h.env.Source = "app"
+	h.env.IDFile = filepath.Join(t.TempDir(), "run-id")
+	// The launcher may already have created its handoff file.
+	if err := os.WriteFile(h.env.IDFile, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := Verify(context.Background(), h.env); code != 0 {
+		t.Fatalf("verify exited %d: %s", code, h.stderr)
+	}
+	r := wantOneRun(t, h.env.DataDir, 0)
+	if r.Source != "app" || r.Kind != "verify" {
+		t.Fatalf("recorded source %q, kind %q", r.Source, r.Kind)
+	}
+	if got, err := os.ReadFile(h.env.IDFile); err != nil || string(got) != r.ID+"\n" {
+		t.Fatalf("ID file = %q, %v; want %q", got, err, r.ID+"\n")
+	}
+	info, err := os.Stat(h.env.IDFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Fatalf("ID file permissions = %o", info.Mode().Perm())
+	}
+}

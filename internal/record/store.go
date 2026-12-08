@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -41,7 +42,7 @@ const (
 	keepCacheAge = 30 * 24 * time.Hour
 )
 
-// Meta describes a run. Kind: pre-commit|pre-push|verify; Source: git|manual.
+// Meta describes a run. Kind: pre-commit|pre-push|verify|accept; Source: git|manual|app.
 type Meta struct{ Project, Branch, Kind, Source string }
 
 type Store struct {
@@ -78,7 +79,7 @@ func unix(t time.Time) float64 { return float64(t.UnixNano()) / 1e9 }
 
 func fromUnix(f float64) time.Time {
 	sec := int64(f)
-	return time.Unix(sec, int64((f-float64(sec))*1e9))
+	return time.Unix(sec, int64(math.Round((f-float64(sec))*1e9)))
 }
 
 // Open creates dataDir (0700) with its logs/ directory and opens history.db.
