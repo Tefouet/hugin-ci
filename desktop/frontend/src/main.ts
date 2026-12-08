@@ -1,6 +1,66 @@
-import { Window } from "@wailsio/runtime";
+import { Events } from "@wailsio/runtime";
+import * as App from "../bindings/github.com/Tefouet/hugin-ci/desktop/app";
+import type { LiveState } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
+import * as event from "../bindings/events";
+import { historyView } from "./history";
+import { initStrings, t } from "./i18n";
+import { renderLive } from "./live";
+import { projectsView } from "./projects";
+import { button, el, errorText, notice, tickClocks } from "./ui";
 
-Window.Name().then((name) => {
-  document.title = name;
-  document.getElementById("app-name")!.textContent = name;
-});
+const main = document.querySelector("main")!;
+const pages = ["live", "history", "projects"] as const;
+type Page = typeof pages[number];
+
+async function start() {
+  const [strings, canStop] = await Promise.all([App.Strings(), App.CanStop()]);
+  initStrings(strings);
+  document.querySelector("#name")!.textContent = t("app.name");
+  const nav = document.querySelector("nav")!;
+  const count = el("span", "count");
+  let page: Page = "live";
+  let snapshot: LiveState | undefined;
+  let history: ReturnType<typeof historyView> | undefined;
+  let projects: ReturnType<typeof projectsView> | undefined;
+
+  function open(next: Page) {
+    history?.close();
+    history = undefined;
+    projects = undefined;
+    page = next;
+    main.scrollTop = 0;
+    nav.querySelectorAll("button").forEach(item => {
+      item.setAttribute("aria-current", item.dataset.page === page ? "page" : "false");
+    });
+    if (page === "history") history = historyView(main, snapshot);
+    else if (page === "projects") projects = projectsView(main, canStop);
+    else if (snapshot) renderLive(main, snapshot);
+  }
+
+  for (const name of pages) {
+    const item = button(t("app.nav." + name), () => { if (page !== name) open(name); });
+    item.dataset.page = name;
+    if (name === "live") item.append(count);
+    nav.append(item);
+  }
+  open("live");
+
+  function update(state: LiveState) {
+    snapshot = state;
+    const running = state.Running?.length ?? 0;
+    count.hidden = running === 0;
+    count.textContent = running ? String(running) : "";
+    if (page === "live") renderLive(main, state);
+    history?.live(state);
+  }
+
+  Events.On(event.Live, e => update(e.data));
+  Events.On(event.LogTick, () => history?.logTick());
+  Events.On(event.Projects, () => void projects?.refresh());
+  // Subscribe first. A newer event can arrive while the initial call is pending.
+  const initial = await App.Live();
+  if (!snapshot) update(initial);
+  window.setInterval(tickClocks, 1000);
+}
+
+void start().catch(error => main.replaceChildren(notice(errorText(error))));

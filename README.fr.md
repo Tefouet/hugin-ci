@@ -475,6 +475,31 @@ lieu à une ligne horodatée. Appuyez sur Ctrl-C pour quitter.
   Un préfixe inconnu ou ambigu ou un journal supprimé donne le code 1.
   Utilisez `--log` et `--once` séparément.
 
+## Application de bureau
+
+La vue Direct affiche les contrôles en cours et les cinq derniers résultats.
+Dans l’historique, filtrez les exécutions par résultat ou cherchez un projet ou
+une branche, puis sélectionnez une exécution pour suivre son journal. Dans
+Projets, ajoutez le dossier d’un dépôt et lancez une vérification pour exécuter
+`hugin-ci verify`. L’application peut arrêter uniquement les vérifications
+qu’elle a lancées. Cette action est encore indisponible sous Windows.
+
+L’application conserve les racines des dépôts dans le tableau `projects` du
+fichier `desktop.json`, dans le répertoire de données. Le champ facultatif
+`cli` accepte un chemin absolu vers l’exécutable `hugin-ci` et a priorité sur
+la recherche dans le `PATH`.
+
+Une fois Go, npm et la CLI Wails v3.0.0 installés, compilez l’application
+depuis la racine du dépôt :
+
+```sh
+cd desktop
+wails3 build
+```
+
+Sur macOS, l’exécutable se trouve dans `desktop/bin/hugin-ci`. Seule la
+compilation sur macOS a été vérifiée.
+
 ## Commandes
 
 | Commande | Rôle |
