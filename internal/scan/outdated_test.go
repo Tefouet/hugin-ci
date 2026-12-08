@@ -149,3 +149,14 @@ func TestFindOutdatedNPMSkipsBadEntries(t *testing.T) {
 		t.Fatalf("deps = %v", deps)
 	}
 }
+
+func TestFindOutdatedNPMPackageNamedError(t *testing.T) {
+	i18n.Init("en")
+	root := t.TempDir()
+	testutil.Write(t, root, map[string]string{"package.json": "{}"})
+	look := fakeTools(t, map[string]string{"npm": `echo '{"error":{"current":"1.0.0","wanted":"1.0.0","latest":"2.0.0"}}'; exit 1`})
+	deps, notRun := FindOutdated(t.Context(), root, look, os.Environ())
+	if len(deps) != 1 || deps[0] != (Outdated{"npm", "error", "1.0.0", "2.0.0"}) || len(notRun) != 0 {
+		t.Fatalf("deps = %v notRun = %v", deps, notRun)
+	}
+}

@@ -126,8 +126,15 @@ func parseNPM(b []byte) ([]Outdated, error) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		return nil, fmt.Errorf("unreadable output: %w", err)
 	}
+	// npm's failure payload is {"error": {"code": ..., "summary": ...}}; a
+	// package named "error" has a "latest" field instead.
 	if e, ok := m["error"]; ok {
-		return nil, fmt.Errorf("npm reported an error: %s", e)
+		var obj map[string]json.RawMessage
+		if json.Unmarshal(e, &obj) == nil {
+			if _, has := obj["latest"]; !has {
+				return nil, fmt.Errorf("npm reported an error: %s", e)
+			}
+		}
 	}
 	var deps []Outdated
 	for name, raw := range m {
