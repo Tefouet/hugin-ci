@@ -100,7 +100,7 @@ func runOutdated(ctx context.Context, root string, env []string, eco, bin string
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
 	if ctx.Err() != nil {
-		return nil, i18n.T("scan.notrun.outdated.err", eco, ctx.Err())
+		return nil, timeoutOrErr(eco, ctx.Err())
 	}
 	var ee *exec.ExitError
 	if err != nil && !(accept1 && errors.As(err, &ee) && ee.ExitCode() == 1) {
@@ -122,12 +122,19 @@ func parseNPM(b []byte) ([]Outdated, error) {
 	if len(bytes.TrimSpace(b)) == 0 {
 		return nil, nil
 	}
-	var m map[string]struct{ Current, Latest string }
+	var m map[string]json.RawMessage
 	if err := json.Unmarshal(b, &m); err != nil {
 		return nil, fmt.Errorf("unreadable output: %w", err)
 	}
+	if e, ok := m["error"]; ok {
+		return nil, fmt.Errorf("npm reported an error: %s", e)
+	}
 	var deps []Outdated
-	for name, v := range m {
+	for name, raw := range m {
+		var v struct{ Current, Latest string }
+		if json.Unmarshal(raw, &v) != nil || v.Latest == "" {
+			continue
+		}
 		deps = append(deps, Outdated{"npm", name, v.Current, v.Latest})
 	}
 	return sorted(deps), nil
@@ -183,4 +190,11 @@ func parseCargo(b []byte) ([]Outdated, error) {
 		deps = append(deps, Outdated{"rust", d.Name, d.Project, d.Latest})
 	}
 	return deps, nil
+}
+
+func timeoutOrErr(eco string, err error) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return i18n.T("scan.notrun.outdated.timeout", eco, outdatedTimeout)
+	}
+	return i18n.T("scan.notrun.outdated.err", eco, err)
 }

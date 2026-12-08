@@ -127,3 +127,25 @@ func TestFindOutdatedMissing(t *testing.T) {
 		t.Fatalf("deps = %v notRun = %v", deps, notRun)
 	}
 }
+
+func TestFindOutdatedNPMErrorPayload(t *testing.T) {
+	i18n.Init("en")
+	root := t.TempDir()
+	testutil.Write(t, root, map[string]string{"package.json": "{}"})
+	look := fakeTools(t, map[string]string{"npm": `echo '{"error":{"code":"ENOTFOUND","summary":"x"}}'; exit 1`})
+	deps, notRun := FindOutdated(t.Context(), root, look, os.Environ())
+	if len(deps) != 0 || len(notRun) != 1 || !strings.Contains(notRun[0], "npm") {
+		t.Fatalf("deps = %v notRun = %v", deps, notRun)
+	}
+}
+
+func TestFindOutdatedNPMSkipsBadEntries(t *testing.T) {
+	i18n.Init("en")
+	root := t.TempDir()
+	testutil.Write(t, root, map[string]string{"package.json": "{}"})
+	look := fakeTools(t, map[string]string{"npm": `echo '{"a":"str","b":{"current":"1","latest":""},"c":{"current":"1","latest":"2"}}'; exit 1`})
+	deps, _ := FindOutdated(t.Context(), root, look, os.Environ())
+	if len(deps) != 1 || deps[0].Name != "c" {
+		t.Fatalf("deps = %v", deps)
+	}
+}
