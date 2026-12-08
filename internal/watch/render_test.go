@@ -161,3 +161,31 @@ func TestLinesRunAppearsBetweenQueries(t *testing.T) {
 		t.Errorf("retry: cursor %d, output %q", seq, &out)
 	}
 }
+
+func TestLinesOrphanEventRetriedOnce(t *testing.T) {
+	i18n.Init("en")
+	r := liveRun()
+	events := []record.Event{
+		{Seq: 7, RunID: "missing", At: r.Started, Check: "go", Status: record.StatusPlanned},
+		{Seq: 8, RunID: r.ID, At: r.Started, Check: "node", Status: record.StatusPlanned},
+	}
+	for _, next := range [][]record.Event{events, events[1:]} {
+		var out strings.Builder
+		lines := NewLines(&out, r.Started)
+		runs := []record.RunInfo{r}
+		alive := func(int) bool { return true }
+		lines.Update(runs, nil, alive, r.Started)
+		out.Reset()
+		if seq := lines.Update(runs, events, alive, r.Started); seq >= 7 || out.Len() != 0 {
+			t.Fatalf("first poll: cursor %d, output %q", seq, &out)
+		}
+		if seq := lines.Update(runs, next, alive, r.Started); seq != 8 {
+			t.Fatalf("retry: cursor %d, want 8", seq)
+		}
+		lines.Update(runs, next, alive, r.Started)
+		want := "14:02:31 - - - go planned\n14:02:31 api main verify node planned\n"
+		if out.String() != want {
+			t.Errorf("output = %q, want %q", &out, want)
+		}
+	}
+}

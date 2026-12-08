@@ -314,3 +314,16 @@ func TestEventsAndAfter(t *testing.T) {
 		}
 	}
 }
+
+func TestLastEventSeq(t *testing.T) {
+	s := openStore(t)
+	if got, err := s.LastEventSeq(); err != nil || got != 0 {
+		t.Fatalf("empty cursor = %d, %v", got, err)
+	}
+	if _, err := s.db.Exec("INSERT INTO events(rowid) VALUES (7), (31)"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.LastEventSeq(); err != nil || got != 31 {
+		t.Fatalf("cursor = %d, %v; want 31", got, err)
+	}
+}

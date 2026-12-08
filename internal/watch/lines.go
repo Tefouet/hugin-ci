@@ -14,6 +14,7 @@ type Lines struct {
 	w       io.Writer
 	start   time.Time
 	lastSeq int64
+	pending []record.Event
 	states  map[string]string
 	starts  map[string]map[string]time.Time
 }
@@ -33,13 +34,7 @@ func (l *Lines) Update(runs []record.RunInfo, events []record.Event, alive func(
 	for _, r := range runs {
 		byID[r.ID] = r
 	}
-	// A hook can start between the run and event queries. Retry the batch
-	// next poll so each event has its run's names and keeps its position.
-	for _, e := range events {
-		if _, ok := byID[e.RunID]; !ok && e.Seq > l.lastSeq {
-			return l.lastSeq
-		}
-	}
+	events = l.readyEvents(events, byID)
 
 	var ended []record.RunInfo
 	for _, r := range runs {
@@ -94,4 +89,25 @@ func (l *Lines) Update(runs []record.RunInfo, events []record.Event, alive func(
 		delete(l.starts, r.ID)
 	}
 	return l.lastSeq
+}
+
+// A run can start between the run and event queries. Keep the unprinted
+// suffix for one poll, even if pruning removes it from the next query.
+func (l *Lines) readyEvents(events []record.Event, runs map[string]record.RunInfo) []record.Event {
+	retriedThrough := l.lastSeq
+	if n := len(l.pending); n > 0 {
+		retriedThrough = l.pending[n-1].Seq
+		for len(events) > 0 && events[0].Seq <= retriedThrough {
+			events = events[1:]
+		}
+		events = append(l.pending, events...)
+		l.pending = nil
+	}
+	for i, e := range events {
+		if _, ok := runs[e.RunID]; !ok && e.Seq > retriedThrough {
+			l.pending = events[i:]
+			return events[:i]
+		}
+	}
+	return events
 }

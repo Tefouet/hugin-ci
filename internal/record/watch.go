@@ -132,6 +132,13 @@ func (s *Store) Events(runIDs []string) ([]Event, error) {
 		unix(time.Now().Add(-unfinishedAge)), string(ids))
 }
 
+// LastEventSeq gives a new watcher the current end of the event stream.
+func (s *Store) LastEventSeq() (int64, error) {
+	var seq int64
+	err := s.db.QueryRow("SELECT coalesce(max(rowid), 0) FROM events").Scan(&seq)
+	return seq, err
+}
+
 // EventsAfter reads every matching transition after the last seen rowid.
 func (s *Store) EventsAfter(seq int64, project string) ([]Event, error) {
 	return s.queryEvents(selectEvents+"e.rowid > ? AND "+projectMatches+" ORDER BY e.rowid",

@@ -429,6 +429,25 @@ output; the history keeps the 300 most recent runs, for 90 days at most. If
 the history cannot be written, the checks still run and only a warning is
 printed.
 
+## Live view
+
+`hugin-ci watch` refreshes the terminal every half second. It shows the
+project, branch, kind and elapsed time of each running check suite, the
+state and timing of each check, and the five most recently finished or
+interrupted runs. When output goes to a pipe or file, watch appends a
+timestamped line for each observed run or check transition. Press Ctrl-C
+to stop.
+
+- `--project <text>` keeps projects whose names contain the text, ignoring case.
+- `--once` prints one snapshot and exits, including when output is redirected.
+- `--log [<id prefix>]` streams one run's log from the beginning. Without a
+  prefix, it follows the newest matching active run, then falls back to the
+  most recent run. If there is no match yet, it waits for one to start.
+  Each check's output appears when that check ends. The command prints the
+  result and returns the run's exit code, or 0 for a skipped or interrupted
+  run. An unknown or ambiguous prefix or a removed log gives exit code 1.
+  Use `--log` and `--once` separately.
+
 ## Commands
 
 | Command | Role |
@@ -440,6 +459,7 @@ printed.
 | `accept` | Record the current quality degradations in `.hugin-ci/accepted.json` (you commit it) |
 | `scan [--profile quick\|full\|release] [--out DIR] [--open]` | Analyse the whole project and write a quality report; never blocks |
 | `history [--limit N]`, `logs <id>` | Browse the history and a log |
+| `watch [--project <text>] [--once] [--log [<id>]]` | Watch local runs and checks or follow a log |
 | `version` | Print the version |
 
 ## Migrating from outils-ci
