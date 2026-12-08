@@ -11,6 +11,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/quality"
+	"github.com/Tefouet/hugin-ci/internal/record"
 )
 
 //go:embed report.html.tmpl
@@ -40,26 +41,28 @@ type ReportRef struct {
 // Result aggregates everything a scan measured. Steps and the quality types
 // are mapped to snake_case local types when written as JSON.
 type Result struct {
-	Schema    int
-	Project   string
-	Profile   string
-	Commit    string
-	At        time.Time
-	Score     *float64
-	Parts     []Part
-	Trend     Trend
-	Hotspots  []Hotspot
-	Complex   []quality.Func
-	Dups      []quality.Block
-	Unused    []quality.Unused
-	Coverage  []FileCov
-	CovTotal  *float64
-	Reports   []ReportRef
-	Todos     []FileCount
-	TodoTotal int
-	Steps     []checks.StepResult
-	Outdated  []Outdated
-	NotRun    []string
+	Schema      int
+	Project     string
+	Profile     string
+	Commit      string
+	At          time.Time
+	Score       *float64
+	Parts       []Part
+	Trend       Trend
+	Hotspots    []Hotspot
+	Flaky       []record.FlakyTest
+	FlakyChecks []record.FlakyCheck
+	Complex     []quality.Func
+	Dups        []quality.Block
+	Unused      []quality.Unused
+	Coverage    []FileCov
+	CovTotal    *float64
+	Reports     []ReportRef
+	Todos       []FileCount
+	TodoTotal   int
+	Steps       []checks.StepResult
+	Outdated    []Outdated
+	NotRun      []string
 }
 
 type jsonPart struct {
@@ -82,6 +85,26 @@ type jsonHotspot struct {
 	Churn      int    `json:"churn"`
 	Complexity int    `json:"complexity"`
 	Value      int    `json:"value"`
+}
+
+type jsonFlakyTest struct {
+	Test     string    `json:"test"`
+	Check    string    `json:"check"`
+	Fails    int       `json:"fails"`
+	Passes   int       `json:"passes"`
+	LastSeen time.Time `json:"last_seen"`
+}
+
+type jsonFlakyCheck struct {
+	Check    string    `json:"check"`
+	Key      string    `json:"key"`
+	Fails    int       `json:"fails"`
+	Passes   int       `json:"passes"`
+	LastSeen time.Time `json:"last_seen"`
+}
+
+func shortKey(key string) string {
+	return key[:min(12, len(key))]
 }
 
 type jsonFunc struct {
@@ -127,26 +150,28 @@ type jsonOutdated struct {
 }
 
 type jsonResult struct {
-	Schema    int            `json:"schema"`
-	Project   string         `json:"project"`
-	Profile   string         `json:"profile"`
-	Commit    string         `json:"commit"`
-	At        time.Time      `json:"at"`
-	Score     *float64       `json:"score"`
-	Parts     []jsonPart     `json:"parts"`
-	Trend     jsonTrend      `json:"trend"`
-	Hotspots  []jsonHotspot  `json:"hotspots"`
-	Complex   []jsonFunc     `json:"complexity"`
-	Dups      []jsonBlock    `json:"duplication"`
-	Unused    []jsonUnused   `json:"deadcode"`
-	Coverage  []FileCov      `json:"coverage"`
-	CovTotal  *float64       `json:"coverage_total"`
-	Reports   []ReportRef    `json:"coverage_reports"`
-	Todos     []FileCount    `json:"todos"`
-	TodoTotal int            `json:"todo_total"`
-	Steps     []jsonStep     `json:"checks"`
-	Outdated  []jsonOutdated `json:"outdated"`
-	NotRun    []string       `json:"not_run"`
+	Schema      int              `json:"schema"`
+	Project     string           `json:"project"`
+	Profile     string           `json:"profile"`
+	Commit      string           `json:"commit"`
+	At          time.Time        `json:"at"`
+	Score       *float64         `json:"score"`
+	Parts       []jsonPart       `json:"parts"`
+	Trend       jsonTrend        `json:"trend"`
+	Hotspots    []jsonHotspot    `json:"hotspots"`
+	Flaky       []jsonFlakyTest  `json:"flaky"`
+	FlakyChecks []jsonFlakyCheck `json:"flaky_checks"`
+	Complex     []jsonFunc       `json:"complexity"`
+	Dups        []jsonBlock      `json:"duplication"`
+	Unused      []jsonUnused     `json:"deadcode"`
+	Coverage    []FileCov        `json:"coverage"`
+	CovTotal    *float64         `json:"coverage_total"`
+	Reports     []ReportRef      `json:"coverage_reports"`
+	Todos       []FileCount      `json:"todos"`
+	TodoTotal   int              `json:"todo_total"`
+	Steps       []jsonStep       `json:"checks"`
+	Outdated    []jsonOutdated   `json:"outdated"`
+	NotRun      []string         `json:"not_run"`
 }
 
 func statusString(s checks.Status) string {
@@ -165,6 +190,7 @@ func (r Result) toJSON() jsonResult {
 		Score: r.Score, CovTotal: r.CovTotal, TodoTotal: r.TodoTotal,
 		Trend: jsonTrend{r.Trend.Comparable, r.Trend.Delta, append([]string{}, r.Trend.Changes...), r.Trend.TodoDelta, r.Trend.HasPrevious},
 		Parts: []jsonPart{}, Hotspots: []jsonHotspot{}, Complex: []jsonFunc{}, Dups: []jsonBlock{},
+		Flaky: []jsonFlakyTest{}, FlakyChecks: []jsonFlakyCheck{},
 		Unused: []jsonUnused{}, Steps: []jsonStep{}, Outdated: []jsonOutdated{},
 		Coverage: append([]FileCov{}, r.Coverage...),
 		Reports:  append([]ReportRef{}, r.Reports...),
@@ -176,6 +202,12 @@ func (r Result) toJSON() jsonResult {
 	}
 	for _, h := range r.Hotspots {
 		j.Hotspots = append(j.Hotspots, jsonHotspot{h.File, h.Churn, h.Complexity, h.Value})
+	}
+	for _, t := range r.Flaky {
+		j.Flaky = append(j.Flaky, jsonFlakyTest{t.TestID, t.Check, t.Fails, t.Passes, t.LastAt.UTC()})
+	}
+	for _, c := range r.FlakyChecks {
+		j.FlakyChecks = append(j.FlakyChecks, jsonFlakyCheck{c.Check, shortKey(c.Key), c.Fails, c.Passes, c.LastAt.UTC()})
 	}
 	for _, f := range r.Complex {
 		j.Complex = append(j.Complex, jsonFunc{f.File, f.Name, f.Line, f.EndLine, f.Complexity})
@@ -210,12 +242,13 @@ type htmlData struct {
 // WriteHTML writes the self-contained HTML report in the active language.
 func WriteHTML(w io.Writer, r Result) error {
 	tm, err := template.New("report").Funcs(template.FuncMap{
-		"t":    func(k string, a ...any) string { return i18n.T(k, a...) },
-		"f0":   func(v float64) string { return fmt.Sprintf("%.0f", v) },
-		"f1":   func(v float64) string { return fmt.Sprintf("%.1f", v) },
-		"sign": func(v float64) string { return fmt.Sprintf("%+.1f", v) },
-		"ms":   func(d time.Duration) string { return d.Round(100 * time.Millisecond).String() },
-		"date": func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04") },
+		"t":        func(k string, a ...any) string { return i18n.T(k, a...) },
+		"f0":       func(v float64) string { return fmt.Sprintf("%.0f", v) },
+		"f1":       func(v float64) string { return fmt.Sprintf("%.1f", v) },
+		"sign":     func(v float64) string { return fmt.Sprintf("%+.1f", v) },
+		"ms":       func(d time.Duration) string { return d.Round(100 * time.Millisecond).String() },
+		"date":     func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04") },
+		"shortKey": shortKey,
 		"status": func(s checks.Status) string {
 			return i18n.T("scan.html.status." + statusString(s))
 		},

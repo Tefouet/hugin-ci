@@ -40,6 +40,16 @@ pre{background:rgba(127,127,127,.12);padding:.5rem;overflow:auto;margin:.25rem 0
 {{range .Hotspots}}<tr><td><code>{{.File}}</code></td><td>{{.Churn}}</td><td>{{.Complexity}}</td><td>{{.Value}}</td></tr>
 {{end}}</tbody></table>{{else}}<p class="mut">{{t "scan.html.empty"}}</p>{{end}}
 
+<h2 id="flaky">{{t "scan.html.flaky.title"}}</h2>
+{{if .Flaky}}<table class="sortable"><thead><tr><th class="s" data-sort="text">{{t "scan.html.col.test"}}</th><th class="s" data-sort="text">{{t "scan.html.col.check"}}</th><th class="s">{{t "scan.html.col.fails"}}</th><th class="s">{{t "scan.html.col.passes"}}</th><th class="s" data-sort="text">{{t "scan.html.col.lastseen"}}</th></tr></thead><tbody>
+{{range .Flaky}}<tr><td><code>{{.TestID}}</code></td><td>{{.Check}}</td><td>{{.Fails}}</td><td>{{.Passes}}</td><td>{{date .LastAt}}</td></tr>
+{{end}}</tbody></table>{{end}}
+{{if .FlakyChecks}}<h3>{{t "scan.html.flaky.checks"}}</h3>
+<table class="sortable"><thead><tr><th class="s" data-sort="text">{{t "scan.html.col.check"}}</th><th class="s" data-sort="text">{{t "scan.html.col.key"}}</th><th class="s">{{t "scan.html.col.fails"}}</th><th class="s">{{t "scan.html.col.passes"}}</th><th class="s" data-sort="text">{{t "scan.html.col.lastseen"}}</th></tr></thead><tbody>
+{{range .FlakyChecks}}<tr><td>{{.Check}}</td><td><code>{{shortKey .Key}}</code></td><td>{{.Fails}}</td><td>{{.Passes}}</td><td>{{date .LastAt}}</td></tr>
+{{end}}</tbody></table>{{end}}
+{{if not (or .Flaky .FlakyChecks)}}<p class="mut">{{t "scan.html.flaky.none"}}</p>{{end}}
+
 <h2 id="notrun">{{t "scan.html.notrun.title"}}</h2>
 {{if .NotRun}}<ul>{{range .NotRun}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="mut">{{t "scan.html.notrun.none"}}</p>{{end}}
 
@@ -106,7 +116,7 @@ document.querySelectorAll("table.sortable").forEach(function(t){
       th.dataset.d=d===1?"1":"0";
       rows.sort(function(x,y){
         var a=x.cells[i].textContent.trim(),c=y.cells[i].textContent.trim(),n=parseFloat(a),m=parseFloat(c);
-        return (isNaN(n)||isNaN(m)?a.localeCompare(c):n-m)*d;
+        return (th.dataset.sort==="text"||isNaN(n)||isNaN(m)?a.localeCompare(c):n-m)*d;
       });
       rows.forEach(function(r){b.appendChild(r);});
     });
