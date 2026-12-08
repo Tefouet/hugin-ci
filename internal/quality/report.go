@@ -11,7 +11,7 @@ import (
 )
 
 // writeReport prints the degradations (header, one line each, how to fix),
-// then the waived violations and the measures not run.
+// then the waived violations, the measures not run and the notes.
 func writeReport(w io.Writer, base string, rep Report) {
 	if n := len(rep.Violations); n > 0 {
 		against := i18n.T("quality.nobase")
@@ -33,6 +33,9 @@ func writeReport(w io.Writer, base string, rep Report) {
 	}
 	for _, r := range rep.NotRun {
 		fmt.Fprintln(w, i18n.T("quality.notrun.line", r))
+	}
+	for _, n := range rep.Notes {
+		fmt.Fprintln(w, n)
 	}
 }
 

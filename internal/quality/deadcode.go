@@ -166,9 +166,21 @@ func hasPython(root string) bool {
 // is cancelled: a killed tool's children may still hold them open.
 const toolWaitDelay = 2 * time.Second
 
+// toolError is a tool run that failed: not started, killed, or an exit code
+// outside the accepted ones. Its message names the tool.
+type toolError struct {
+	name   string
+	err    error
+	code   int    // exit code; -1 when the tool did not exit normally
+	stderr string // trimmed
+}
+
+func (e *toolError) Error() string { return fmt.Sprintf("%s: %v: %s", e.name, e.err, e.stderr) }
+func (e *toolError) Unwrap() error { return e.err }
+
 // runTool runs one tool and returns its stdout. Exit codes in okCodes count as
 // success (a tool may exit non-zero when it reports findings); any other
-// failure names the tool.
+// failure is a *toolError.
 func runTool(ctx context.Context, name, bin string, okCodes []int, args []string, root string, env []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = root
@@ -180,59 +192,86 @@ func runTool(ctx context.Context, name, bin string, okCodes []int, args []string
 	if err == nil {
 		return stdout.Bytes(), nil
 	}
+	code := -1
 	var ee *exec.ExitError
-	if errors.As(err, &ee) && slices.Contains(okCodes, ee.ExitCode()) {
-		return stdout.Bytes(), nil
+	if errors.As(err, &ee) {
+		if slices.Contains(okCodes, ee.ExitCode()) {
+			return stdout.Bytes(), nil
+		}
+		code = ee.ExitCode()
 	}
-	return nil, fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(stderr.String()))
+	return nil, &toolError{name: name, err: err, code: code, stderr: strings.TrimSpace(stderr.String())}
+}
+
+// deadcodeNoMain reports whether err is deadcode refusing a module without a
+// main package. deadcode exits 0 with or without findings and 1 on every
+// error (log.Fatal); "no main packages" is the one error that only means
+// the tool does not apply: it measures reachability from main functions.
+func deadcodeNoMain(err error) bool {
+	var te *toolError
+	return errors.As(err, &te) && te.code == 1 && strings.HasSuffix(te.stderr, "no main packages")
+}
+
+// UnusedRun is what FindUnused found and which tools it ran.
+type UnusedRun struct {
+	Items         []Unused
+	Ran           []string // tools that ran and reported
+	Missing       []string // applicable tools not found
+	NotApplicable []string // tools found that do not apply (deadcode without a main package)
 }
 
 // FindUnused runs the dead-code tools that apply to root and are available:
 // deadcode (go.mod), knip (package.json + node_modules/.bin/knip) and vulture
-// (Python files). ran lists the tools run; missing the applicable tools not found.
-func FindUnused(ctx context.Context, root string, lookPath func(string) (string, error), env []string) (items []Unused, ran, missing []string, err error) {
+// (Python files). Accepted exit codes: deadcode 0 (1 is always an error),
+// knip 0 and 1 (findings), vulture 0 and 3 (findings). deadcode failing with
+// "no main packages" (a Go library) is listed in NotApplicable, not an error.
+func FindUnused(ctx context.Context, root string, lookPath func(string) (string, error), env []string) (res UnusedRun, err error) {
 	if exists(filepath.Join(root, "go.mod")) {
 		if bin, lerr := lookPath("deadcode"); lerr != nil {
-			missing = append(missing, "deadcode")
+			res.Missing = append(res.Missing, "deadcode")
 		} else {
-			out, rerr := runTool(ctx, "deadcode", bin, []int{0, 1}, []string{"./..."}, root, env)
-			if rerr != nil {
-				return nil, ran, missing, rerr
+			out, rerr := runTool(ctx, "deadcode", bin, []int{0}, []string{"./..."}, root, env)
+			switch {
+			case rerr != nil && deadcodeNoMain(rerr):
+				res.NotApplicable = append(res.NotApplicable, "deadcode")
+			case rerr != nil:
+				return res, rerr
+			default:
+				got, _ := ParseDeadcode(bytes.NewReader(out), root)
+				res.Items, res.Ran = append(res.Items, got...), append(res.Ran, "deadcode")
 			}
-			got, _ := ParseDeadcode(bytes.NewReader(out), root)
-			items, ran = append(items, got...), append(ran, "deadcode")
 		}
 	}
 	if pkg := filepath.Join(root, "package.json"); exists(pkg) {
 		bin := filepath.Join(root, "node_modules", ".bin", "knip")
 		if !exists(bin) {
-			missing = append(missing, "knip")
+			res.Missing = append(res.Missing, "knip")
 		} else {
 			out, rerr := runTool(ctx, "knip", bin, []int{0, 1}, []string{"--reporter", "json", "--no-progress"}, root, env)
 			if rerr != nil {
-				return nil, ran, missing, rerr
+				return res, rerr
 			}
 			pkgSrc, _ := os.ReadFile(pkg)
 			got, perr := ParseKnipJSON(bytes.NewReader(out), pkgSrc)
 			if perr != nil {
-				return nil, ran, missing, perr
+				return res, perr
 			}
-			items, ran = append(items, got...), append(ran, "knip")
+			res.Items, res.Ran = append(res.Items, got...), append(res.Ran, "knip")
 		}
 	}
 	if hasPython(root) {
 		if bin, lerr := lookPath("vulture"); lerr != nil {
-			missing = append(missing, "vulture")
+			res.Missing = append(res.Missing, "vulture")
 		} else {
 			out, rerr := runTool(ctx, "vulture", bin, []int{0, 3}, []string{"."}, root, env)
 			if rerr != nil {
-				return nil, ran, missing, rerr
+				return res, rerr
 			}
 			got, _ := ParseVulture(bytes.NewReader(out), root)
-			items, ran = append(items, got...), append(ran, "vulture")
+			res.Items, res.Ran = append(res.Items, got...), append(res.Ran, "vulture")
 		}
 	}
-	return items, ran, missing, nil
+	return res, nil
 }
 
 // NewUnused keeps the items declared on changed lines (changed: file -> lines).

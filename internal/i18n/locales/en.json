@@ -184,6 +184,7 @@
   "quality.notrun.complexity.tool": "complexity of %s files: lizard not found",
   "quality.notrun.deadcode.tool": "dead code: %s not found",
   "quality.notrun.deadcode.err": "dead code: %v",
+  "quality.na.deadcode": "quality: Go dead code not measured: deadcode does not apply to a module without a main package",
   "quality.notrun.budget": "budget %s: no matching file",
   "quality.accepted.err.read": "cannot read the file: %v",
   "quality.accepted.err.parse": "malformed exceptions file: %v",

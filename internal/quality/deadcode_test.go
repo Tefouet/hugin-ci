@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -97,24 +98,24 @@ func TestFindUnusedNoTools(t *testing.T) {
 		}
 	}
 	fail := func(string) (string, error) { return "", errors.New("not found") }
-	items, ran, missing, err := FindUnused(context.Background(), root, fail, nil)
+	res, err := FindUnused(context.Background(), root, fail, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 0 || len(ran) != 0 {
-		t.Fatalf("items=%v ran=%v", items, ran)
+	if len(res.Items) != 0 || len(res.Ran) != 0 {
+		t.Fatalf("items=%v ran=%v", res.Items, res.Ran)
 	}
-	if !reflect.DeepEqual(missing, []string{"deadcode", "vulture"}) {
-		t.Fatalf("missing = %v", missing)
+	if !reflect.DeepEqual(res.Missing, []string{"deadcode", "vulture"}) {
+		t.Fatalf("missing = %v", res.Missing)
 	}
 }
 
 func TestFindUnusedNothingApplies(t *testing.T) {
 	root := t.TempDir()
 	fail := func(string) (string, error) { return "", errors.New("not found") }
-	_, ran, missing, err := FindUnused(context.Background(), root, fail, nil)
-	if err != nil || len(ran) != 0 || len(missing) != 0 {
-		t.Fatalf("ran=%v missing=%v err=%v", ran, missing, err)
+	res, err := FindUnused(context.Background(), root, fail, nil)
+	if err != nil || len(res.Ran) != 0 || len(res.Missing) != 0 {
+		t.Fatalf("res=%+v err=%v", res, err)
 	}
 }
 
@@ -132,10 +133,10 @@ func TestFindUnusedKnipMissingAndIgnoredDirs(t *testing.T) {
 	}
 	must("package.json", "{}")
 	must("node_modules/pkg/x.py", "")
-	_, ran, missing, err := FindUnused(context.Background(), root,
+	res, err := FindUnused(context.Background(), root,
 		func(string) (string, error) { return "", errors.New("nope") }, nil)
-	if err != nil || len(ran) != 0 || !reflect.DeepEqual(missing, []string{"knip"}) {
-		t.Fatalf("ran=%v missing=%v err=%v", ran, missing, err)
+	if err != nil || len(res.Ran) != 0 || !reflect.DeepEqual(res.Missing, []string{"knip"}) {
+		t.Fatalf("res=%+v err=%v", res, err)
 	}
 }
 
@@ -150,21 +151,81 @@ func TestFindUnusedRunsFakeTool(t *testing.T) {
 		t.Fatal(err)
 	}
 	look := func(string) (string, error) { return script, nil }
-	items, ran, _, err := FindUnused(context.Background(), root, look, os.Environ())
+	res, err := FindUnused(context.Background(), root, look, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(ran, []string{"vulture"}) || len(items) != 1 || items[0].Symbol != "x" {
-		t.Fatalf("items=%+v ran=%v", items, ran)
+	if !reflect.DeepEqual(res.Ran, []string{"vulture"}) || len(res.Items) != 1 || res.Items[0].Symbol != "x" {
+		t.Fatalf("res=%+v", res)
 	}
 	// vulture exit 1 (invalid input) and 2 are failures naming the tool
 	for _, code := range []string{"1", "2"} {
 		if err := os.WriteFile(script, []byte("#!/bin/sh\necho \"a.py:1: unused variable 'x' (60% confidence)\"\nexit "+code+"\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, _, err := FindUnused(context.Background(), root, look, os.Environ()); err == nil ||
+		if _, err := FindUnused(context.Background(), root, look, os.Environ()); err == nil ||
 			!strings.Contains(err.Error(), "vulture") {
 			t.Fatalf("exit %s: err = %v", code, err)
+		}
+	}
+}
+
+// fakeDeadcode writes a go.mod into a new root and a deadcode script that
+// prints stdout and stderr, then exits with code.
+func fakeDeadcode(t *testing.T, stdout, stderr, code string) (root string, look func(string) (string, error)) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script tool")
+	}
+	root = t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(t.TempDir(), "deadcode")
+	body := "#!/bin/sh\nprintf '%s' '" + stdout + "'\nprintf '%s' '" + stderr + "' >&2\nexit " + code + "\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return root, func(string) (string, error) { return script, nil }
+}
+
+func TestFindUnusedDeadcodeFindings(t *testing.T) {
+	root, look := fakeDeadcode(t, "m.go:3:6: unreachable func: Old\n", "", "0")
+	res, err := FindUnused(context.Background(), root, look, os.Environ())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(res.Ran, []string{"deadcode"}) || len(res.Items) != 1 || res.Items[0].Symbol != "Old" {
+		t.Fatalf("res = %+v", res)
+	}
+}
+
+func TestFindUnusedDeadcodeNoMainNotApplicable(t *testing.T) {
+	// A Go library: deadcode exits 1 with "no main packages". That is not
+	// zero findings (it measured nothing) and not an error (it never can
+	// apply): the tool is listed as not applicable.
+	root, look := fakeDeadcode(t, "", "deadcode: no main packages\n", "1")
+	res, err := FindUnused(context.Background(), root, look, os.Environ())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Ran) != 0 || len(res.Items) != 0 || len(res.Missing) != 0 ||
+		!reflect.DeepEqual(res.NotApplicable, []string{"deadcode"}) {
+		t.Fatalf("res = %+v", res)
+	}
+}
+
+func TestFindUnusedDeadcodeExitOneIsError(t *testing.T) {
+	// Any other exit 1 is a deadcode error (load or type errors), even with
+	// empty stdout: never read as zero findings.
+	for _, stderr := range []string{"deadcode: packages contain errors\n", "deadcode: Load: boom\n", ""} {
+		root, look := fakeDeadcode(t, "", stderr, "1")
+		res, err := FindUnused(context.Background(), root, look, os.Environ())
+		if err == nil || !strings.Contains(err.Error(), "deadcode") {
+			t.Fatalf("stderr %q: err = %v, res = %+v", stderr, err, res)
+		}
+		if len(res.NotApplicable) != 0 || len(res.Ran) != 0 {
+			t.Fatalf("stderr %q: res = %+v", stderr, res)
 		}
 	}
 }

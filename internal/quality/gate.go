@@ -38,6 +38,7 @@ type Report struct {
 	Waived     []Violation
 	All        []Violation // before waivers (accept uses this)
 	NotRun     []string    // translated reasons of the measures not run
+	Notes      []string    // translated lines on tools that do not apply; never change the outcome
 	Unmeasured []Scope     // the rules or files those reasons leave unmeasured
 
 	accepted Accepted // the exceptions applied, for display
@@ -50,6 +51,7 @@ type evaluation struct {
 	lookPath func(string) (string, error)
 	all      []Violation
 	notRun   []string
+	notes    []string
 	unmeas   []Scope
 	key      string // content key, computed on first use
 }
@@ -103,7 +105,7 @@ func Evaluate(ctx context.Context, in In) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	rep := Report{All: e.all, NotRun: e.notRun, Unmeasured: e.unmeas, accepted: acc}
+	rep := Report{All: e.all, NotRun: e.notRun, Notes: e.notes, Unmeasured: e.unmeas, accepted: acc}
 	for _, v := range e.all {
 		if acc.Waives(v) {
 			rep.Waived = append(rep.Waived, v)
@@ -273,20 +275,26 @@ func (e *evaluation) duplication(changed map[string][]int) error {
 }
 
 func (e *evaluation) deadcode(changed map[string][]int) {
-	items, _, missing, err := FindUnused(e.ctx, e.in.Repo.Root, e.lookPath, e.in.Env)
-	for _, tool := range missing {
+	res, err := FindUnused(e.ctx, e.in.Repo.Root, e.lookPath, e.in.Env)
+	for _, tool := range res.Missing {
 		e.notRun = append(e.notRun, i18n.T("quality.notrun.deadcode.tool", tool))
+	}
+	// A tool that does not apply (deadcode in a Go library) can report
+	// nothing: say so, but it is neither a pass hidden as zero findings nor
+	// a "not run" that would block every push of a library under strict.
+	for _, tool := range res.NotApplicable {
+		e.notes = append(e.notes, i18n.T("quality.na."+tool))
 	}
 	// Items carry no tool, so any tool missing or failing leaves the whole
 	// rule unmeasured: keeping too much beats deleting a valid exception.
-	if len(missing) > 0 || err != nil {
+	if len(res.Missing) > 0 || err != nil {
 		e.unmeasured("deadcode", "")
 	}
 	if err != nil {
 		e.notRun = append(e.notRun, i18n.T("quality.notrun.deadcode.err", err))
 		return
 	}
-	e.all = append(e.all, NewUnused(items, changed)...)
+	e.all = append(e.all, NewUnused(res.Items, changed)...)
 }
 
 func (e *evaluation) budgets() error {

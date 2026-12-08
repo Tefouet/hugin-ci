@@ -184,6 +184,7 @@
   "quality.notrun.complexity.tool": "complexité des fichiers %s : lizard introuvable",
   "quality.notrun.deadcode.tool": "code mort : %s introuvable",
   "quality.notrun.deadcode.err": "code mort : %v",
+  "quality.na.deadcode": "qualité : code mort Go non mesuré : deadcode ne s'applique pas à un module sans package main",
   "quality.notrun.budget": "budget %s : aucun fichier correspondant",
   "quality.accepted.err.read": "impossible de lire le fichier : %v",
   "quality.accepted.err.parse": "fichier d'exceptions mal formé : %v",
