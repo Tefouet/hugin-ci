@@ -1,0 +1,315 @@
+import * as App from "../bindings/github.com/Tefouet/hugin-ci/desktop/app";
+import type { ProjectView } from "../bindings/github.com/Tefouet/hugin-ci/desktop/models";
+import type { FileView, LiveState } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
+import type { Issue, Job } from "../bindings/github.com/Tefouet/hugin-ci/internal/workflows/models";
+import { layoutBoxes } from "./graph";
+import { exitText, launchLabel, t } from "./i18n";
+import { status } from "./live";
+import { button, el, errorText, notice } from "./ui";
+
+function issues(items: Issue[]) {
+  const section = el("section");
+  if (items?.length) {
+    section.append(el("h3", "", t("app.workflow.problems")));
+    const list = el("ul", "workflow-issues");
+    for (const issue of items) {
+      list.append(el("li", "", `${issue.Line}:${issue.Col} · ${issue.Message}`));
+    }
+    section.append(list);
+  }
+  return section;
+}
+
+function badge(count: number) {
+  const node = el("span", "count", String(count));
+  node.setAttribute("aria-label", t("app.workflow.problemcount", count));
+  node.title = t("app.workflow.problemcount", count);
+  return node;
+}
+
+function jobDetail(job: Job, problems: Issue[]) {
+  const detail = el("section", "detail");
+  detail.append(el("h2", "", job.Name || job.ID));
+  const fields = el("dl", "fields");
+  const matrix = job.MatrixKeys?.join(", ") || t(job.Matrix ? "app.workflow.yes" : "app.workflow.no");
+  for (const [key, value] of [
+    ["id", job.ID], ["runner", job.RunsOn?.join(", ")], ["needs", job.Needs?.join(", ")],
+    ["matrix", matrix], ["uses", job.Uses],
+  ]) {
+    fields.append(el("dt", "", t("app.workflow." + key)), el("dd", "", value || "–"));
+  }
+  detail.append(fields);
+  if (job.Steps?.length) {
+    detail.append(el("h3", "", t("app.workflow.steps")));
+    const list = el("ol", "workflow-steps");
+    job.Steps.forEach((step, index) => {
+      list.append(el("li", "", step.Name || step.Uses || t("app.workflow.step", index + 1)));
+    });
+    detail.append(list);
+  }
+  detail.append(issues(problems));
+  return detail;
+}
+
+const size = { width: 132, height: 48, columnGap: 36, rowGap: 16 };
+const svgNS = "http://www.w3.org/2000/svg";
+
+function drawGraph(view: FileView, problems: Map<string, Issue[] | undefined>, selected: string, select: (id: string) => void) {
+  const jobs = new Map(view.File.Jobs.map(job => [job.ID, job]));
+  const columnJobs = (ids: string[]) => ids.map(id => jobs.get(id)!);
+  const columns = (view.Columns ?? []).map(columnJobs);
+  const unresolved = columnJobs(view.Unresolved ?? []);
+  const { boxes, edges } = layoutBoxes(columns, unresolved, size);
+  const graph = el("div", "job-graph");
+  const stateSlots = new Map<string, HTMLElement>();
+  const buttons = new Map<string, HTMLButtonElement>();
+  const top = 30;
+  // Leave room for the unresolved heading and the return path of a cyclic edge.
+  const width = Math.max(0, ...boxes.map(b => b.x + size.width)) + 20;
+  graph.style.width = width + "px";
+  graph.style.height = (Math.max(0, ...boxes.map(b => b.y + size.height)) + top + 4) + "px";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("aria-hidden", "true");
+  const marker = document.createElementNS(svgNS, "marker");
+  marker.id = "workflow-arrow";
+  for (const [key, value] of Object.entries({
+    viewBox: "0 0 6 6", refX: "6", refY: "3", markerWidth: "6", markerHeight: "6", orient: "auto",
+  })) marker.setAttribute(key, value);
+  const tip = document.createElementNS(svgNS, "path");
+  tip.setAttribute("d", "M0 0 L6 3 L0 6 Z");
+  marker.append(tip);
+  const defs = document.createElementNS(svgNS, "defs");
+  defs.append(marker);
+  svg.append(defs);
+  for (const edge of edges) {
+    const path = document.createElementNS(svgNS, "path");
+    path.setAttribute("class", "dependency");
+    path.setAttribute("transform", `translate(0 ${top})`);
+    path.setAttribute("d", edge.path);
+    path.setAttribute("marker-end", "url(#workflow-arrow)");
+    svg.append(path);
+  }
+  graph.append(svg);
+  if (unresolved.length) {
+    const label = el("span", "unresolved", t("app.workflow.unresolved"));
+    label.style.left = columns.length * (size.width + size.columnGap) + "px";
+    graph.append(label);
+  }
+  for (const box of boxes) {
+    const job = jobs.get(box.id)!;
+    const node = button("", () => {
+      buttons.forEach((control, id) => control.setAttribute("aria-pressed", String(id === job.ID)));
+      select(job.ID);
+    }, "job-box");
+    buttons.set(job.ID, node);
+    node.title = job.Name || job.ID;
+    node.setAttribute("aria-pressed", String(selected === job.ID));
+    Object.assign(node.style, { left: box.x + "px", top: (box.y + top) + "px",
+      width: size.width + "px", height: size.height + "px" });
+    const state = el("span", "job-state");
+    stateSlots.set(job.ID, state);
+    node.append(state, el("span", "job-name", node.title));
+    const count = problems.get(job.ID)?.length;
+    if (count) node.append(badge(count));
+    graph.append(node);
+  }
+  return { graph, stateSlots };
+}
+
+export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: LiveState) {
+  const heading = el("header", "page-head");
+  const picker = el("select");
+  picker.setAttribute("aria-label", t("app.workflow.project"));
+  heading.append(el("h1", "", t("app.nav.workflows")), picker);
+  const toolbar = el("div", "toolbar");
+  const check = button(t("app.workflow.check"), () => void load());
+  const event = el("select");
+  event.setAttribute("aria-label", t("app.workflow.event"));
+  for (const name of ["push", "pull_request", "workflow_dispatch"]) event.add(new Option(name, name));
+  const run = button(t("app.workflow.run"), () => void launch(false), "primary");
+  const stop = button(t("app.project.stop"), () => void launch(true));
+  toolbar.append(check, event, run, stop);
+  const message = notice("");
+  const launchInfo = el("div");
+  const content = el("div", "workflow-split");
+  panel.replaceChildren(heading, toolbar, message, launchInfo, content);
+
+  let projects: ProjectView[] = [];
+  let project: ProjectView | undefined;
+  let files: FileView[] = [];
+  let file: FileView | undefined;
+  let selectedJob = "";
+  let slots = new Map<string, HTMLElement>();
+  let projectVersion = 0, loadVersion = 0, matchVersion = 0;
+  let busy = false, saving = false, loading = false;
+
+  function controls() {
+    const active = project?.Launch;
+    toolbar.hidden = !project;
+    picker.disabled = saving || !projects.length;
+    check.disabled = loading;
+    event.disabled = !file;
+    run.disabled = busy || !project?.CLIFound || !!active?.Active || !file || !!file.File.ParseError;
+    stop.hidden = !(canStop && active?.Active && active.Kind === "act");
+    stop.disabled = busy || !!active?.Stopping;
+    stop.textContent = t(active?.Stopping ? "app.project.stopping" : "app.project.stop");
+    launchInfo.replaceChildren();
+    if (project && !project.CLIFound) launchInfo.append(notice(t("app.err.nocli")));
+    if (active?.Active) {
+      launchInfo.append(notice(t("app.project.active", launchLabel(active.Kind, active.File))));
+    } else if (active?.Kind === "act" && active.File === file?.File.Name) {
+      if (active.ExitCode != null) launchInfo.append(el("p", "meta", exitText(active.ExitCode)));
+      if (active.Error) launchInfo.append(notice(active.Error));
+      if (!active.RunID && active.Output) launchInfo.append(el("pre", "log", active.Output));
+    }
+  }
+
+  async function match() {
+    const version = ++matchVersion;
+    if (!project || !file || !slots.size) return;
+    try {
+      const id = await App.WorkflowRun(project.Root, file.File.Name);
+      if (version !== matchVersion) return;
+      const runs = [...(snapshot?.Running ?? []), ...(snapshot?.Recent ?? [])];
+      const matched = runs.find(run => run.ID === id);
+      const checks = matched?.Checks ?? (id ? (await App.Detail(id)).Checks : []);
+      if (version !== matchVersion) return;
+      const states = new Map(checks.map(check => [check.ID, check.Status]));
+      slots.forEach((slot, key) => {
+        const state = states.get(key);
+        slot.replaceChildren(...(state ? [status(state, true)] : []));
+      });
+    } catch (error) {
+      if (version === matchVersion) message.textContent = errorText(error);
+    }
+  }
+
+  function showFile(view: FileView) {
+    file = view;
+    const info = el("section", "workflow-file");
+    info.append(el("h2", "", view.File.Title || view.File.Name),
+      el("p", "meta", (view.File.Events ?? []).join(", ")));
+    if (view.File.ParseError && !view.FileIssues?.length) info.append(el("pre", "workflow-error", view.File.ParseError));
+    const detail = el("div");
+    const jobs = view.File.Jobs ?? [];
+    if (jobs.length) {
+      const problems = new Map(Object.entries(view.JobIssues ?? {}));
+      const select = (id: string) => {
+        selectedJob = id;
+        detail.replaceChildren(jobDetail(jobs.find(job => job.ID === id)!, problems.get(id) ?? []));
+      };
+      select(jobs.some(job => job.ID === selectedJob) ? selectedJob : jobs[0].ID);
+      const { graph, stateSlots } = drawGraph(view, problems, selectedJob, select);
+      const scroll = el("div", "graph-scroll");
+      scroll.append(graph);
+      info.append(scroll);
+      slots = stateSlots;
+    } else {
+      slots = new Map();
+    }
+    info.append(issues(view.FileIssues));
+    const list = el("div", "workflow-files");
+    for (const item of files) {
+      const control = button(item.File.Name, () => {
+        if (file !== item) { selectedJob = ""; showFile(item); }
+      });
+      control.setAttribute("aria-pressed", String(item === view));
+      const count = Object.values(item.JobIssues ?? {}).reduce((n, group) => n + (group?.length ?? 0), 0)
+        + (item.FileIssues?.length ?? 0);
+      control.append(badge(count || (item.File.ParseError ? 1 : 0)));
+      list.append(control);
+    }
+    content.replaceChildren(list, info, detail);
+    controls();
+    void match();
+  }
+
+  async function load() {
+    if (!project) return;
+    const version = ++loadVersion;
+    loading = true;
+    message.textContent = "";
+    controls();
+    try {
+      const result = await App.Workflows(project.Root);
+      if (version !== loadVersion) return;
+      files = result.Files ?? [];
+      const next = files.find(item => item.File.Name === file?.File.Name) ?? files[0];
+      if (next) showFile(next);
+      else {
+        file = undefined;
+        slots.clear();
+        content.replaceChildren(notice(t("app.workflow.empty")));
+      }
+    } catch (error) {
+      if (version === loadVersion) message.textContent = errorText(error);
+    } finally {
+      if (version === loadVersion) { loading = false; controls(); }
+    }
+  }
+
+  function choose(next?: ProjectView) {
+    const changed = project?.Root !== next?.Root;
+    project = next;
+    picker.value = next?.Root ?? "";
+    if (changed || !next) {
+      ++loadVersion;
+      ++matchVersion;
+      files = [];
+      file = undefined;
+      selectedJob = "";
+      slots.clear();
+      message.textContent = "";
+      content.replaceChildren();
+      if (next) void load();
+      else content.append(notice(t("app.project.empty")));
+    } else void match();
+    controls();
+  }
+
+  picker.addEventListener("change", async () => {
+    const root = picker.value;
+    choose(projects.find(item => item.Root === root));
+    saving = true;
+    controls();
+    try { await App.SetLastProject(root); }
+    catch (error) { message.textContent = errorText(error); }
+    finally { saving = false; controls(); }
+  });
+
+  async function refresh() {
+    const version = ++projectVersion;
+    try {
+      const [items, last] = await Promise.all([App.Projects(), App.LastProject()]);
+      if (version !== projectVersion) return;
+      projects = items;
+      picker.replaceChildren(...items.map(item => new Option(item.Root, item.Root)));
+      choose(items.find(item => item.Root === project?.Root) ?? items.find(item => item.Root === last) ?? items[0]);
+    } catch (error) {
+      if (version === projectVersion) message.textContent = errorText(error);
+    }
+  }
+
+  async function launch(stopping: boolean) {
+    if (!project || busy) return;
+    const root = project.Root;
+    busy = true;
+    message.textContent = "";
+    controls();
+    try {
+      if (stopping) await App.StopCheck(root);
+      else if (file) await App.RunWorkflow(root, file.File.Name, event.value);
+      await refresh();
+    } catch (error) {
+      if (project?.Root === root) message.textContent = errorText(error);
+    } finally {
+      busy = false;
+      controls();
+    }
+  }
+
+  controls();
+  void refresh();
+  return { refresh, live(state: LiveState) { snapshot = state; void match(); },
+    close() { ++projectVersion; ++loadVersion; ++matchVersion; } };
+}

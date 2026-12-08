@@ -1,7 +1,8 @@
-// Package workflows lints GitHub Actions workflows with the actionlint library.
+// Package workflows describes and lints GitHub Actions workflows.
 package workflows
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/rhysd/actionlint"
 )
+
+const workflowDir = ".github/workflows"
 
 // Issue is one problem found in a workflow file.
 type Issue struct {
@@ -20,10 +23,13 @@ type Issue struct {
 }
 
 // files lists the *.yml and *.yaml files directly in .github/workflows, sorted.
-func files(root string) []string {
-	entries, err := os.ReadDir(filepath.Join(root, ".github", "workflows"))
+func files(root string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(root, workflowDir))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var names []string
 	for _, e := range entries {
@@ -34,23 +40,25 @@ func files(root string) []string {
 			names = append(names, n)
 		}
 	}
-	sort.Strings(names)
-	return names
+	return names, nil // os.ReadDir returns entries sorted by name.
 }
 
 // Present reports whether root has at least one workflow file.
-func Present(root string) bool { return len(files(root)) > 0 }
+func Present(root string) bool {
+	names, _ := files(root)
+	return len(names) > 0
+}
 
 // Lint checks every workflow of root. It returns nil, nil when there are none.
 // Shellcheck and pyflakes are left empty so external tools never run.
 func Lint(root string) ([]Issue, error) {
-	names := files(root)
+	names, _ := files(root)
 	if len(names) == 0 {
 		return nil, nil
 	}
 	paths := make([]string, len(names))
 	for i, n := range names {
-		paths[i] = filepath.Join(root, ".github", "workflows", n)
+		paths[i] = filepath.Join(root, workflowDir, n)
 	}
 	linter, err := actionlint.NewLinter(io.Discard, &actionlint.LinterOptions{WorkingDir: root})
 	if err != nil {

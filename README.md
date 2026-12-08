@@ -413,6 +413,23 @@ A bypass is always explicit:
 - `HUGIN_CI_SKIP=1 git push`: hugin-ci skips its checks for this command and
   records the skip in the history (status `skipped`) and in the run's log.
 
+## Run a workflow locally
+
+From the repository, pass the filename from `.github/workflows/` and an optional event.
+
+```sh
+hugin-ci act ci.yml
+hugin-ci act ci.yml --event pull_request
+```
+
+The default event is `push`. You can also select `pull_request` or `workflow_dispatch`.
+The command uses the project's `.actrc` and needs `act` on PATH and a running Docker engine.
+If either prerequisite is missing, the run exits with code 2 and records the reason for each job.
+
+Follow jobs with `hugin-ci watch` and read their output with `hugin-ci logs <id>`.
+A job with no reported result is recorded as not run, even if the workflow exits successfully.
+A failed matrix variant fails the job. A failed or canceled workflow exits with code 1.
+
 ## History and logs
 
 ```sh
@@ -457,6 +474,17 @@ its log. In Projects, add a repository folder and choose **Run check** to start
 `hugin-ci verify`. The app can stop only checks it started. The Stop action is
 currently unavailable on Windows.
 
+In **Workflows**, select a file to see its job dependencies and the problems
+reported by Actionlint. Select a job for its steps and diagnostics. To run the
+workflow locally, choose an event and select **Run with act**. This requires
+`act` on your `PATH` and a running Docker engine.
+
+In **Quality**, the chart shows the last 100 scans, with a line for each
+profile. Gaps mark missing scores or changes in the measured parts or languages.
+Below the chart, inspect the latest scan’s score breakdown and TODO/FIXME count.
+Choose **Open report** to read its HTML report when available, or **Run scan**
+to start a scan with the project’s configured profile.
+
 The app stores repository roots in the `projects` array of `desktop.json` in
 the data directory. Set the optional `cli` field to an absolute path to the
 `hugin-ci` executable to override lookup on `PATH`.
@@ -478,6 +506,7 @@ been verified.
 | `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback]` | Install the hooks |
 | `uninstall [--repo]` | Remove the hooks |
 | `doctor` | Check Git, the installed hooks, `core.hooksPath` conflicts, the tools each language needs and the optional quality tools; say what to fix |
+| `act <file> [--event EVENT]` | Run a local workflow and record its jobs |
 | `verify` | Run the push checks, quality gate included, without pushing |
 | `accept` | Record the current quality degradations in `.hugin-ci/accepted.json` (you commit it) |
 | `scan [--profile quick\|full\|release] [--out DIR] [--open]` | Analyse the whole project and write a quality report; never blocks |

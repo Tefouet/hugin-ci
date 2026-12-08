@@ -3,6 +3,7 @@ package scan
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"sort"
 
 	"github.com/Tefouet/hugin-ci/internal/checks"
@@ -209,6 +210,46 @@ func signature(parts []Part) map[string]bool {
 	return out
 }
 
+func parseParts(raw string) ([]Part, bool) {
+	var parts []Part
+	err := json.Unmarshal([]byte(raw), &parts)
+	return parts, err == nil && parts != nil
+}
+
+// Comparable reports whether both scans measured the same (part, language) pairs.
+func Comparable(a, b record.ScanRow) bool {
+	left, ok := parseParts(a.Parts)
+	if !ok {
+		return false
+	}
+	right, ok := parseParts(b.Parts)
+	return ok && maps.Equal(signature(left), signature(right))
+}
+
+// PartView is a counted score part formatted for display.
+type PartView struct {
+	Name, Label, Value string
+	Langs              []string
+}
+
+func partLabel(name string) string { return i18n.T("scan.html.part." + name) }
+func wholeNumber(v float64) string { return fmt.Sprintf("%.0f", v) }
+
+// PartViews formats stored parts using the report's active language and precision.
+func PartViews(raw string) ([]PartView, bool) {
+	parts, ok := parseParts(raw)
+	if !ok {
+		return nil, false
+	}
+	views := make([]PartView, 0, len(parts))
+	for _, part := range parts {
+		views = append(views, PartView{
+			Name: part.Name, Label: partLabel(part.Name), Value: wholeNumber(part.Value), Langs: part.Langs,
+		})
+	}
+	return views, true
+}
+
 // CompareTrend compares the current parts with the previous scan's. The
 // delta is shown only when the same (part, language) pairs counted; an
 // unparsable previous Parts is not comparable.
@@ -217,18 +258,12 @@ func CompareTrend(cur []Part, curScore *float64, todos int, prev record.ScanRow,
 		return Trend{}
 	}
 	t := Trend{HasPrevious: true, TodoDelta: todos - prev.TodoTotal}
-	var pp []Part
-	if json.Unmarshal([]byte(prev.Parts), &pp) != nil {
+	pp, parsed := parseParts(prev.Parts)
+	if !parsed {
 		return t
 	}
 	a, b := signature(pp), signature(cur)
-	same := len(a) == len(b)
-	for k := range b {
-		if !a[k] {
-			same = false
-		}
-	}
-	if !same {
+	if !maps.Equal(a, b) {
 		for _, k := range sortedSet(b) {
 			if !a[k] {
 				t.Changes = append(t.Changes, fmt.Sprint(i18n.T("scan.trend.added", splitSig(k)...)))

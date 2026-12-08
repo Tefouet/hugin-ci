@@ -114,3 +114,28 @@ func TestMissingSettingsAndNonRepo(t *testing.T) {
 		t.Fatalf("saved settings: %v, %v", list, err)
 	}
 }
+
+func TestLastProjectSurvivesReopenAndClearsOnRemoval(t *testing.T) {
+	dir, root := t.TempDir(), tempRepo(t)
+	path := filepath.Join(dir, "desktop.json")
+	if err := os.WriteFile(path, []byte(`{"projects":[],"cli":"/opt/hugin-ci"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p := NewProjects(dir)
+	if p.LastProject() != "" {
+		t.Fatal("old settings should have no selection")
+	}
+	if _, err := p.Add(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SetLastProject(root); err != nil {
+		t.Fatal(err)
+	}
+	p = NewProjects(dir)
+	if p.LastProject() != root || p.CLI() != "/opt/hugin-ci" {
+		t.Fatal("selection or CLI override lost")
+	}
+	if err := p.Remove(root); err != nil || NewProjects(dir).LastProject() != "" {
+		t.Fatalf("selection after removal: %q, %v", p.LastProject(), err)
+	}
+}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,6 +30,8 @@ type App struct {
 	window         *application.WebviewWindow
 	live           *services.Live
 	history        *services.History
+	workflows      services.Workflows
+	quality        *services.Quality
 	projects       *services.Projects
 	launcher       *services.Launcher
 	projectChanges chan struct{}
@@ -42,6 +45,7 @@ func newApp(dataDir string) *App {
 	a := &App{
 		live:           services.NewLive(dataDir, record.PIDAlive, time.Now),
 		history:        services.NewHistory(dataDir, record.PIDAlive),
+		quality:        services.NewQuality(dataDir),
 		projects:       services.NewProjects(dataDir),
 		projectChanges: make(chan struct{}, 1),
 	}
@@ -132,6 +136,16 @@ func (a *App) RemoveProject(root string) error {
 }
 
 func (a *App) RunCheck(root string) error {
+	return a.start(root, services.LaunchVerify)
+}
+
+func (a *App) RunWorkflow(root, file, event string) error {
+	return a.start(root, services.LaunchAct, file, event)
+}
+
+func (a *App) RunScan(root string) error { return a.start(root, services.LaunchScan) }
+
+func (a *App) start(root string, kind services.LaunchKind, args ...string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.quitting {
@@ -144,8 +158,43 @@ func (a *App) RunCheck(root string) error {
 	if !slices.Contains(roots, root) {
 		return errors.New(i18n.T("app.err.unknownproject"))
 	}
-	return a.launcher.Start(root)
+	return a.launcher.Start(root, kind, args...)
 }
+
+func (a *App) Workflows(root string) (services.WorkflowsView, error) {
+	return a.workflows.Load(root)
+}
+
+func (a *App) WorkflowRun(root, file string) string {
+	launch := a.launcher.State(root)
+	var own string
+	if launch.Kind == services.LaunchAct && launch.File == file {
+		own = launch.RunID
+	}
+	return a.workflows.MatchRun(root, file, own, a.Live())
+}
+
+func (a *App) Quality(root string) (services.QualityView, error) { return a.quality.Load(root) }
+
+func (a *App) OpenReport(id string) error {
+	path, err := a.quality.ReportPath(id)
+	if err != nil {
+		return err
+	}
+	path = filepath.ToSlash(path)
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path // Windows drive letter.
+	}
+	report := url.URL{Scheme: "file", Path: path}
+	if err := a.native.Browser.OpenURL(report.String()); err != nil {
+		return errors.New(i18n.T("app.err.openreport", err))
+	}
+	return nil
+}
+
+func (a *App) LastProject() string { return a.projects.LastProject() }
+
+func (a *App) SetLastProject(root string) error { return a.projects.SetLastProject(root) }
 
 func (a *App) StopCheck(root string) error { return a.launcher.Stop(root) }
 func (a *App) CanStop() bool               { return runtime.GOOS != "windows" }

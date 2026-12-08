@@ -2,11 +2,14 @@ package cli
 
 import (
 	"bytes"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Tefouet/hugin-ci/internal/gitx"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
@@ -441,6 +444,77 @@ func TestScanCmdSummary(t *testing.T) {
 		if !strings.Contains(r.stdout, want) {
 			t.Fatalf("summary lacks %q:\n%s", want, r.stdout)
 		}
+	}
+}
+
+func TestScanIDFileWrittenAfterInsert(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	dataDir, _ := isolate(t)
+	chdir(t, dir)
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := record.ProjectID(root)
+	store, err := record.Open(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	// Force pruning to fail after the CLI inserts its row.
+	for i := range 100 {
+		if err := store.AddScan(record.ScanRow{ID: strconv.Itoa(i), Project: project, Profile: "quick", At: time.Unix(int64(i), 0)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db, err := sql.Open("sqlite", filepath.Join(dataDir, "history.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TRIGGER keep_old BEFORE DELETE ON scans BEGIN SELECT RAISE(ABORT, 'prune blocked'); END`); err != nil {
+		t.Fatal(err)
+	}
+
+	path := filepath.Join(t.TempDir(), "scan-id")
+	if err := os.WriteFile(path, []byte("previous"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	help := runCLI(t, "", "scan", "--help")
+	if help.code != 0 || strings.Contains(help.stdout, "--id-file") {
+		t.Fatal(help)
+	}
+	r := runCLI(t, "", "scan", "--profile", "quick", "--id-file", path)
+	if r.code != 0 || !strings.Contains(r.stdout, "prune blocked") {
+		t.Fatal(r)
+	}
+	row, ok, err := store.LastScan(project, "quick")
+	if err != nil || !ok {
+		t.Fatalf("latest scan: %+v, %v, %v", row, ok, err)
+	}
+	id, err := os.ReadFile(path)
+	if err != nil || string(id) != row.ID+"\n" {
+		t.Fatalf("published %q, want ID %q and newline, err %v", id, row.ID, err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || os.SameFile(old, info) {
+		t.Fatalf("expected atomic replacement of ID file: %v", err)
+	}
+
+	if _, err := db.Exec(`CREATE TRIGGER reject_new BEFORE INSERT ON scans BEGIN SELECT RAISE(ABORT, 'insert blocked'); END`); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(t.TempDir(), "scan-id")
+	r = runCLI(t, "", "scan", "--id-file", missing)
+	if r.code != 0 || !strings.Contains(r.stdout, "insert blocked") {
+		t.Fatal(r)
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Fatalf("insert failed but ID file stat returned %v", err)
 	}
 }
 

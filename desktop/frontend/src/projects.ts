@@ -1,6 +1,6 @@
 import * as App from "../bindings/github.com/Tefouet/hugin-ci/desktop/app";
 import type { ProjectView } from "../bindings/github.com/Tefouet/hugin-ci/desktop/models";
-import { t } from "./i18n";
+import { exitText, launchLabel, t } from "./i18n";
 import { button, el, errorText, notice } from "./ui";
 
 export function projectsView(panel: HTMLElement, canStop: boolean) {
@@ -29,6 +29,7 @@ export function projectsView(panel: HTMLElement, canStop: boolean) {
     const { Root, Name, CLIFound, Launch } = project;
     const node = el("article", "card");
     node.append(el("h2", "", Name), el("code", "root-path", Root));
+    if (Launch.Active) node.append(notice(t("app.project.active", launchLabel(Launch.Kind, Launch.File))));
     const actions = el("div", "actions");
     const run = button(t("app.tray.run"), () => void act(run, () => App.RunCheck(Root)), "primary");
     run.disabled = !CLIFound || Launch.Active;
@@ -44,7 +45,7 @@ export function projectsView(panel: HTMLElement, canStop: boolean) {
     actions.append(remove);
     node.append(actions);
     if (!CLIFound) node.append(notice(t("app.err.nocli")));
-    if (Launch.ExitCode != null) node.append(el("p", "meta", t("app.project.exit", Launch.ExitCode)));
+    if (Launch.ExitCode != null) node.append(el("p", "meta", exitText(Launch.ExitCode)));
     if (Launch.Error) node.append(notice(Launch.Error));
     if (!Launch.RunID && Launch.Output) node.append(el("pre", "log", Launch.Output));
     return node;

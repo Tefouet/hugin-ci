@@ -436,6 +436,23 @@ Un contournement est toujours explicite :
   commande et enregistre le contournement dans l'historique (statut `ignoré`)
   et dans le journal de l'exécution.
 
+## Exécuter un workflow en local
+
+Depuis le dépôt, indiquez le nom du fichier dans `.github/workflows/` et, si besoin, un événement.
+
+```sh
+hugin-ci act ci.yml
+hugin-ci act ci.yml --event pull_request
+```
+
+L’événement par défaut est `push`. Vous pouvez aussi choisir `pull_request` ou `workflow_dispatch`.
+La commande utilise le fichier `.actrc` du projet. Elle nécessite `act` dans le PATH et un moteur Docker en marche.
+Si un prérequis manque, la commande renvoie le code 2 et enregistre le motif pour chaque job.
+
+Suivez les jobs avec `hugin-ci watch` et consultez leur sortie avec `hugin-ci logs <id>`.
+Un job sans résultat est marqué comme non exécuté, même si le workflow se termine avec succès.
+L’échec d’une variante de matrice entraîne celui du job. Un workflow en échec ou annulé renvoie le code 1.
+
 ## Historique et journaux
 
 ```sh
@@ -484,6 +501,19 @@ Projets, ajoutez le dossier d’un dépôt et lancez une vérification pour exé
 `hugin-ci verify`. L’application peut arrêter uniquement les vérifications
 qu’elle a lancées. Cette action est encore indisponible sous Windows.
 
+Dans **Workflows**, sélectionnez un fichier pour voir les dépendances entre
+les jobs et les problèmes signalés par Actionlint. Sélectionnez un job pour
+consulter ses étapes et ses diagnostics. Pour exécuter le workflow localement,
+choisissez un événement, puis **Exécuter avec act**. Il faut que `act` soit
+accessible dans le `PATH` et que le moteur Docker soit en cours d’exécution.
+
+Dans **Qualité**, le graphique présente les 100 dernières analyses, avec une
+courbe par profil. Une courbe s’interrompt lorsqu’un score manque ou que les
+composantes ou les langages mesurés changent. Sous le graphique figurent le
+détail du dernier score et le nombre de TODO/FIXME. Choisissez **Ouvrir le
+rapport** pour consulter le rapport HTML s’il est disponible, ou **Lancer une
+analyse** pour utiliser le profil configuré pour le projet.
+
 L’application conserve les racines des dépôts dans le tableau `projects` du
 fichier `desktop.json`, dans le répertoire de données. Le champ facultatif
 `cli` accepte un chemin absolu vers l’exécutable `hugin-ci` et a priorité sur
@@ -507,6 +537,7 @@ compilation sur macOS a été vérifiée.
 | `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback]` | Installer les hooks |
 | `uninstall [--repo]` | Retirer les hooks |
 | `doctor` | Vérifier Git, les hooks installés, les conflits de `core.hooksPath`, les outils de chaque langage et les outils de qualité facultatifs ; dire quoi corriger |
+| `act <fichier> [--event ÉVÉNEMENT]` | Exécuter un workflow en local et enregistrer ses jobs |
 | `verify` | Lancer les contrôles du push, barrière qualité comprise, sans pousser |
 | `accept` | Enregistrer les dégradations de qualité actuelles dans `.hugin-ci/accepted.json`. Validez ce fichier avec un commit. |
 | `scan [--profile quick\|full\|release] [--out DOSSIER] [--open]` | Analyser tout le projet et écrire un rapport qualité ; ne bloque jamais |

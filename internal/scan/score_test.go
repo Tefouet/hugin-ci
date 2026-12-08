@@ -3,10 +3,12 @@ package scan
 import (
 	"encoding/json"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/Tefouet/hugin-ci/internal/checks"
+	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/quality"
 	"github.com/Tefouet/hugin-ci/internal/record"
 )
@@ -136,5 +138,50 @@ func TestScoreComplexityOff(t *testing.T) {
 	}
 	if len(parts) != 4 {
 		t.Fatalf("parts %+v", parts)
+	}
+}
+
+func TestComparable(t *testing.T) {
+	base := record.ScanRow{Parts: `[{"name":"coverage","langs":["go","js"],"value":90}]`}
+	for _, tc := range []struct {
+		name, parts string
+		want        bool
+	}{
+		{"same signature", `[{"name":"coverage","langs":["js","go"],"value":75}]`, true},
+		{"added language", `[{"name":"coverage","langs":["js","go","py"]}]`, false},
+		{"changed part", `[{"name":"complexity","langs":["go","js"]}]`, false},
+		{"invalid JSON", "{", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := record.ScanRow{Parts: tc.parts}
+			if Comparable(base, row) != tc.want || Comparable(row, base) != tc.want {
+				t.Errorf("comparison with %s: want %v in both directions", tc.parts, tc.want)
+			}
+		})
+	}
+}
+
+func TestPartViewsLabels(t *testing.T) {
+	lang := i18n.Lang()
+	t.Cleanup(func() { i18n.Init(lang) })
+	const parts = `[{"name":"coverage","value":82.7,"langs":["go","js"]},{"name":"checks","value":0,"langs":["lint"]}]`
+	for _, tc := range []struct{ lang, coverage, checks string }{
+		{"en", "Coverage", "Project checks"}, {"fr", "Couverture", "Contrôles du projet"},
+	} {
+		i18n.Init(tc.lang)
+		got, ok := PartViews(parts)
+		want := []PartView{
+			{Name: "coverage", Label: tc.coverage, Value: "83", Langs: []string{"go", "js"}},
+			{Name: "checks", Label: tc.checks, Value: "0", Langs: []string{"lint"}},
+		}
+		if !ok || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %+v, %v; want %+v", tc.lang, got, ok, want)
+		}
+	}
+	if got, ok := PartViews("[]"); !ok || len(got) != 0 {
+		t.Errorf("empty parts: %+v, %v", got, ok)
+	}
+	if got, ok := PartViews("{"); ok || len(got) != 0 {
+		t.Errorf("invalid parts: %+v, %v", got, ok)
 	}
 }

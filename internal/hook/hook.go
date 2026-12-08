@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Tefouet/hugin-ci/internal/act"
 	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/config"
 	"github.com/Tefouet/hugin-ci/internal/fingerprint"
@@ -111,6 +112,76 @@ func Verify(ctx context.Context, e Env) int {
 		return code
 	}
 	return execute(ctx, e, repo, cfg, verifyMode, nil)
+}
+
+// Act runs one workflow and records the declared jobs as act reports them.
+func Act(ctx context.Context, e Env, file, event string) int {
+	repo, _, code, ok := setup(ctx, e, false)
+	if !ok {
+		return code
+	}
+	switch event {
+	case "push", "pull_request", "workflow_dispatch":
+	default:
+		fmt.Fprintln(e.Stderr, i18n.T("act.err.event", event))
+		return 2
+	}
+	w, err := act.LoadWorkflow(repo.Root, file)
+	if err != nil {
+		fmt.Fprintln(e.Stderr, err)
+		return 2
+	}
+	if w.ParseError != "" || len(w.Jobs) == 0 {
+		fmt.Fprintln(e.Stderr, i18n.T("act.err.nojobs", file))
+		return 2
+	}
+	source := e.Source
+	if source == "" {
+		source = "manual"
+	}
+	h := openHistory(e, record.Meta{Project: filepath.Base(repo.Root), Branch: repo.Branch(ctx), Kind: "workflow", Source: source})
+	out := io.MultiWriter(e.Stdout, h.output())
+	for _, job := range w.Jobs {
+		h.event(job.ID, record.StatusPlanned, "")
+	}
+
+	reason, ok := act.Preflight(ctx, exec.LookPath, func(ctx context.Context) error {
+		cmd := exec.CommandContext(ctx, "docker", "info")
+		cmd.Dir = repo.Root
+		return cmd.Run()
+	})
+	if !ok {
+		code = 2
+		if ctx.Err() != nil {
+			code = 1
+			reason = "act.reason.canceled"
+		}
+		msg := i18n.T(reason)
+		fmt.Fprintln(out, msg)
+		for _, job := range w.Jobs {
+			h.event(job.ID, record.StatusNotRun, msg)
+		}
+		h.finish(code)
+		return code
+	}
+	code, err = w.Run(ctx, event, out, func(c act.Change) {
+		reason := c.Reason
+		if reason != "" {
+			reason = i18n.T(reason)
+		}
+		h.event(c.JobID, c.Status, reason)
+	})
+	switch {
+	case ctx.Err() != nil:
+		fmt.Fprintln(out, i18n.T("act.reason.canceled"))
+	case err != nil:
+		fmt.Fprintln(io.MultiWriter(e.Stderr, h.output()), i18n.T("act.err.run", err))
+	}
+	if code != 0 || err != nil {
+		code = 1
+	}
+	h.finish(code)
+	return code
 }
 
 // Accept runs the same checks as Verify (no cache read). If a non-gate
@@ -470,30 +541,12 @@ func openHistory(e Env, m record.Meta) *history {
 		return h
 	}
 	if e.IDFile != "" {
-		if err := writeRunID(e.IDFile, r.ID); err != nil {
+		if err := record.WriteIDFile(e.IDFile, r.ID); err != nil {
 			fmt.Fprintln(e.Stderr, i18n.T("verify.warn.idfile", err))
 		}
 	}
 	h.store, h.run = s, r
 	return h
-}
-
-// Replace an existing file with a private one, publishing only a complete ID.
-func writeRunID(path, id string) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".hugin-run-id-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = f.WriteString(id + "\n")
-	closeErr := f.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	return os.Rename(f.Name(), path)
 }
 
 func (h *history) warn(err error) {

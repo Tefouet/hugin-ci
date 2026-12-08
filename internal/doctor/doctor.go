@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"runtime"
 
 	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/config"
@@ -59,6 +60,13 @@ func Diagnose(ctx context.Context, dir, dataDir string, configDir ...string) []D
 		}
 	}
 	out = append(out, dataDirItem(dataDir))
+	if _, err := exec.LookPath("act"); err != nil {
+		fix := "https://nektosact.com/installation/index.html"
+		if runtime.GOOS == "darwin" {
+			fix = "brew install act"
+		}
+		out = append(out, item(Info, i18n.T("doctor.act.missing"), fix))
+	}
 	if repoErr == nil {
 		userDir := ""
 		if len(configDir) > 0 {

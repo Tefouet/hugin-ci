@@ -7,13 +7,16 @@ const marks: Record<string, string> = {
   passed: "✓", cached: "✓", failed: "✗", running: "●", planned: "○",
 };
 
-export function status(value: string) {
+export function status(value: string, compact = false) {
   const state = value === "started" ? "running" : value;
   const node = el("span", "status");
   node.dataset.state = state;
   const mark = el("span", "mark", marks[state] ?? "–");
   mark.setAttribute("aria-hidden", "true");
-  node.append(mark, t("app.state." + state));
+  const label = t("app.state." + state);
+  const text = el("span", compact ? "visually-hidden" : "", label);
+  node.append(mark, text);
+  if (compact) node.title = label;
   return node;
 }
 

@@ -54,18 +54,30 @@ func awaitChanges(t *testing.T, changes <-chan struct{}, count int, timeout time
 	}
 }
 
+func awaitLaunchExit(t *testing.T, l *Launcher, root string) {
+	t.Helper()
+	l.mu.Lock()
+	done := l.runs[root].done
+	l.mu.Unlock()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for CLI exit and notification")
+	}
+}
+
 func TestStartWritesIDAndNotifies(t *testing.T) {
-	l, root, n, changes := fakeLauncher(t, `
+	l, root, n, _ := fakeLauncher(t, `
 [ "$#" -eq 5 ] && [ "$1 $2 $3 $4" = 'verify --source app --id-file' ] || exit 3
 [ "$(pwd -P)" = "$EXPECTED_ROOT" ] || exit 4
 if read -r line; then exit 5; fi
 printf 'run-id\n' > "$5"
 printf '%s' "$5"
 `)
-	if err := l.Start(root); err != nil {
+	if err := l.Start(root, "verify"); err != nil {
 		t.Fatal(err)
 	}
-	awaitChanges(t, changes, 2, 3*time.Second)
+	awaitLaunchExit(t, l, root)
 	s := l.State(root)
 	if s.Active || s.Stopping || s.RunID != "run-id" || s.ExitCode == nil || *s.ExitCode != 0 || s.Error != "" {
 		t.Fatalf("state %+v", s)
@@ -79,7 +91,7 @@ printf '%s' "$5"
 }
 
 func TestNotificationUsesStoredResult(t *testing.T) {
-	l, root, n, changes := fakeLauncher(t, `cat id > "$5"`)
+	l, root, n, _ := fakeLauncher(t, `cat id > "$5"`)
 	dir, err := paths.DataDir()
 	if err != nil {
 		t.Fatal(err)
@@ -89,26 +101,26 @@ func TestNotificationUsesStoredResult(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "id"), []byte(run.ID), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.Start(root); err != nil {
+	if err := l.Start(root, "verify"); err != nil {
 		t.Fatal(err)
 	}
-	awaitChanges(t, changes, 2, 3*time.Second)
+	awaitLaunchExit(t, l, root)
 	if len(n.Calls) != 1 || !strings.HasPrefix(n.Calls[0][1], "custom project · failed · ") {
 		t.Fatalf("notifications %v", n.Calls)
 	}
 }
 
 func TestStartWithoutIDShowsOutput(t *testing.T) {
-	l, root, n, changes := fakeLauncher(t, `
+	l, root, n, _ := fakeLauncher(t, `
 printf 'old output'
 head -c 70000 /dev/zero | tr '\000' x
 echo 'unknown flag' >&2
 exit 2
 `)
-	if err := l.Start(root); err != nil {
+	if err := l.Start(root, "verify"); err != nil {
 		t.Fatal(err)
 	}
-	awaitChanges(t, changes, 2, 3*time.Second)
+	awaitLaunchExit(t, l, root)
 	s := l.State(root)
 	if s.Active || s.RunID != "" || s.ExitCode == nil || *s.ExitCode != 2 || len(s.Output) != 64<<10 || !strings.HasSuffix(s.Output, "unknown flag\n") || len(n.Calls) != 0 {
 		t.Fatalf("exit code %v, run %q, output length %d, notifications %v", s.ExitCode, s.RunID, len(s.Output), n.Calls)
@@ -117,14 +129,14 @@ exit 2
 
 func TestOneLaunchPerProject(t *testing.T) {
 	l, root, _, _ := fakeLauncher(t, `exec sleep 30`)
-	if err := l.Start(root); err != nil {
+	if err := l.Start(root, "verify"); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.Start(root); err == nil {
+	if err := l.Start(root, "verify"); err == nil {
 		t.Fatal("duplicate launch accepted")
 	}
 	other := t.TempDir()
-	if err := l.Start(other); err != nil {
+	if err := l.Start(other, "scan"); err != nil {
 		t.Fatal(err)
 	}
 	if l.ActiveCount() != 2 || !l.State(root).Active {
@@ -146,7 +158,7 @@ echo $$ > pid
 while :; do sleep 0.05; done
 `)
 	deadline := time.Now().Add(3 * time.Second)
-	if err := l.Start(root); err != nil {
+	if err := l.Start(root, "verify"); err != nil {
 		t.Fatal(err)
 	}
 	var pid int
@@ -178,7 +190,7 @@ func TestStartMissingCLI(t *testing.T) {
 	for _, path := range []string{"", filepath.Join(t.TempDir(), "missing")} {
 		l := NewLauncher(func() string { return path }, nil, nil, nil)
 		root := t.TempDir()
-		if err := l.Start(root); err == nil || l.ActiveCount() != 0 || l.State(root).Error == "" {
+		if err := l.Start(root, "verify"); err == nil || l.ActiveCount() != 0 || l.State(root).Error == "" {
 			t.Fatalf("missing CLI: %v, %+v", err, l.State(root))
 		}
 	}
@@ -200,7 +212,7 @@ func TestStopAllWaitsForPendingNotification(t *testing.T) {
 	n := blockingNotification{make(chan struct{}), make(chan struct{})}
 	defer close(n.release)
 	l.notify = n
-	if err := l.Start(root); err != nil {
+	if err := l.Start(root, "verify"); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -223,5 +235,79 @@ func TestStopAllWaitsForPendingNotification(t *testing.T) {
 	l.StopAll(40 * time.Millisecond)
 	if time.Since(start) < 40*time.Millisecond {
 		t.Fatal("StopAll skipped the pending notification")
+	}
+}
+
+func TestLauncherActArgsAndEarlyRunID(t *testing.T) {
+	l, root, notes, changes := fakeLauncher(t, `
+[ "$#" -eq 9 ] && [ "$1" = act ] && [ "$9" = 'local CI.yml' ] || exit 2
+[ "$2 $3 $4 $5 $6 $8" = '--event pull_request --source app --id-file --' ] || exit 2
+echo workflow-id > "$7"
+while [ ! -f finish ]; do sleep 0.05; done
+exit 1
+`)
+	if err := l.Start(root, "act", "local CI.yml", "pull_request"); err != nil {
+		t.Fatal(err)
+	}
+	awaitChanges(t, changes, 2, 3*time.Second)
+	active := l.State(root)
+	if !active.Active || active.Kind != "act" || active.File != "local CI.yml" || active.RunID != "workflow-id" || active.ScanID != "" {
+		t.Fatalf("early state %+v", active)
+	}
+	if err := l.Start(root, "scan"); err == nil {
+		t.Fatal("allowed a scan during act")
+	}
+	if err := os.WriteFile(filepath.Join(root, "finish"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	awaitChanges(t, changes, 1, 3*time.Second)
+	s := l.State(root)
+	if s.Active || s.Kind != "act" || s.RunID != "workflow-id" || s.ExitCode == nil || *s.ExitCode != 1 {
+		t.Fatalf("finished state %+v", s)
+	}
+	if len(notes.Calls) != 1 || !strings.HasPrefix(notes.Calls[0][1], filepath.Base(root)+" · local CI.yml · failed · ") {
+		t.Fatalf("notifications %v", notes.Calls)
+	}
+}
+
+func TestLauncherScanNotifiesScore(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		score *float64
+		body  string
+	}{
+		{"score", new(84.0), "score 84"},
+		{"unmeasured", nil, "scan done"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l, root, notes, _ := fakeLauncher(t, `
+[ "$#" -eq 3 ] && [ "$1 $2" = 'scan --id-file' ] || exit 2
+echo mine > "$3"
+`)
+			dir, err := paths.DataDir()
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := openWriter(t, dir)
+			row := record.ScanRow{ID: "mine", Project: record.ProjectID(root), Profile: "full", At: time.Now(), Score: tc.score}
+			if err := s.AddScan(row); err != nil {
+				t.Fatal(err)
+			}
+			row.ID, row.Score, row.At = "newer", new(12.0), row.At.Add(time.Second)
+			if err := s.AddScan(row); err != nil {
+				t.Fatal(err)
+			}
+			if err := l.Start(root, "scan"); err != nil {
+				t.Fatal(err)
+			}
+			awaitLaunchExit(t, l, root)
+			last := l.State(root)
+			if last.Active || last.Kind != "scan" || last.ScanID != "mine" || last.RunID != "" || last.Error != "" {
+				t.Fatalf("scan state %+v", last)
+			}
+			if len(notes.Calls) != 1 || notes.Calls[0][1] != filepath.Base(root)+" · "+tc.body {
+				t.Fatalf("notifications %v", notes.Calls)
+			}
+		})
 	}
 }

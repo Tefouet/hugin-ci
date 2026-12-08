@@ -255,3 +255,15 @@ func TestQualityToolSuggestionsFollowTheRepository(t *testing.T) {
 		t.Fatalf("knip is installed, got %v", installed)
 	}
 }
+
+func TestDoctorActInfo(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinked git")
+	}
+	repo := testutil.NewRepo(t)
+	onlyGitOnPath(t)
+	items := find(Diagnose(ctx, repo, t.TempDir()), Info, "act")
+	if len(items) != 1 || (runtime.GOOS == "darwin" && items[0].Fix != "brew install act") || (runtime.GOOS != "darwin" && !strings.Contains(items[0].Fix, "https://")) {
+		t.Fatalf("act installation hint: %v", items)
+	}
+}
