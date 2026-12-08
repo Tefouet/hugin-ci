@@ -360,3 +360,18 @@ func TestLoadCoverageIgnoresGoProfileDefaults(t *testing.T) {
 		t.Errorf("ok=%v hits=%v reasons=%q", ok, hits, reasons)
 	}
 }
+
+func TestGoProfileNoModuleTranslated(t *testing.T) {
+	i18n.Init("fr")
+	t.Cleanup(func() { i18n.Init("en") })
+	want := i18n.T("quality.err.goprofile.nomodule")
+	if want == "quality.err.goprofile.nomodule" {
+		t.Fatal("missing key")
+	}
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "cover.out"), goProfileA)
+	_, _, reasons := ScanCoverage(root, []string{"cover.out"}, nil)
+	if len(reasons) != 1 || !strings.Contains(reasons[0], want) {
+		t.Errorf("reasons=%q, want %q", reasons, want)
+	}
+}

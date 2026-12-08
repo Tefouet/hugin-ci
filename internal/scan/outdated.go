@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -124,7 +123,7 @@ func parseNPM(b []byte) ([]Outdated, error) {
 	}
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(b, &m); err != nil {
-		return nil, fmt.Errorf("unreadable output: %w", err)
+		return nil, errors.New(i18n.T("scan.err.outdated.unreadable", err))
 	}
 	// npm's failure payload is {"error": {"code": ..., "summary": ...}}; a
 	// package named "error" has a "latest" field instead.
@@ -132,7 +131,7 @@ func parseNPM(b []byte) ([]Outdated, error) {
 		var obj map[string]json.RawMessage
 		if json.Unmarshal(e, &obj) == nil {
 			if _, has := obj["latest"]; !has {
-				return nil, fmt.Errorf("npm reported an error: %s", e)
+				return nil, errors.New(i18n.T("scan.err.outdated.npm", e))
 			}
 		}
 	}
@@ -160,7 +159,7 @@ func parseGo(b []byte) ([]Outdated, error) {
 			if errors.Is(err, io.EOF) {
 				break
 			}
-			return nil, fmt.Errorf("unreadable output: %w", err)
+			return nil, errors.New(i18n.T("scan.err.outdated.unreadable", err))
 		}
 		if mod.Main || mod.Update == nil {
 			continue
@@ -176,7 +175,7 @@ func parsePip(b []byte) ([]Outdated, error) {
 		Latest        string `json:"latest_version"`
 	}
 	if err := json.Unmarshal(b, &list); err != nil {
-		return nil, fmt.Errorf("unreadable output: %w", err)
+		return nil, errors.New(i18n.T("scan.err.outdated.unreadable", err))
 	}
 	var deps []Outdated
 	for _, p := range list {
@@ -190,7 +189,7 @@ func parseCargo(b []byte) ([]Outdated, error) {
 		Dependencies []struct{ Name, Project, Latest string }
 	}
 	if err := json.Unmarshal(b, &doc); err != nil {
-		return nil, fmt.Errorf("unreadable output: %w", err)
+		return nil, errors.New(i18n.T("scan.err.outdated.unreadable", err))
 	}
 	var deps []Outdated
 	for _, d := range doc.Dependencies {

@@ -408,7 +408,7 @@ func parseReport(path, root string) (LineHits, error) {
 	if isGoProfile(src) {
 		mod := modulePath(root)
 		if mod == "" {
-			return nil, errors.New("go profile without go.mod module")
+			return nil, errors.New(i18n.T("quality.err.goprofile.nomodule"))
 		}
 		return ParseGoProfile(bytes.NewReader(src), mod)
 	}

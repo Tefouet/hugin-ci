@@ -160,3 +160,29 @@ func TestFindOutdatedNPMPackageNamedError(t *testing.T) {
 		t.Fatalf("deps = %v notRun = %v", deps, notRun)
 	}
 }
+
+// The parse errors end up in translated not-run lines: their own text is
+// translated too.
+func TestOutdatedParseErrorsTranslated(t *testing.T) {
+	i18n.Init("fr")
+	t.Cleanup(func() { i18n.Init("en") })
+	for _, k := range []string{"scan.err.outdated.unreadable", "scan.err.outdated.npm"} {
+		if i18n.T(k, "") == k {
+			t.Fatalf("missing key %s", k)
+		}
+	}
+	unreadable := i18n.T("scan.err.outdated.unreadable", "")
+	for name, parse := range map[string]func([]byte) ([]Outdated, error){
+		"npm": parseNPM, "go": parseGo, "pip": parsePip, "cargo": parseCargo,
+	} {
+		_, err := parse([]byte("not json"))
+		if err == nil || !strings.HasPrefix(err.Error(), unreadable) {
+			t.Errorf("%s: err = %v, want prefix %q", name, err, unreadable)
+		}
+	}
+	payload := `{"code":"E404"}`
+	_, err := parseNPM([]byte(`{"error":` + payload + `}`))
+	if want := i18n.T("scan.err.outdated.npm", payload); err == nil || err.Error() != want {
+		t.Errorf("npm payload: err = %v, want %q", err, want)
+	}
+}
