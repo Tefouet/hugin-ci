@@ -57,14 +57,17 @@ var baseCandidates = []string{"refs/remotes/origin/HEAD", "refs/remotes/origin/m
 // ResolveTarget picks the first ref whose LocalSHA == HEAD and resolves its base:
 // RemoteSHA if non-zero and HasCommit; else merge-base with origin/HEAD,
 // origin/main, origin/master (first that exists); else "".
-// With refs == nil (verify, accept) the HEAD itself is the target.
+// With refs == nil (verify, accept) the HEAD itself is the target, and the
+// remote sha is the one a push of the current branch would most likely
+// report (see trackedSHA), so verify and accept measure against the same
+// base as the pre-push gate.
 func ResolveTarget(ctx context.Context, r gitx.Repo, refs []PushRef) (Target, error) {
 	head, err := r.HeadSHA(ctx)
 	if err != nil {
 		return Target{}, err
 	}
 	if refs == nil {
-		return Target{Ref: PushRef{LocalRef: "HEAD", LocalSHA: head}, Run: true, Base: resolveBase(ctx, r, "")}, nil
+		return Target{Ref: PushRef{LocalRef: "HEAD", LocalSHA: head}, Run: true, Base: resolveBase(ctx, r, trackedSHA(ctx, r))}, nil
 	}
 	var t Target
 	var others []string
@@ -95,6 +98,31 @@ func resolveBase(ctx context.Context, r gitx.Repo, remoteSHA string) string {
 	}
 	for _, name := range baseCandidates {
 		if sha, ok := r.MergeBase(ctx, "HEAD", name); ok {
+			return sha
+		}
+	}
+	return ""
+}
+
+// trackedSHA is the local copy of what the remote has for the current
+// branch, standing in for the pre-push remote sha when there is no push:
+// the remote-tracking ref `git push` would update (@{push}); else the
+// upstream (@{upstream}) when it is an ancestor of HEAD, which rules out a
+// branch that tracks a main that moved on (its merge-base is the right
+// base then). "" when neither applies (detached HEAD, no remote branch).
+func trackedSHA(ctx context.Context, r gitx.Repo) string {
+	rev := func(spec string) string {
+		out, err := r.Git(ctx, "rev-parse", "--verify", "--quiet", spec+"^{commit}")
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if sha := rev("@{push}"); sha != "" {
+		return sha
+	}
+	if sha := rev("@{upstream}"); sha != "" {
+		if _, err := r.Git(ctx, "merge-base", "--is-ancestor", sha, "HEAD"); err == nil {
 			return sha
 		}
 	}

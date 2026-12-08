@@ -109,7 +109,11 @@ threshold, then how to fix it or run `hugin-ci accept`.
 The base is the first of:
 
 1. the sha the remote already has for the pushed branch, when that commit
-   exists locally;
+   exists locally. `hugin-ci verify` and `hugin-ci accept` push nothing, so
+   they use its local copy: the remote-tracking branch `git push` would
+   update (`@{push}`), else the upstream branch (`@{upstream}`) when it is an
+   ancestor of `HEAD`. They then measure from the same base as the push
+   (as of your last fetch);
 2. the merge-base of `HEAD` with `origin/HEAD`, then `origin/main`, then
    `origin/master` (the first that exists);
 3. no base: the absolute thresholds then apply to all the code.

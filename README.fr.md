@@ -115,7 +115,11 @@ puis comment corriger ou lancer `hugin-ci accept`.
 travail**. La base est la première de ces valeurs :
 
 1. le sha que le dépôt distant possède déjà pour la branche poussée, si ce
-   commit existe en local ;
+   commit existe en local. `hugin-ci verify` et `hugin-ci accept` ne poussent
+   rien : ils prennent sa copie locale, la branche de suivi distante que
+   `git push` mettrait à jour (`@{push}`), sinon la branche amont
+   (`@{upstream}`) si elle est un ancêtre de `HEAD`. Ils mesurent alors depuis
+   la même base que le push (à la date de votre dernier fetch) ;
 2. le merge-base de `HEAD` avec `origin/HEAD`, puis `origin/main`, puis
    `origin/master` (le premier qui existe) ;
 3. aucune base : les seuils absolus s'appliquent alors à tout le code.

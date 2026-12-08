@@ -183,3 +183,67 @@ func TestResolveTargetSameContentOtherName(t *testing.T) {
 		t.Errorf("got %+v, want only refs/heads/other skipped", got)
 	}
 }
+
+// withRemote gives r a local bare "origin" holding main at the current HEAD,
+// with origin/HEAD set, and returns the remote's path.
+func withRemote(t *testing.T, r gitx.Repo) string {
+	t.Helper()
+	remote := t.TempDir()
+	testutil.Git(t, remote, "init", "-q", "--bare")
+	testutil.Git(t, r.Root, "remote", "add", "origin", remote)
+	testutil.Git(t, r.Root, "push", "-q", "origin", "main")
+	testutil.Git(t, r.Root, "remote", "set-head", "origin", "main")
+	return remote
+}
+
+func TestResolveTargetVerifyUsesPushedBranch(t *testing.T) {
+	// A branch already on the remote: verify and accept must measure from
+	// what the remote has for it (as pre-push does), not from the merge-base.
+	r, first, _ := twoCommits(t)
+	testutil.Git(t, r.Root, "reset", "-q", "--hard", first)
+	withRemote(t, r)
+	testutil.Git(t, r.Root, "checkout", "-q", "-b", "feat")
+	testutil.Commit(t, r.Root, map[string]string{"b.go": "pushed\n"})
+	pushed := testutil.Git(t, r.Root, "rev-parse", "HEAD")
+	testutil.Git(t, r.Root, "push", "-q", "-u", "origin", "feat")
+	testutil.Commit(t, r.Root, map[string]string{"b.go": "local\n"})
+
+	got, err := quality.ResolveTarget(ctx, r, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Run || got.Base != pushed {
+		t.Errorf("base = %q, want the pushed feat %q (merge-base would be %q)", got.Base, pushed, first)
+	}
+	// Without an upstream (push.default=simple then resolves no @{push}),
+	// the merge-base chain applies.
+	testutil.Git(t, r.Root, "branch", "--unset-upstream")
+	if got, _ := quality.ResolveTarget(ctx, r, nil); got.Base != first {
+		t.Errorf("no upstream: base = %q, want merge-base %q", got.Base, first)
+	}
+}
+
+func TestResolveTargetVerifyUpstreamOnlyWhenAncestor(t *testing.T) {
+	r, first, _ := twoCommits(t)
+	testutil.Git(t, r.Root, "reset", "-q", "--hard", first)
+	withRemote(t, r)
+	// feat tracks origin/main (push.default=simple: no @{push}).
+	testutil.Git(t, r.Root, "checkout", "-q", "-b", "feat", "--track", "origin/main")
+	testutil.Commit(t, r.Root, map[string]string{"b.go": "feat\n"})
+	if got, _ := quality.ResolveTarget(ctx, r, nil); got.Base != first {
+		t.Errorf("upstream is an ancestor: base = %q, want %q", got.Base, first)
+	}
+	// main moves on: its tip is no longer an ancestor, the merge-base is used.
+	testutil.Git(t, r.Root, "checkout", "-q", "main")
+	testutil.Commit(t, r.Root, map[string]string{"c.go": "main\n"})
+	moved := testutil.Git(t, r.Root, "rev-parse", "HEAD")
+	testutil.Git(t, r.Root, "push", "-q", "origin", "main")
+	testutil.Git(t, r.Root, "checkout", "-q", "feat")
+	got, err := quality.ResolveTarget(ctx, r, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Base != first || got.Base == moved {
+		t.Errorf("upstream moved on: base = %q, want merge-base %q", got.Base, first)
+	}
+}

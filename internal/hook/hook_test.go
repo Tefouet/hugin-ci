@@ -1150,3 +1150,86 @@ func TestAcceptKeepsUnmeasuredEntries(t *testing.T) {
 		}
 	}
 }
+
+// numbered returns lines from..to, one number per line.
+func numbered(from, to int) string {
+	var b strings.Builder
+	for i := from; i <= to; i++ {
+		fmt.Fprintf(&b, "%d\n", i)
+	}
+	return b.String()
+}
+
+func TestAcceptOnPushedBranchUnblocksPrePush(t *testing.T) {
+	// feat is already on the remote (f1, fully covered); f2 adds two
+	// uncovered lines. Pre-push measures from the remote sha (0 % of 2
+	// lines); accept and verify must use the same base, or accept finds
+	// nothing to accept (10 of 12 lines since the merge-base, 83 %) and the
+	// push stays blocked.
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{
+		".hugin-ci.yml": "quality:\n  coverage: 80\n  deadcode: false\n  coverage_reports: [lcov.info]\n",
+		".gitignore":    "lcov.info\n",
+		"app.txt":       numbered(1, 10),
+	})
+	remote := t.TempDir()
+	testutil.Git(t, remote, "init", "-q", "--bare")
+	testutil.Git(t, dir, "remote", "add", "origin", remote)
+	testutil.Git(t, dir, "push", "-q", "origin", "main")
+	testutil.Git(t, dir, "remote", "set-head", "origin", "main")
+	testutil.Git(t, dir, "checkout", "-q", "-b", "feat")
+	testutil.Commit(t, dir, map[string]string{"app.txt": numbered(1, 20)})
+	f1 := testutil.Git(t, dir, "rev-parse", "HEAD")
+	testutil.Git(t, dir, "push", "-q", "-u", "origin", "feat")
+	testutil.Commit(t, dir, map[string]string{"app.txt": numbered(1, 22)})
+
+	var lcov strings.Builder
+	lcov.WriteString("SF:app.txt\n")
+	for l := 1; l <= 22; l++ {
+		hit := 1
+		if l > 20 {
+			hit = 0
+		}
+		fmt.Fprintf(&lcov, "DA:%d,%d\n", l, hit)
+	}
+	lcov.WriteString("end_of_record\n")
+	testutil.Write(t, dir, map[string]string{"lcov.info": lcov.String()})
+	fresh := func() {
+		t.Helper()
+		future := time.Now().Add(time.Hour)
+		if err := os.Chtimes(filepath.Join(dir, "lcov.info"), future, future); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	h := newHarness(t, dir)
+	h.env.Stdin = nil
+	fresh()
+	if code := Verify(context.Background(), h.env); code != 1 {
+		t.Fatalf("verify = %d, want 1 like the push\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if !strings.Contains(h.stdout.String(), f1[:7]) {
+		t.Errorf("verify not measured against the pushed feat %s:\n%s", f1[:7], h.stdout)
+	}
+	h.stdout.Reset()
+	fresh()
+	if code := Accept(context.Background(), h.env); code != 0 {
+		t.Fatalf("accept = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if a := readAccepted(t, dir); len(a.Entries) != 1 || a.Entries[0].Rule != "coverage" || a.Entries[0].Value != 0 {
+		t.Fatalf("entries = %+v\nstdout:\n%s", a.Entries, h.stdout)
+	}
+	testutil.Git(t, dir, "add", quality.AcceptedPath)
+	testutil.Git(t, dir, "commit", "-q", "-m", "accept coverage")
+	head := testutil.Git(t, dir, "rev-parse", "HEAD")
+
+	h.stdout.Reset()
+	fresh()
+	h.env.Stdin = strings.NewReader(pushLine("feat", head, testutil.Git(t, remote, "rev-parse", "refs/heads/feat")))
+	if code := PrePush(context.Background(), h.env); code != 0 {
+		t.Fatalf("push after accept = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if want := strings.TrimSuffix(i18n.T("quality.waived", "coverage", "0", "0"), ")"); !strings.Contains(h.stdout.String(), want) {
+		t.Errorf("push: the coverage degradation was not measured and waived (want %q):\n%s", want, h.stdout)
+	}
+}
