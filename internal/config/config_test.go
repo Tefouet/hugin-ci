@@ -316,3 +316,31 @@ func TestHashIgnoresScan(t *testing.T) {
 		t.Fatal("Hash must not depend on Scan")
 	}
 }
+
+func TestTestsJUnit(t *testing.T) {
+	const user = "tests: {junit: [user.xml]}\n"
+	cfg := mustLoad(t, user, "tests:\n  junit: [web/reports/junit.xml, \"out/**/*.xml\"]\n")
+	want := []string{"web/reports/junit.xml", "out/**/*.xml"}
+	if !reflect.DeepEqual(cfg.Tests.JUnit, want) {
+		t.Fatalf("Tests.JUnit = %v, want %v", cfg.Tests.JUnit, want)
+	}
+	cfg = mustLoad(t, user, "tests: {}\n")
+	if !reflect.DeepEqual(cfg.Tests.JUnit, []string{"user.xml"}) {
+		t.Fatalf("omitting junit should preserve user.xml, got %v", cfg.Tests.JUnit)
+	}
+	cfg = mustLoad(t, user, "tests: {junit: []}\n")
+	if len(cfg.Tests.JUnit) != 0 {
+		t.Fatalf("empty junit list should clear user settings, got %v", cfg.Tests.JUnit)
+	}
+	if got := defaults().Tests.JUnit; len(got) != 0 {
+		t.Fatalf("default Tests.JUnit = %v, want empty", got)
+	}
+}
+
+func TestTestsJUnitNotInHash(t *testing.T) {
+	a, b := defaults(), defaults()
+	b.Tests.JUnit = []string{"x.xml"}
+	if a.Hash() != b.Hash() {
+		t.Fatal("Tests.JUnit changed the config hash")
+	}
+}
