@@ -197,5 +197,7 @@
   "scan.notrun.outdated.tool": "outdated %s dependencies not checked: %s not found",
   "scan.notrun.outdated.err": "outdated %s dependencies not checked: %v",
   "scan.notrun.outdated.cargo": "outdated Rust dependencies not checked: install cargo-outdated",
-  "scan.notrun.outdated.timeout": "outdated %s dependencies not checked: timed out after %v"
+  "scan.notrun.outdated.timeout": "outdated %s dependencies not checked: timed out after %v",
+  "scan.trend.added": "%s: %s now measured",
+  "scan.trend.removed": "%s: %s no longer measured"
 }

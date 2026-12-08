@@ -197,5 +197,7 @@
   "scan.notrun.outdated.tool": "dépendances %s obsolètes non vérifiées : %s introuvable",
   "scan.notrun.outdated.err": "dépendances %s obsolètes non vérifiées : %v",
   "scan.notrun.outdated.cargo": "dépendances Rust obsolètes non vérifiées : installez cargo-outdated",
-  "scan.notrun.outdated.timeout": "dépendances %s obsolètes non vérifiées : délai de %v dépassé"
+  "scan.notrun.outdated.timeout": "dépendances %s obsolètes non vérifiées : délai de %v dépassé",
+  "scan.trend.added": "%s : %s désormais mesuré",
+  "scan.trend.removed": "%s : %s n’est plus mesuré"
 }
