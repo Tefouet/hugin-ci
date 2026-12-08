@@ -79,7 +79,7 @@ func newRootCmd() *cobra.Command {
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.AddCommand(
 		newInstallCmd(), newUninstallCmd(), newDoctorCmd(), newVerifyCmd(), newAcceptCmd(),
-		newScanCmd(), newHistoryCmd(), newWatchCmd(), newLogsCmd(), newHookCmd(), newVersionCmd(),
+		newActCmd(), newScanCmd(), newHistoryCmd(), newWatchCmd(), newLogsCmd(), newHookCmd(), newVersionCmd(),
 	)
 	localizeHelp(root)
 	return root

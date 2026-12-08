@@ -413,6 +413,23 @@ A bypass is always explicit:
 - `HUGIN_CI_SKIP=1 git push`: hugin-ci skips its checks for this command and
   records the skip in the history (status `skipped`) and in the run's log.
 
+## Run a workflow locally
+
+From the repository, pass the filename from `.github/workflows/` and an optional event.
+
+```sh
+hugin-ci act ci.yml
+hugin-ci act ci.yml --event pull_request
+```
+
+The default event is `push`. You can also select `pull_request` or `workflow_dispatch`.
+The command uses the project's `.actrc` and needs `act` on PATH and a running Docker engine.
+If either prerequisite is missing, the run exits with code 2 and records the reason for each job.
+
+Follow jobs with `hugin-ci watch` and read their output with `hugin-ci logs <id>`.
+A job with no reported result is recorded as not run, even if the workflow exits successfully.
+A failed matrix variant fails the job. A failed or canceled workflow exits with code 1.
+
 ## History and logs
 
 ```sh
@@ -478,6 +495,7 @@ been verified.
 | `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback]` | Install the hooks |
 | `uninstall [--repo]` | Remove the hooks |
 | `doctor` | Check Git, the installed hooks, `core.hooksPath` conflicts, the tools each language needs and the optional quality tools; say what to fix |
+| `act <file> [--event EVENT]` | Run a local workflow and record its jobs |
 | `verify` | Run the push checks, quality gate included, without pushing |
 | `accept` | Record the current quality degradations in `.hugin-ci/accepted.json` (you commit it) |
 | `scan [--profile quick\|full\|release] [--out DIR] [--open]` | Analyse the whole project and write a quality report; never blocks |

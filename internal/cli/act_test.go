@@ -1,0 +1,191 @@
+//go:build !windows
+
+package cli
+
+import (
+	"context"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/testutil"
+)
+
+func actFixture(t *testing.T, act, docker string) (dir, data string) {
+	t.Helper()
+	dir = testutil.NewRepo(t)
+	data, _ = isolate(t)
+	testutil.Write(t, dir, map[string]string{".github/workflows/ci.yml": `on: push
+jobs:
+  a:
+    runs-on: linux
+    steps:
+      - run: test
+  b:
+    runs-on: linux
+    steps:
+      - run: test
+`})
+	chdir(t, dir)
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	if err = os.Symlink(git, filepath.Join(bin, "git")); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"act": act, "docker": docker} {
+		if body != "" {
+			if err = os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body), 0755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("HUGIN_CI_SKIP", "1")
+	return dir, data
+}
+
+func actHistory(t *testing.T, data string, code int) (record.RunInfo, []record.Event) {
+	t.Helper()
+	s, err := record.OpenReadOnly(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	rows, err := s.List(2)
+	if err != nil || len(rows) != 1 || rows[0].Code == nil || *rows[0].Code != code || rows[0].Kind != "workflow" {
+		t.Fatalf("history %v, err %v", rows, err)
+	}
+	events, err := s.Events([]string{rows[0].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows[0], events
+}
+
+func TestHookActRecordsJobs(t *testing.T) {
+	_, data := actFixture(t, `[ "$#" = 4 ] && [ "$*" = 'pull_request -W .github/workflows/ci.yml --json' ] && [ -f .github/workflows/ci.yml ] || exit 8
+echo '{"jobID":"a","msg":"compiled","jobResult":"success"}'
+echo '{"jobID":"inner","msg":"called job","jobResult":"failure"}'
+echo 'plain diagnostic' >&2
+echo '{"jobID":"b","msg":"tests failed","jobResult":"failure"}'
+exit 17`, `[ "$*" = info ]`)
+	r := runCLI(t, "", "act", "ci.yml", "--event", "pull_request")
+	if r.code != 1 {
+		t.Fatalf("CLI %+v", r)
+	}
+	row, events := actHistory(t, data, 1)
+	if row.Source != "manual" || row.Branch != "main" {
+		t.Fatal(row)
+	}
+	var got []string
+	for _, e := range events {
+		got = append(got, e.Check+":"+string(e.Status))
+	}
+	want := []string{"a:planned", "b:planned", "a:started", "a:passed", "b:started", "b:failed"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("events %v, want %v", got, want)
+	}
+	log, err := os.ReadFile(filepath.Join(data, "logs", row.ID+".log"))
+	if err != nil || !strings.Contains(string(log), "[a] compiled\n[inner] called job\nplain diagnostic\n[b] tests failed") {
+		t.Fatalf("log %q, err %v", log, err)
+	}
+}
+
+func TestHookActPreflightNotRun(t *testing.T) {
+	for _, tc := range []struct{ name, act, docker, reason string }{
+		{"missing act", "", "exit 0", "act"},
+		{"docker offline", "exit 99", "exit 1", "Docker"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, data := actFixture(t, tc.act, tc.docker)
+			r := runCLI(t, "", "act", "ci.yml")
+			if r.code != 2 {
+				t.Fatal(r)
+			}
+			_, ev := actHistory(t, data, 2)
+			if len(ev) != 4 {
+				t.Fatal(ev)
+			}
+			for i, id := range []string{"a", "b"} {
+				if ev[i].Check != id || ev[i].Status != record.StatusPlanned || ev[i+2].Check != id || ev[i+2].Status != record.StatusNotRun || !strings.Contains(ev[i+2].Reason, tc.reason) || !strings.Contains(r.stdout+r.stderr, ev[i+2].Reason) {
+					t.Fatal(ev, r)
+				}
+			}
+		})
+	}
+}
+
+func TestHookActValidation(t *testing.T) {
+	_, data := actFixture(t, "exit 99", "exit 99")
+	for _, args := range [][]string{{"../x.yml"}, {`..\x.yml`}, {"missing.yml"}, {"ci.yml", "--event", "release"}, {"ci.yml", "--source", "manual"}, {}} {
+		r := runCLI(t, "", append([]string{"act"}, args...)...)
+		if r.code != 2 || r.stderr == "" {
+			t.Fatalf("args %v: %+v", args, r)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(data, "history.db")); !os.IsNotExist(err) {
+		t.Fatalf("validation created history: %v", err)
+	}
+}
+
+func TestActIDFile(t *testing.T) {
+	_, data := actFixture(t, `[ "$1" = push ] && [ -s "$RUN_ID_FILE" ]`, "exit 0")
+	path := filepath.Join(t.TempDir(), "run-id")
+	t.Setenv("RUN_ID_FILE", path)
+	help := runCLI(t, "", "act", "--help")
+	if help.code != 0 || strings.Contains(help.stdout, "--source") || strings.Contains(help.stdout, "--id-file") {
+		t.Fatal(help)
+	}
+	r := runCLI(t, "", "act", "ci.yml", "--source", "app", "--id-file", path)
+	if r.code != 0 {
+		t.Fatal(r)
+	}
+	row, events := actHistory(t, data, 0)
+	id, err := os.ReadFile(path)
+	if err != nil || string(id) != row.ID+"\n" || row.Source != "app" {
+		t.Fatal(row, string(id), err)
+	}
+	if len(events) != 4 || events[2].Status != record.StatusNotRun || events[3].Reason != "no result from act" {
+		t.Fatal(events)
+	}
+}
+
+func TestHookActCanceledRunFinishes(t *testing.T) {
+	dir, data := actFixture(t, `echo running > ready
+exec /bin/sleep 60`, "exit 0")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	cmd := newRootCmd()
+	cmd.SetArgs([]string{"act", "ci.yml"})
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	done := make(chan error, 1)
+	go func() { done <- cmd.ExecuteContext(ctx) }()
+	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(dir, "ready")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("act did not start")
+		}
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != exitCode(1) {
+			t.Fatalf("cancelled command: %v", err)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("run did not finish")
+	}
+	actHistory(t, data, 1)
+}
