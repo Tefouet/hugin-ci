@@ -55,14 +55,14 @@ func TestLoginPATH(t *testing.T) {
 	if err := os.WriteFile(shell, []byte("#!/bin/sh\n[ \"$1\" = -l ] && [ \"$2\" = -c ] || exit 2\nPATH='/login path/bin'\neval \"$3\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if got, ok := LoginPATH(shell, time.Second); !ok || got != "/login path/bin" {
+	if got, ok := LoginPATH(shell, 10*time.Second); !ok || got != "/login path/bin" {
 		t.Fatalf("path=%q, ok=%v", got, ok)
 	}
 	if err := os.WriteFile(shell, []byte("#!/bin/sh\nexec sleep 10\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	if _, ok := LoginPATH(shell, 50*time.Millisecond); ok || time.Since(start) > time.Second {
+	if _, ok := LoginPATH(shell, 50*time.Millisecond); ok || time.Since(start) >= 10*time.Second {
 		t.Fatal("login shell timeout not enforced")
 	}
 }

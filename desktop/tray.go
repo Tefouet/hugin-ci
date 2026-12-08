@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 
 	"github.com/Tefouet/hugin-ci/desktop/services"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
@@ -27,8 +28,28 @@ func trayState(s services.LiveState) string {
 }
 
 type trayEntry struct {
-	kind, project, state string
-	disabled             bool
+	kind, project, state, label string
+	disabled                    bool
+}
+
+func projectLabels(roots []string) []string {
+	labels := make([]string, len(roots))
+	for i, root := range roots {
+		label := filepath.Base(root)
+		parent := filepath.Dir(root)
+		for slices.ContainsFunc(roots, func(other string) bool {
+			return other != root && strings.HasSuffix(other, string(filepath.Separator)+label)
+		}) {
+			if parent == filepath.Dir(parent) {
+				label = root
+				break
+			}
+			label = filepath.Join(filepath.Base(parent), label)
+			parent = filepath.Dir(parent)
+		}
+		labels[i] = label
+	}
+	return labels
 }
 
 // Only include fields displayed by the menu or needed by its actions.
@@ -45,8 +66,9 @@ func trayEntries(s services.LiveState, projects []string) []trayEntry {
 	addRuns(s.Running)
 	addRuns(s.Recent[:min(len(s.Recent), watch.RecentRuns)])
 	entries = append(entries, trayEntry{kind: "run", disabled: len(projects) == 0})
-	for _, root := range projects {
-		entries = append(entries, trayEntry{kind: "project", project: root})
+	labels := projectLabels(projects)
+	for i, root := range projects {
+		entries = append(entries, trayEntry{kind: "project", project: root, label: labels[i]})
 	}
 	return append(entries, trayEntry{kind: "open"}, trayEntry{kind: "quit"})
 }
@@ -129,7 +151,7 @@ func (t *tray) refresh(s services.LiveState, views []ProjectView) {
 				runMenu = t.menu.AddSubmenu(label)
 			}
 		case "project":
-			runMenu.Add(filepath.Base(e.project)).SetEnabled(!e.disabled).OnClick(func(*application.Context) {
+			runMenu.Add(e.label).SetEnabled(!e.disabled).OnClick(func(*application.Context) {
 				if err := t.app.RunCheck(e.project); err != nil {
 					t.app.native.Dialog.Error().SetTitle(i18n.T("app.tray.run")).SetMessage(err.Error()).Show()
 				}

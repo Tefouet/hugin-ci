@@ -37,13 +37,15 @@ type Launcher struct {
 	onChange func()
 	mu       sync.Mutex
 	runs     map[string]*launch
+	pending  map[*launch]struct{} // Includes exited children still delivering their notification.
 }
 
 func NewLauncher(cliPath func() string, env []string, notifier notify.Notifier, onChange func()) *Launcher {
 	if onChange == nil {
 		onChange = func() {}
 	}
-	return &Launcher{cliPath: cliPath, env: slices.Clone(env), notify: notifier, onChange: onChange, runs: make(map[string]*launch)}
+	return &Launcher{cliPath: cliPath, env: slices.Clone(env), notify: notifier, onChange: onChange,
+		runs: make(map[string]*launch), pending: make(map[*launch]struct{})}
 }
 
 func (l *Launcher) State(root string) LaunchState {
@@ -116,6 +118,7 @@ func (l *Launcher) start(root string, r *launch) error {
 	r.state.Active = true
 	r.process = cmd.Process
 	r.done = make(chan struct{})
+	l.pending[r] = struct{}{}
 	go l.wait(root, r, cmd, started, idFile, output)
 	return nil
 }
@@ -137,12 +140,15 @@ func (l *Launcher) wait(root string, r *launch, cmd *exec.Cmd, started time.Time
 	}
 	r.state = state
 	r.process = nil
-	close(r.done)
 	l.mu.Unlock()
 
 	if state.RunID != "" && l.notify != nil {
 		_ = l.notify.Notify(i18n.T("app.name"), resultMessage(root, state.RunID, code, elapsed))
 	}
+	l.mu.Lock()
+	close(r.done)
+	delete(l.pending, r)
+	l.mu.Unlock()
 	l.onChange()
 }
 
@@ -182,11 +188,11 @@ func (l *Launcher) StopAll(timeout time.Duration) {
 	defer deadline.Stop()
 	l.mu.Lock()
 	var waiting []chan struct{}
-	for _, r := range l.runs {
+	for r := range l.pending {
 		if r.state.Active {
 			_ = stopLaunch(r, true)
-			waiting = append(waiting, r.done)
 		}
+		waiting = append(waiting, r.done)
 	}
 	l.mu.Unlock()
 	for _, done := range waiting {

@@ -3,6 +3,7 @@
   "app.err.settings": "Cannot read desktop.json. Fix or remove it to change projects.",
   "app.err.savesettings": "Cannot save desktop.json: %v",
   "app.err.active": "A check is already running for this project.",
+  "app.err.removeactive": "Wait for the running check to finish before removing this project.",
   "app.err.inactive": "This project has no active check started by the app.",
   "app.err.nocli": "Cannot find the hugin-ci executable.",
   "app.err.launch": "Cannot start the check: %v",

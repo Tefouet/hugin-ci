@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -52,5 +53,17 @@ func TestTrayEntriesStable(t *testing.T) {
 	s.Recent[0].State = "failed"
 	if slices.Equal(before, trayEntries(s, roots)) {
 		t.Fatal("a displayed result must change its menu entry")
+	}
+}
+
+func TestTrayProjectLabels(t *testing.T) {
+	roots := []string{"/one/client/api", "/two/client/api", "/two/other/api", "/two/web"}
+	want := []string{"one/client/api", "two/client/api", "other/api", "web"}
+	for i := range roots {
+		roots[i] = filepath.FromSlash(roots[i])
+		want[i] = filepath.FromSlash(want[i])
+	}
+	if labels := projectLabels(roots); !slices.Equal(labels, want) {
+		t.Fatalf("labels %v, want %v", labels, want)
 	}
 }

@@ -183,3 +183,45 @@ func TestStartMissingCLI(t *testing.T) {
 		}
 	}
 }
+
+type blockingNotification struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (n blockingNotification) Notify(_, _ string) error {
+	close(n.entered)
+	<-n.release
+	return nil
+}
+
+func TestStopAllWaitsForPendingNotification(t *testing.T) {
+	l, root, _, _ := fakeLauncher(t, `echo run > "$5"`)
+	n := blockingNotification{make(chan struct{}), make(chan struct{})}
+	defer close(n.release)
+	l.notify = n
+	if err := l.Start(root); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-n.entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("missing notification")
+	}
+	if l.State(root).Active {
+		t.Fatal("exited process still active")
+	}
+	l.mu.Lock()
+	done := l.runs[root].done
+	l.mu.Unlock()
+	select {
+	case <-done:
+		t.Fatal("done closed during notification")
+	default:
+	}
+	start := time.Now()
+	l.StopAll(40 * time.Millisecond)
+	if time.Since(start) < 40*time.Millisecond {
+		t.Fatal("StopAll skipped the pending notification")
+	}
+}

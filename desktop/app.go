@@ -33,7 +33,7 @@ type App struct {
 	launcher       *services.Launcher
 	projectChanges chan struct{}
 
-	// Serialize new launches with the decision to quit.
+	// Serialize new launches with removal and the decision to quit.
 	mu                      sync.Mutex
 	asking, quitting, ready bool
 }
@@ -119,6 +119,11 @@ func (a *App) AddProject() (string, error) {
 }
 
 func (a *App) RemoveProject(root string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.launcher.State(root).Active {
+		return errors.New(i18n.T("app.err.removeactive"))
+	}
 	if err := a.projects.Remove(root); err != nil {
 		return err
 	}

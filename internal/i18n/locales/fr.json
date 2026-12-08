@@ -3,6 +3,7 @@
   "app.err.settings": "Impossible de lire desktop.json. Corrigez ou supprimez ce fichier pour modifier les projets.",
   "app.err.savesettings": "Impossible d’enregistrer desktop.json : %v",
   "app.err.active": "Une vérification est déjà en cours pour ce projet.",
+  "app.err.removeactive": "Attendez la fin de la vérification en cours avant de retirer ce projet.",
   "app.err.inactive": "Aucune vérification lancée par l’application n’est en cours pour ce projet.",
   "app.err.nocli": "Impossible de trouver l’exécutable hugin-ci.",
   "app.err.launch": "Impossible de lancer la vérification : %v",
