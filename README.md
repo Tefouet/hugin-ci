@@ -122,9 +122,12 @@ named as *not run*. It never applies to Go (a Go profile already lists
 packages without tests at 0 %), to test files (`*.test.*`, `*.spec.*`,
 `test_*.py`, `*_test.py`, or a `test`, `tests` or `__tests__` directory) or to
 paths matched by `quality.ignore`. List in `quality.ignore` the files a
-coverage tool leaves out on purpose. In an lcov report, a relative `SF:` path
-is resolved against the report's directory when the file exists there, else
-against the repository root.
+coverage tool leaves out on purpose. A relative path in a report (an lcov
+`SF:` path, or a Cobertura `<source>`) is looked for in the report's
+directory, then in each parent directory up to the repository root, and the
+first one where the file exists wins; if none matches, the root is used. So
+`web/coverage/lcov.info` written by Jest or Vitest run in `web/` (`SF:src/a.js`)
+measures `web/src/a.js`.
 
 **What "changed" means.** The diff goes from a base to the **working tree**.
 The base is the first of:

@@ -555,7 +555,7 @@ func untestedGate(t *testing.T, files map[string]string, reports []string) (chec
 	testutil.Write(t, in.Repo.Root, files)
 	args := []string{"add"}
 	for f := range files {
-		if strings.HasSuffix(f, ".js") {
+		if strings.HasSuffix(f, ".js") || strings.HasSuffix(f, ".py") {
 			args = append(args, f)
 		}
 	}
@@ -586,16 +586,49 @@ func TestGateStaleSecondReportNoUntestedViolation(t *testing.T) {
 	}
 }
 
+// Jest and Vitest run in web/ write SF paths relative to web/ (the report's
+// parent directory), not to the report's own directory nor to the root. The
+// covered line of web/src/a.js and all of web/src/b.js must count as
+// covered; only the uncovered line is a violation, never an untested file.
 func TestGateLCOVInSubdirectoryRelativePaths(t *testing.T) {
-	// SF paths are relative to the report's directory (web/), so b.js is
-	// web/src/b.js and is covered: no untested violation for it.
+	o, rep, out := untestedGate(t, map[string]string{
+		"web/src/a.js":           "let a = 1\nlet b = 2\n",
+		"web/src/b.js":           "let c = 3\n",
+		"web/coverage/lcov.info": "SF:src/a.js\nDA:1,1\nDA:2,0\nend_of_record\nSF:src/b.js\nDA:1,1\nend_of_record\n",
+	}, []string{"web/coverage/lcov.info"})
+	if o.Status != checks.Failed || len(rep.Violations) != 1 || rep.Violations[0].Rule != "coverage" {
+		t.Fatalf("outcome = %+v, violations = %+v\n%s", o, rep.Violations, out)
+	}
+	if !strings.Contains(out, "uncovered: web/src/a.js:2") || strings.Contains(out, "a.js:1") || strings.Contains(out, "b.js") {
+		t.Errorf("want only web/src/a.js:2 uncovered:\n%s", out)
+	}
+}
+
+// A path relative to the report's own directory still resolves there.
+func TestGateLCOVPathRelativeToReportDir(t *testing.T) {
 	o, rep, out := untestedGate(t, map[string]string{
 		"web/src/a.js":           "let a = 1\n",
-		"web/src/b.js":           "let b = 2\n",
-		"web/coverage/lcov.info": "SF:../src/a.js\nDA:1,1\nend_of_record\nSF:../src/b.js\nDA:1,1\nend_of_record\n",
+		"web/coverage/lcov.info": "SF:../src/a.js\nDA:1,1\nend_of_record\n",
 	}, []string{"web/coverage/lcov.info"})
 	if o.Status != checks.Passed || len(rep.Violations) != 0 {
 		t.Fatalf("outcome = %+v, violations = %+v\n%s", o, rep.Violations, out)
+	}
+}
+
+// coverage.py run in backend/ writes <source>.</source> (backend/) and
+// filenames relative to it into backend/coverage.xml.
+func TestGateCoberturaInSubdirectoryRelativeSource(t *testing.T) {
+	o, rep, out := untestedGate(t, map[string]string{
+		"backend/pkg/mod.py": "x = 1\ny = 2\n",
+		"backend/coverage.xml": `<?xml version="1.0"?><coverage><sources><source>.</source></sources><packages><package><classes>` +
+			`<class filename="pkg/mod.py"><lines><line number="1" hits="1"/><line number="2" hits="0"/></lines></class>` +
+			`</classes></package></packages></coverage>`,
+	}, []string{"backend/coverage.xml"})
+	if o.Status != checks.Failed || len(rep.Violations) != 1 || rep.Violations[0].Rule != "coverage" {
+		t.Fatalf("outcome = %+v, violations = %+v\n%s", o, rep.Violations, out)
+	}
+	if !strings.Contains(out, "uncovered: backend/pkg/mod.py:2") || strings.Contains(out, "mod.py:1") {
+		t.Errorf("want only backend/pkg/mod.py:2 uncovered:\n%s", out)
 	}
 }
 

@@ -131,8 +131,11 @@ profil Go liste déjà les paquets sans test à 0 %), aux fichiers de test
 (`*.test.*`, `*.spec.*`, `test_*.py`, `*_test.py`, ou un dossier `test`,
 `tests` ou `__tests__`) ni aux chemins de `quality.ignore`. Listez dans
 `quality.ignore` les fichiers qu'un outil de couverture exclut volontairement.
-Dans un rapport lcov, un chemin `SF:` relatif est résolu par rapport au dossier
-du rapport quand le fichier y existe, sinon par rapport à la racine du dépôt.
+Un chemin relatif d'un rapport (un chemin `SF:` lcov ou une `<source>`
+Cobertura) est cherché dans le dossier du rapport, puis dans chaque dossier
+parent jusqu'à la racine du dépôt ; le premier où le fichier existe l'emporte,
+et à défaut c'est la racine. Ainsi `web/coverage/lcov.info` écrit par Jest ou
+Vitest lancé dans `web/` (`SF:src/a.js`) mesure `web/src/a.js`.
 
 **Ce que « modifié » veut dire.** Le diff va d'une base à l'**arbre de
 travail**. La base est la première de ces valeurs :

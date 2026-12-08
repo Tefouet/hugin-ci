@@ -119,15 +119,43 @@ func ParseLCOV(r io.Reader, root string) (LineHits, error) {
 	return parseLCOV(r, root, "")
 }
 
-// lcovPath resolves an SF path. A relative path is taken against the
-// report's directory when the file exists there, else against root.
+// searchDirs lists where a relative report path is looked for: dir (the
+// report's directory), then each parent directory up to root, then root.
+// Coverage tools write paths relative to the directory they ran in (Jest or
+// Vitest in web/ write SF:src/a.js into web/coverage/lcov.info), which is
+// the report's directory or one of its parents. A dir outside root yields
+// dir and root only.
+func searchDirs(root, dir string) []string {
+	root = filepath.Clean(root)
+	if dir == "" {
+		return []string{root}
+	}
+	var dirs []string
+	for d := filepath.Clean(dir); d != root; d = filepath.Dir(d) {
+		dirs = append(dirs, d)
+		if _, ok := relToRoot(root, d); !ok || filepath.Dir(d) == d {
+			break
+		}
+	}
+	return append(dirs, root)
+}
+
+// isFile reports whether p names an existing regular file (or a link to one).
+func isFile(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir()
+}
+
+// lcovPath resolves an SF path. A relative path is taken against the first
+// of searchDirs(root, dir) where the file exists, else against root.
 func lcovPath(root, dir, p string) (string, bool) {
-	if dir != "" {
-		q := filepath.FromSlash(strings.ReplaceAll(p, `\`, "/"))
-		if !filepath.IsAbs(q) {
-			c := filepath.Join(dir, q)
-			if st, err := os.Stat(c); err == nil && !st.IsDir() {
-				return relToRoot(root, c)
+	q := filepath.FromSlash(strings.ReplaceAll(p, `\`, "/"))
+	if !filepath.IsAbs(q) {
+		for _, d := range searchDirs(root, dir) {
+			if c := filepath.Join(d, q); isFile(c) {
+				if rel, ok := relToRoot(root, c); ok {
+					return rel, true
+				}
 			}
 		}
 	}
@@ -183,6 +211,14 @@ type coberturaDoc struct {
 // to the <source> prefixes; the first source under root where the file exists
 // wins, else the first one under root. With no source, filename is used as is.
 func ParseCobertura(r io.Reader, root string) (LineHits, error) {
+	return parseCobertura(r, root, "")
+}
+
+// parseCobertura is ParseCobertura for a report in dir: a relative <source>
+// (or a relative filename with no source) is looked for in each of
+// searchDirs(root, dir), as coverage.py and others write it relative to the
+// directory they ran in.
+func parseCobertura(r io.Reader, root, dir string) (LineHits, error) {
 	var doc coberturaDoc
 	if err := xml.NewDecoder(r).Decode(&doc); err != nil {
 		return nil, err
@@ -192,7 +228,7 @@ func ParseCobertura(r io.Reader, root string) (LineHits, error) {
 	}
 	hits := LineHits{}
 	for _, c := range doc.Classes {
-		file, ok := coberturaPath(root, doc.Sources, c.Filename)
+		file, ok := coberturaPath(root, dir, doc.Sources, c.Filename)
 		if !ok {
 			continue
 		}
@@ -204,25 +240,36 @@ func ParseCobertura(r io.Reader, root string) (LineHits, error) {
 	return hits, nil
 }
 
-func coberturaPath(root string, sources []string, filename string) (string, bool) {
-	if len(sources) == 0 || filepath.IsAbs(filename) {
+func coberturaPath(root, dir string, sources []string, filename string) (string, bool) {
+	if filepath.IsAbs(filepath.FromSlash(strings.ReplaceAll(filename, `\`, "/"))) {
 		return relToRoot(root, filename)
+	}
+	if len(sources) == 0 {
+		return lcovPath(root, dir, filename)
 	}
 	first := ""
 	for _, s := range sources {
 		src := filepath.FromSlash(strings.ReplaceAll(s, `\`, "/"))
+		bases := []string{src}
 		if !filepath.IsAbs(src) {
-			src = filepath.Join(root, src)
+			bases = nil
+			for _, d := range searchDirs(root, dir) {
+				bases = append(bases, filepath.Join(d, src))
+			}
 		}
-		rel, ok := relToRoot(root, filepath.Join(src, filename))
-		if !ok {
-			continue
+		for _, b := range bases {
+			rel, ok := relToRoot(root, filepath.Join(b, filename))
+			if !ok {
+				continue
+			}
+			if isFile(filepath.Join(root, filepath.FromSlash(rel))) {
+				return rel, true
+			}
 		}
-		if first == "" {
+		// Fallback, as before: the source taken against root (the last of
+		// bases for a relative source).
+		if rel, ok := relToRoot(root, filepath.Join(bases[len(bases)-1], filename)); ok && first == "" {
 			first = rel
-		}
-		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err == nil {
-			return rel, true
 		}
 	}
 	return first, first != ""
@@ -306,7 +353,7 @@ func parseReport(path, root string) (LineHits, error) {
 		return nil, err
 	}
 	if strings.EqualFold(filepath.Ext(path), ".xml") {
-		return ParseCobertura(bytes.NewReader(src), root)
+		return parseCobertura(bytes.NewReader(src), root, filepath.Dir(path))
 	}
 	if !lcovRecord.Match(src) {
 		return nil, errNoRecord
