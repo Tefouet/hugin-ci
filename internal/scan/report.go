@@ -243,7 +243,7 @@ type htmlData struct {
 func WriteHTML(w io.Writer, r Result) error {
 	tm, err := template.New("report").Funcs(template.FuncMap{
 		"t":        func(k string, a ...any) string { return i18n.T(k, a...) },
-		"f0":       func(v float64) string { return fmt.Sprintf("%.0f", v) },
+		"f0":       wholeNumber,
 		"f1":       func(v float64) string { return fmt.Sprintf("%.1f", v) },
 		"sign":     func(v float64) string { return fmt.Sprintf("%+.1f", v) },
 		"ms":       func(d time.Duration) string { return d.Round(100 * time.Millisecond).String() },
@@ -253,7 +253,7 @@ func WriteHTML(w io.Writer, r Result) error {
 			return i18n.T("scan.html.status." + statusString(s))
 		},
 		"failed":  func(s checks.Status) bool { return s == checks.Failed },
-		"part":    func(n string) string { return i18n.T("scan.html.part." + n) },
+		"part":    partLabel,
 		"formula": func(n string) string { return i18n.T("scan.html.formula." + n) },
 		"langs": func(l []string) string {
 			s := ""

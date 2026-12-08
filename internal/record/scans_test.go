@@ -1,8 +1,11 @@
 package record
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -119,5 +122,54 @@ func TestScanNullScore(t *testing.T) {
 	r, ok, err := s.LastScan("p", "x")
 	if err != nil || !ok || r.Score != nil {
 		t.Fatalf("got %+v %v %v", r, ok, err)
+	}
+}
+
+func TestScansOrderAllProfiles(t *testing.T) {
+	s, _ := openScanStore(t)
+	at := time.Unix(120, 0)
+	for _, row := range []ScanRow{
+		{ID: "first", Project: "p", Profile: "release", At: at},
+		{ID: "second", Project: "p", Profile: "quick", At: at},
+		{ID: "older", Project: "p", Profile: "full", At: at.Add(-time.Second)},
+		{ID: "other", Project: "q", Profile: "quick", At: at.Add(time.Minute)},
+	} {
+		if err := s.AddScan(row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for limit, want := range map[int][]string{2: {"second", "first"}, 100: {"second", "first", "older"}} {
+		rows, err := s.Scans("p", limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, row := range rows {
+			ids = append(ids, row.ID)
+		}
+		if !slices.Equal(ids, want) {
+			t.Errorf("limit %d: got %v, want %v", limit, ids, want)
+		}
+	}
+}
+
+func TestScanByID(t *testing.T) {
+	s, _ := openScanStore(t)
+	score := 0.0
+	for _, want := range []ScanRow{
+		{ID: "scored", Project: "p", Profile: "full", At: time.Unix(120, 0), Commit: "abc",
+			Score: &score, Parts: "[]", TodoTotal: 3, HTMLPath: "report.html", JSONPath: "report.json"},
+		{ID: "empty", Project: "p", Profile: "quick", At: time.Unix(130, 0)},
+	} {
+		if err := s.AddScan(want); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Scan(want.ID)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("Scan(%q) = %+v, %v; want %+v", want.ID, got, err, want)
+		}
+	}
+	if _, err := s.Scan("missing"); !errors.Is(err, ErrNoScan) {
+		t.Fatalf("unknown scan: %v", err)
 	}
 }

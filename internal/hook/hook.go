@@ -534,30 +534,12 @@ func openHistory(e Env, m record.Meta) *history {
 		return h
 	}
 	if e.IDFile != "" {
-		if err := writeRunID(e.IDFile, r.ID); err != nil {
+		if err := record.WriteIDFile(e.IDFile, r.ID); err != nil {
 			fmt.Fprintln(e.Stderr, i18n.T("verify.warn.idfile", err))
 		}
 	}
 	h.store, h.run = s, r
 	return h
-}
-
-// Replace an existing file with a private one, publishing only a complete ID.
-func writeRunID(path, id string) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".hugin-run-id-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = f.WriteString(id + "\n")
-	closeErr := f.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	return os.Rename(f.Name(), path)
 }
 
 func (h *history) warn(err error) {

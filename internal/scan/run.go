@@ -39,6 +39,7 @@ func ValidProfile(p string) bool {
 
 // Options are the inputs of one scan besides the repository and config.
 type Options struct {
+	IDFile   string                       // when set, publish the stored scan ID here before pruning
 	Profile  string                       // quick, full or release
 	Out      string                       // when set, write report.html/json here instead of the data dir
 	Now      time.Time                    // scan time; zero means time.Now()
@@ -159,7 +160,14 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 		if o.Out == "" {
 			row.HTMLPath, row.JSONPath = htmlPath, jsonPath
 		}
-		if err := store.AddScan(row); err != nil {
+		err := store.AddScanAndNotify(row, func() {
+			if o.IDFile != "" {
+				if err := record.WriteIDFile(o.IDFile, row.ID); err != nil {
+					res.NotRun = append(res.NotRun, i18n.T("scan.notrun.idfile", err))
+				}
+			}
+		})
+		if err != nil {
 			// The reports are written: only the summary can still say it.
 			res.NotRun = append(res.NotRun, i18n.T("scan.notrun.history.save", err))
 		}

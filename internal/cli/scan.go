@@ -25,26 +25,28 @@ const summaryHotspots = 5
 var openReport = openWithOS
 
 func newScanCmd() *cobra.Command {
-	var profile, out string
+	var profile, out, idFile string
 	var open bool
 	c := &cobra.Command{
 		Use:   "scan",
 		Short: i18n.T("scan.short"),
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return codeErr(runScan(cmd, profile, cmd.Flags().Changed("profile"), out, open))
+			return codeErr(runScan(cmd, profile, cmd.Flags().Changed("profile"), out, idFile, open))
 		},
 	}
 	c.Flags().StringVar(&profile, "profile", "", i18n.T("scan.flag.profile"))
 	c.Flags().StringVar(&out, "out", "", i18n.T("scan.flag.out"))
 	c.Flags().BoolVar(&open, "open", false, i18n.T("scan.flag.open"))
+	c.Flags().StringVar(&idFile, "id-file", "", "")
+	_ = c.Flags().MarkHidden("id-file")
 	return c
 }
 
 // runScan returns 0 on success and 1 when hugin-ci itself fails: an unknown
 // profile, not a Git repository, an unreadable config or unwritable reports.
 // What the scan finds never changes the exit code.
-func runScan(cmd *cobra.Command, profile string, profileSet bool, out string, open bool) int {
+func runScan(cmd *cobra.Command, profile string, profileSet bool, out, idFile string, open bool) int {
 	stdout, stderr := cmd.OutOrStdout(), cmd.ErrOrStderr()
 	if profileSet && !scan.ValidProfile(profile) {
 		fmt.Fprintln(stderr, i18n.T("scan.err.profile", profile))
@@ -86,7 +88,7 @@ func runScan(cmd *cobra.Command, profile string, profileSet bool, out string, op
 		}
 	}
 	res, htmlPath, err := scan.Run(ctx, repo, cfg, store, dataDir, scan.Options{
-		Profile: profile, Out: out, LookPath: exec.LookPath,
+		Profile: profile, Out: out, IDFile: idFile, LookPath: exec.LookPath,
 		Env: checks.CleanEnv(os.Environ()), Log: stdout,
 	})
 	if err != nil {
