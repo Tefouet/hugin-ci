@@ -30,6 +30,14 @@ type Config struct {
 	Timeout  time.Duration       // per-check timeout, default 15m
 	Quality  Quality             // quality gate thresholds
 	Budgets  Budgets             // size and duration budgets
+	Scan     Scan                `json:"-"` // hugin-ci scan settings; never part of Hash
+}
+
+// Scan holds the settings of the scan command.
+type Scan struct {
+	Period   time.Duration // history window, default 182 days
+	Hotspots int           // number of hotspots listed, default 10
+	Profile  string        // "quick" (default) | "full" | "release"
 }
 
 // Quality holds the quality gate thresholds. A zero threshold disables its rule.
@@ -81,6 +89,11 @@ type fileConfig struct {
 			Max  string `yaml:"max"`
 		} `yaml:"files"`
 	} `yaml:"budgets"`
+	Scan *struct {
+		Period   *string `yaml:"period"`
+		Hotspots *int    `yaml:"hotspots"`
+		Profile  *string `yaml:"profile"`
+	} `yaml:"scan"`
 }
 
 func defaults() Config {
@@ -90,6 +103,7 @@ func defaults() Config {
 		Disabled: map[string]bool{},
 		Commands: map[string][]string{},
 		Timeout:  15 * time.Minute,
+		Scan:     Scan{Period: 182 * 24 * time.Hour, Hotspots: 10, Profile: "quick"},
 		Quality: Quality{
 			Coverage:    80,
 			Complexity:  12,
@@ -217,7 +231,53 @@ func apply(cfg *Config, path string) error {
 			cfg.Budgets.Files = files
 		}
 	}
+	if fc.Scan != nil {
+		sc := fc.Scan
+		if sc.Period != nil {
+			d, err := ParsePeriod(*sc.Period)
+			if err != nil {
+				return errors.New(i18n.T("config.err.quality", path, "scan.period", *sc.Period))
+			}
+			cfg.Scan.Period = d
+		}
+		if sc.Hotspots != nil {
+			if *sc.Hotspots < 1 {
+				return errors.New(i18n.T("config.err.quality", path, "scan.hotspots", strconv.Itoa(*sc.Hotspots)))
+			}
+			cfg.Scan.Hotspots = *sc.Hotspots
+		}
+		if sc.Profile != nil {
+			switch v := *sc.Profile; v {
+			case "quick", "full", "release":
+				cfg.Scan.Profile = v
+			default:
+				return errors.New(i18n.T("config.err.quality", path, "scan.profile", v))
+			}
+		}
+	}
 	return nil
+}
+
+// ParsePeriod reads a scan period: N followed by d (days), w (weeks), mo
+// (30-day months) or y (365-day years), with N >= 1.
+func ParsePeriod(s string) (time.Duration, error) {
+	day := 24 * time.Hour
+	units := []struct {
+		suffix string
+		d      time.Duration
+	}{{"mo", 30 * day}, {"d", day}, {"w", 7 * day}, {"y", 365 * day}}
+	for _, u := range units {
+		num, ok := strings.CutSuffix(s, u.suffix)
+		if !ok {
+			continue
+		}
+		n, err := strconv.Atoi(num)
+		if err != nil || n < 1 || num != strconv.Itoa(n) {
+			break
+		}
+		return time.Duration(n) * u.d, nil
+	}
+	return 0, errors.New("invalid period")
 }
 
 // applyQuality validates and applies the numeric thresholds.
