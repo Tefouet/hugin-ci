@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -120,10 +121,31 @@ func ignored(p string, globs []string) bool {
 	return false
 }
 
-// contentKey identifies the pushed content, accepted.json excluded.
+// ContentKey identifies the pushed content for coverage and budget
+// exceptions: the working-tree fingerprint without .hugin-ci/accepted.json
+// and without the coverage reports (the default paths and q.CoverageReports),
+// which are regenerated with new bytes on every run. Evaluate and accept must
+// both use it so that a recorded exception matches the next run.
+func ContentKey(ctx context.Context, r gitx.Repo, q config.Quality) (string, error) {
+	return fingerprint.Worktree(ctx, r, "accept", keyExcludes(r.Root, q)...)
+}
+
+// keyExcludes lists, as repo-relative slash paths, the files left out of the
+// content key. Report paths outside the repository are dropped.
+func keyExcludes(root string, q config.Quality) []string {
+	ex := []string{AcceptedPath}
+	for _, p := range append(append([]string{}, defaultReports...), q.CoverageReports...) {
+		if rel, ok := relToRoot(root, p); ok && !slices.Contains(ex, rel) {
+			ex = append(ex, rel)
+		}
+	}
+	return ex
+}
+
+// contentKey is ContentKey, computed on first use.
 func (e *evaluation) contentKey() (string, error) {
 	if e.key == "" {
-		k, err := fingerprint.Worktree(e.ctx, e.in.Repo, "accept", AcceptedPath)
+		k, err := ContentKey(e.ctx, e.in.Repo, e.in.Config.Quality)
 		if err != nil {
 			return "", err
 		}
