@@ -39,8 +39,16 @@ func TestChildEnvFallback(t *testing.T) {
 	if got := ChildEnv(base, "", false, "/home/me"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("fallback = %v", got)
 	}
-	if got := ChildEnv(base, "/login/bin", true, "/home/me"); !reflect.DeepEqual(got, []string{"A=b", "PATH=/login/bin"}) {
+	// A login PATH replaces the inherited one and keeps its order; the install
+	// directories it lacks still come last (a login shell skips ~/.zshrc).
+	login := []string{"A=b", "PATH=/login/bin:/opt/homebrew/bin:/usr/local/bin:/home/me/go/bin:/home/me/.cargo/bin"}
+	if got := ChildEnv(base, "/login/bin", true, "/home/me"); !reflect.DeepEqual(got, login) {
 		t.Fatalf("login = %v", got)
+	}
+	// Directories the login PATH already lists keep their place.
+	if got := ChildEnv(base, "/home/me/go/bin:/login/bin", true, "/home/me"); !reflect.DeepEqual(got,
+		[]string{"A=b", "PATH=/home/me/go/bin:/login/bin:/opt/homebrew/bin:/usr/local/bin:/home/me/.cargo/bin"}) {
+		t.Fatalf("login with go/bin = %v", got)
 	}
 	if base[1] != "PATH=/bin:/usr/local/bin" {
 		t.Fatal("mutated base environment")
