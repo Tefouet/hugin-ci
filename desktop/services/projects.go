@@ -16,6 +16,7 @@ import (
 type Settings struct {
 	Projects []string `json:"projects"`
 	CLI      string   `json:"cli,omitempty"`
+	Last     string   `json:"last,omitempty"`
 }
 
 type Projects struct {
@@ -64,6 +65,30 @@ func (p *Projects) CLI() string {
 	return s.CLI
 }
 
+func (p *Projects) LastProject() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, _ := p.read()
+	return s.Last
+}
+
+func (p *Projects) SetLastProject(root string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, err := p.read()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(s.Projects, root) {
+		return errors.New(i18n.T("app.err.unknownproject"))
+	}
+	if s.Last == root {
+		return nil
+	}
+	s.Last = root
+	return p.save(s)
+}
+
 func (p *Projects) Add(dir string) (string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -101,6 +126,9 @@ func (p *Projects) Remove(root string) error {
 		return nil
 	}
 	s.Projects = slices.Delete(s.Projects, i, i+1)
+	if s.Last == root {
+		s.Last = ""
+	}
 	return p.save(s)
 }
 

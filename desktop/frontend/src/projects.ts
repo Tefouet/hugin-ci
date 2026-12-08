@@ -29,6 +29,7 @@ export function projectsView(panel: HTMLElement, canStop: boolean) {
     const { Root, Name, CLIFound, Launch } = project;
     const node = el("article", "card");
     node.append(el("h2", "", Name), el("code", "root-path", Root));
+    if (Launch.Active) node.append(notice(t("app.project.active", [Launch.Kind, Launch.File].filter(Boolean).join(" "))));
     const actions = el("div", "actions");
     const run = button(t("app.tray.run"), () => void act(run, () => App.RunCheck(Root)), "primary");
     run.disabled = !CLIFound || Launch.Active;

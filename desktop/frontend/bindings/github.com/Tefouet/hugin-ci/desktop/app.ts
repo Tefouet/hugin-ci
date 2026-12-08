@@ -36,6 +36,10 @@ export function HistoryPage(result: string, search: string, after: record$0.Curs
     });
 }
 
+export function LastProject(): $CancellablePromise<string> {
+    return $Call.ByID(1354314362);
+}
+
 export function Live(): $CancellablePromise<services$0.LiveState> {
     return $Call.ByID(402895479).then(($result: any) => {
         return $$createType2($result);
@@ -48,9 +52,19 @@ export function Log(id: string, offset: number): $CancellablePromise<services$0.
     });
 }
 
+export function OpenReport(id: string): $CancellablePromise<void> {
+    return $Call.ByID(802670751, id);
+}
+
 export function Projects(): $CancellablePromise<$models.ProjectView[]> {
     return $Call.ByID(2386848479).then(($result: any) => {
         return $$createType5($result);
+    });
+}
+
+export function Quality(root: string): $CancellablePromise<services$0.QualityView> {
+    return $Call.ByID(2813411086, root).then(($result: any) => {
+        return $$createType6($result);
     });
 }
 
@@ -62,13 +76,35 @@ export function RunCheck(root: string): $CancellablePromise<void> {
     return $Call.ByID(2821331122, root);
 }
 
+export function RunScan(root: string): $CancellablePromise<void> {
+    return $Call.ByID(3716986839, root);
+}
+
+export function RunWorkflow(root: string, file: string, event: string): $CancellablePromise<void> {
+    return $Call.ByID(3889876595, root, file, event);
+}
+
+export function SetLastProject(root: string): $CancellablePromise<void> {
+    return $Call.ByID(408447224, root);
+}
+
 export function StopCheck(root: string): $CancellablePromise<void> {
     return $Call.ByID(982986351, root);
 }
 
 export function Strings(): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(44296233).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
+    });
+}
+
+export function WorkflowRun(root: string, file: string): $CancellablePromise<string> {
+    return $Call.ByID(4164388965, root, file);
+}
+
+export function Workflows(root: string): $CancellablePromise<services$0.WorkflowsView> {
+    return $Call.ByID(1215623801, root).then(($result: any) => {
+        return $$createType8($result);
     });
 }
 
@@ -79,4 +115,6 @@ const $$createType2 = services$0.LiveState.createFrom;
 const $$createType3 = services$0.LogChunk.createFrom;
 const $$createType4 = $models.ProjectView.createFrom;
 const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = $Create.Map($Create.Any, $Create.Any);
+const $$createType6 = services$0.QualityView.createFrom;
+const $$createType7 = $Create.Map($Create.Any, $Create.Any);
+const $$createType8 = services$0.WorkflowsView.createFrom;
