@@ -102,7 +102,7 @@ déjà trop complexe qui n'empire pas passe, et un bloc déjà dupliqué aussi.
 
 | Règle | Bloque quand | Défaut | Outil |
 |---|---|---|---|
-| Couverture | les lignes modifiées sont couvertes sous le seuil | 80 % | Go : intégré (hugin-ci ajoute `-coverprofile` à `go test`, dans un dossier temporaire hors du dépôt). Autres langages : un rapport existant, `coverage/lcov.info`, `lcov.info`, `coverage.xml`, `cobertura.xml` ou `coverage/cobertura-coverage.xml`, ou les fichiers de `quality.coverage_reports`. Un rapport plus ancien que l'exécution est ignoré. |
+| Couverture | les lignes modifiées sont couvertes sous le seuil | 80 % | Go : intégré (hugin-ci ajoute `-coverprofile` à `go test`, dans un dossier temporaire hors du dépôt). Autres langages : un rapport existant, `coverage/lcov.info`, `lcov.info`, `coverage.xml`, `cobertura.xml` ou `coverage/cobertura-coverage.xml`, ou les fichiers de `quality.coverage_reports`. Un rapport plus ancien que l'exécution, illisible, ou configuré mais absent n'est pas utilisé : la couverture est alors *non exécutée*, avec ce rapport nommé, même si un autre rapport a été chargé. |
 | Complexité | une fonction modifiée dépasse la complexité cyclomatique | 12 | Go : intégré. Autres langages : [lizard](https://github.com/terryyin/lizard) |
 | Duplication | un bloc de code modifié en duplique un autre | 50 jetons | intégré |
 | Code mort | un nouvel élément inutilisé est déclaré sur une ligne modifiée | activé | Go : `deadcode`. JS/TS : `knip`, en dépendance de développement du projet. Python : `vulture` |

@@ -159,6 +159,8 @@
   "logs.err.read": "cannot read the log of run %s: %v",
   "quality.coverage.none": "no coverage report found",
   "quality.coverage.stale": "coverage report %s is older than this run, ignored",
+  "quality.coverage.missing": "configured coverage report %s not found",
+  "quality.coverage.unparsable": "coverage report %s cannot be read: %v",
   "quality.title": "Quality gate",
   "quality.skipped.ref": "quality gate not run: branch not checked out (%s)",
   "quality.skipped.reason": "branch not checked out: %s",

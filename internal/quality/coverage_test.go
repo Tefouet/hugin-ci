@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Tefouet/hugin-ci/internal/checks"
+	"github.com/Tefouet/hugin-ci/internal/i18n"
 )
 
 func fixture(t *testing.T, name string) *os.File {
@@ -122,6 +123,7 @@ func writeFile(t *testing.T, path, content string) {
 }
 
 func TestLoadCoverageStaleReport(t *testing.T) {
+	i18n.Init("en")
 	root, art := t.TempDir(), t.TempDir()
 	p := filepath.Join(root, "lcov.info")
 	writeFile(t, p, "SF:a.ts\nDA:1,1\nend_of_record\n")
@@ -129,16 +131,16 @@ func TestLoadCoverageStaleReport(t *testing.T) {
 	if err := os.Chtimes(p, old, old); err != nil {
 		t.Fatal(err)
 	}
-	_, ok, reason := LoadCoverage(root, art, nil, time.Now())
-	if ok || reason == "" {
-		t.Errorf("ok=%v reason=%q", ok, reason)
+	_, ok, reasons := LoadCoverage(root, art, nil, time.Now())
+	if ok || len(reasons) != 1 || !strings.Contains(reasons[0], "lcov.info") {
+		t.Errorf("ok=%v reasons=%q", ok, reasons)
 	}
 }
 
 func TestLoadCoverageMissingGoProfile(t *testing.T) {
-	_, ok, reason := LoadCoverage(t.TempDir(), t.TempDir(), nil, time.Now())
-	if ok || reason == "" {
-		t.Errorf("ok=%v reason=%q", ok, reason)
+	_, ok, reasons := LoadCoverage(t.TempDir(), t.TempDir(), nil, time.Now())
+	if ok || len(reasons) != 1 {
+		t.Errorf("ok=%v reasons=%q", ok, reasons)
 	}
 }
 
@@ -197,5 +199,73 @@ func TestLoadCoverageGoProfileWithoutModuleSkipped(t *testing.T) {
 	hits, ok, _ := LoadCoverage(root, art, nil, time.Now().Add(-time.Minute))
 	if !ok || len(hits) != 1 || !hits["a.ts"][1] {
 		t.Errorf("ok=%v hits=%v", ok, hits)
+	}
+}
+
+// goProfileRoot is a Go module whose profile in art covers a.go:1.
+func goProfileRoot(t *testing.T) (root, art string) {
+	t.Helper()
+	root, art = t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(root, "go.mod"), "module example.com/m\n")
+	writeFile(t, filepath.Join(art, checks.GoCoverFile), "mode: set\nexample.com/m/a.go:1.1,1.9 1 1\n")
+	return root, art
+}
+
+func TestLoadCoverageStaleSecondReportReported(t *testing.T) {
+	i18n.Init("en")
+	root, art := goProfileRoot(t)
+	p := filepath.Join(root, "coverage", "lcov.info")
+	writeFile(t, p, "SF:a.ts\nDA:1,0\nend_of_record\n")
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(p, old, old); err != nil {
+		t.Fatal(err)
+	}
+	hits, ok, reasons := LoadCoverage(root, art, nil, time.Now().Add(-time.Minute))
+	if !ok || !hits["a.go"][1] || hits["a.ts"] != nil {
+		t.Fatalf("ok=%v hits=%v", ok, hits)
+	}
+	if len(reasons) != 1 || !strings.Contains(reasons[0], "coverage/lcov.info") {
+		t.Errorf("reasons = %q, want the stale report named", reasons)
+	}
+}
+
+func TestLoadCoverageUnparsableReports(t *testing.T) {
+	i18n.Init("en")
+	for name, tc := range map[string]struct{ file, body string }{
+		"lcov without record": {"js/lcov.info", "<html>not a report</html>\n"},
+		"broken cobertura":    {"py/cov.xml", "<coverage><packages>"},
+		"other xml":           {"py/cov.xml", "<testsuites/>"},
+		"empty lcov":          {"js/lcov.info", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, art := goProfileRoot(t)
+			writeFile(t, filepath.Join(root, tc.file), tc.body)
+			hits, ok, reasons := LoadCoverage(root, art, []string{tc.file}, time.Now().Add(-time.Minute))
+			if !ok || !hits["a.go"][1] {
+				t.Fatalf("ok=%v hits=%v", ok, hits)
+			}
+			if len(reasons) != 1 || !strings.Contains(reasons[0], tc.file) {
+				t.Errorf("reasons = %q, want the unparsable report named", reasons)
+			}
+		})
+	}
+}
+
+func TestLoadCoverageMissingConfiguredReport(t *testing.T) {
+	i18n.Init("en")
+	root, art := goProfileRoot(t)
+	_, ok, reasons := LoadCoverage(root, art, []string{"js/lcov.info"}, time.Now().Add(-time.Minute))
+	if !ok || len(reasons) != 1 || !strings.Contains(reasons[0], "js/lcov.info") {
+		t.Errorf("ok=%v reasons=%q", ok, reasons)
+	}
+}
+
+func TestLoadCoverageUnparsableOnlyReportNamed(t *testing.T) {
+	i18n.Init("en")
+	root, art := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(root, "cov.xml"), "not xml")
+	_, ok, reasons := LoadCoverage(root, art, []string{"cov.xml"}, time.Now().Add(-time.Minute))
+	if ok || len(reasons) != 1 || !strings.Contains(reasons[0], "cov.xml") {
+		t.Errorf("ok=%v reasons=%q (must name the file, not \"no report\")", ok, reasons)
 	}
 }

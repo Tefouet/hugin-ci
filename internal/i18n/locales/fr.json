@@ -159,6 +159,8 @@
   "logs.err.read": "impossible de lire le journal de l'exécution %s : %v",
   "quality.coverage.none": "aucun rapport de couverture trouvé",
   "quality.coverage.stale": "le rapport de couverture %s est antérieur à cette exécution, ignoré",
+  "quality.coverage.missing": "rapport de couverture configuré %s introuvable",
+  "quality.coverage.unparsable": "rapport de couverture %s illisible : %v",
   "quality.title": "Barrière qualité",
   "quality.skipped.ref": "barrière qualité non exécutée : branche non extraite (%s)",
   "quality.skipped.reason": "branche non extraite : %s",

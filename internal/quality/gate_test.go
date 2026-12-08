@@ -372,6 +372,65 @@ func coverageFixture(extra string) string {
 	return "TN:" + extra + "\nSF:a.go\nDA:4,0\nDA:5,1\nend_of_record\n"
 }
 
+func TestGateCoverageBadSecondReportNotRun(t *testing.T) {
+	// Go + JS: the Go profile covers every changed Go line. A JS report that
+	// is stale or unreadable must not leave the gate Passed: it is named, the
+	// gate is NotRun and coverage is unmeasured (accept keeps its exceptions).
+	i18n.Init("en")
+	for name, tc := range map[string]struct {
+		reports []string
+		file    string
+		body    string
+		stale   bool
+		want    string
+	}{
+		"control: fresh":        {nil, "coverage/lcov.info", "SF:a.go\nDA:4,1\nend_of_record\n", false, ""},
+		"stale default":         {nil, "coverage/lcov.info", "SF:web/x.js\nDA:1,0\nend_of_record\n", true, "coverage report coverage/lcov.info is older than this run"},
+		"unparsable configured": {[]string{"web/cov.xml"}, "web/cov.xml", "<coverage><broken", false, "coverage report web/cov.xml cannot be read"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := degraded(t)
+			in.Config.Quality = config.Quality{Coverage: 80, CoverageReports: tc.reports}
+			testutil.Write(t, in.Repo.Root, map[string]string{"go.mod": "module example.com/a\n", tc.file: tc.body})
+			testutil.Write(t, in.Artifacts, map[string]string{checks.GoCoverFile: "mode: set\nexample.com/a/a.go:1.1,200.1 1 1\n"})
+			if tc.stale {
+				old := time.Now().Add(-time.Hour)
+				if err := os.Chtimes(filepath.Join(in.Repo.Root, filepath.FromSlash(tc.file)), old, old); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var rep quality.Report
+			var out bytes.Buffer
+			o := quality.Gate(in, &rep).Run(ctx, &out)
+			if tc.want == "" {
+				if o.Status != checks.Passed || len(rep.Unmeasured) != 0 {
+					t.Fatalf("outcome = %+v, report = %+v\n%s", o, rep, &out)
+				}
+				return
+			}
+			if o.Status != checks.NotRun || !strings.Contains(o.Reason, tc.want) {
+				t.Fatalf("outcome = %+v, want NotRun naming %q\n%s", o, tc.want, &out)
+			}
+			if want := []quality.Scope{{Rule: "coverage"}}; !reflect.DeepEqual(rep.Unmeasured, want) {
+				t.Errorf("Unmeasured = %+v, want %+v", rep.Unmeasured, want)
+			}
+		})
+	}
+}
+
+func TestEvaluateCoverageBadReportStillMeasuresTheOthers(t *testing.T) {
+	// The Go profile leaves a changed line uncovered: that violation is real
+	// and reported next to the reason for the unusable report.
+	in := degraded(t)
+	in.Config.Quality = config.Quality{Coverage: 80, CoverageReports: []string{"web/lcov.info"}}
+	testutil.Write(t, in.Repo.Root, map[string]string{"go.mod": "module example.com/a\n", "web/lcov.info": "garbage\n"})
+	testutil.Write(t, in.Artifacts, map[string]string{checks.GoCoverFile: "mode: set\nexample.com/a/a.go:1.1,200.1 1 0\n"})
+	rep := evaluate(t, in)
+	if got := rules(rep.Violations); len(got) != 1 || got[0] != "coverage" || len(rep.NotRun) != 1 {
+		t.Fatalf("violations = %+v, NotRun = %q", rep.Violations, rep.NotRun)
+	}
+}
+
 func TestGateDeadcodeNotApplicableToLibrary(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script tool")

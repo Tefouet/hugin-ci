@@ -172,10 +172,19 @@ func (e *evaluation) path(rel string) string {
 
 func (e *evaluation) coverage(changed map[string][]int) error {
 	q := e.in.Config.Quality
-	hits, ok, reason := LoadCoverage(e.in.Repo.Root, e.in.Artifacts, q.CoverageReports, e.in.Started)
+	hits, ok, reasons := LoadCoverage(e.in.Repo.Root, e.in.Artifacts, q.CoverageReports, e.in.Started)
+	for _, r := range reasons {
+		e.notRun = append(e.notRun, i18n.T("quality.notrun.coverage", r))
+	}
+	// A report that could not be used leaves the lines it instruments
+	// unmeasured, and which lines those are is unknown: the rule is
+	// unmeasured as a whole (its exceptions are keyed on content, not on
+	// files), so accept keeps the coverage exceptions. The reports that did
+	// load are still measured: their violations are real.
+	if len(reasons) > 0 {
+		e.unmeasured("coverage", "")
+	}
 	if !ok {
-		e.notRun = append(e.notRun, i18n.T("quality.notrun.coverage", reason))
-		e.unmeas = append(e.unmeas, Scope{Rule: "coverage"})
 		return nil
 	}
 	res := ChangedCoverage(changed, hits)
