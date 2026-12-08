@@ -105,24 +105,59 @@ déjà trop complexe qui n'empire pas passe, et un bloc déjà dupliqué aussi.
 | Couverture | les lignes modifiées sont couvertes sous le seuil | 80 % | Go : intégré (hugin-ci ajoute `-coverprofile` à `go test`, dans un dossier temporaire hors du dépôt). Autres langages : un rapport existant, `coverage/lcov.info`, `lcov.info`, `coverage.xml`, `cobertura.xml` ou `coverage/cobertura-coverage.xml`, ou les fichiers de `quality.coverage_reports`. Un rapport plus ancien que l'exécution, illisible, ou configuré mais absent n'est pas utilisé : la couverture est alors *non exécutée*, avec ce rapport nommé, même si un autre rapport a été chargé. |
 | Complexité | une fonction modifiée dépasse la complexité cyclomatique | 12 | Go : intégré. Autres langages : [lizard](https://github.com/terryyin/lizard) |
 | Duplication | un bloc de code modifié en duplique un autre | 50 jetons | intégré |
-| Code mort | un nouvel élément inutilisé est déclaré sur une ligne modifiée | activé | Go : `deadcode`. JS/TS : `knip`, en dépendance de développement du projet. Python : `vulture` |
+| Code mort | une ligne modifiée tombe sur un élément inutilisé (Go : n'importe où dans le corps d'une fonction ou méthode inutilisée) | activé | Go : `deadcode`. JS/TS : `knip`, en dépendance de développement du projet. Python : `vulture` |
 | Budgets | un budget de fichiers ou de durée des tests est dépassé | aucun | intégré |
 
 Un échec indique `fichier:ligne`, le symbole, la valeur mesurée et le seuil,
 puis comment corriger ou lancer `hugin-ci accept`.
 
+**Code mort.** En Go, une modification n'importe où dans une fonction ou une
+méthode inutilisée compte, pas seulement sur sa ligne de déclaration.
+`deadcode` ne signale que les fonctions et les méthodes : les types, var et
+const Go inutilisés ne sont pas vérifiés. Il mesure ce qui est atteignable
+depuis une fonction `main`, donc il ne s'applique qu'à un module qui a un
+`package main` (un fichier suivi, hors test et hors `testdata`) ; dans une
+bibliothèque Go, la barrière qualité indique que le code mort Go n'est pas
+mesuré, sans le marquer *non exécuté* ni demander l'outil. Les éléments JS/TS et Python ne comptent que sur leur ligne
+de déclaration. Un élément devenu mort parce que son dernier appelant a été
+supprimé ailleurs n'est pas détecté, puisque l'élément lui-même n'a pas changé.
+
+**Nouveaux fichiers sans test.** Un fichier source JS/TS ou Python modifié
+qu'aucun rapport de couverture chargé ne mentionne n'a jamais été mesuré : ses
+lignes de code comptent comme non couvertes au lieu d'être ignorées par la
+barrière qualité. Un fichier qu'un rapport nomme sans ligne instrumentée
+(TypeScript de types seuls, Python réduit à des docstrings) est connu, pas non
+testé, et les fichiers `.d.ts` ne comptent jamais. La règle ne s'applique que
+si un rapport de ce langage est chargé et que tous les rapports le sont : si
+un rapport est inutilisable (périmé, absent, illisible), elle est ignorée et
+ce rapport est nommé comme *non exécuté*. Elle ne s'applique jamais à Go (un
+profil Go liste déjà les paquets sans test à 0 %), aux fichiers de test
+(`*.test.*`, `*.spec.*`, `test_*.py`, `*_test.py`, ou un dossier `test`,
+`tests` ou `__tests__`) ni aux chemins de `quality.ignore`. Listez dans
+`quality.ignore` les fichiers qu'un outil de couverture exclut volontairement.
+Un chemin relatif d'un rapport (un chemin `SF:` lcov ou une `<source>`
+Cobertura) est cherché dans le dossier du rapport, puis dans chaque dossier
+parent jusqu'à la racine du dépôt ; le premier où le fichier existe l'emporte,
+et à défaut c'est la racine. Ainsi `web/coverage/lcov.info` écrit par Jest ou
+Vitest lancé dans `web/` (`SF:src/a.js`) mesure `web/src/a.js`.
+
 **Ce que « modifié » veut dire.** Le diff va d'une base à l'**arbre de
 travail**. La base est la première de ces valeurs :
 
 1. le sha que le dépôt distant possède déjà pour la branche poussée, si ce
-   commit existe en local. `hugin-ci verify` et `hugin-ci accept` ne poussent
+   commit existe en local et est un ancêtre de `HEAD`. `hugin-ci verify` et `hugin-ci accept` ne poussent
    rien : ils prennent sa copie locale, la branche de suivi distante que
    `git push` mettrait à jour (`@{push}`), sinon la branche amont
    (`@{upstream}`) si elle est un ancêtre de `HEAD`. Ils mesurent alors depuis
    la même base que le push (à la date de votre dernier fetch) ;
 2. le merge-base de `HEAD` avec `origin/HEAD`, puis `origin/main`, puis
-   `origin/master` (le premier qui existe) ;
-3. aucune base : les seuils absolus s'appliquent alors à tout le code.
+   `origin/master` (le premier qui existe). Après un rebase suivi d'un
+   force-push, l'ancien sommet distant n'est plus un ancêtre de `HEAD` : ce
+   point de bifurcation est utilisé et les commits de main ne sont pas
+   comptés comme les vôtres ;
+3. le merge-base de `HEAD` avec ce sha distant, s'il n'existe aucune
+   référence `origin` à comparer ;
+4. aucune base : les seuils absolus s'appliquent alors à tout le code.
 
 La barrière ne s'applique qu'à la référence poussée qui correspond à `HEAD`.
 Toute autre référence poussée affiche « barrière qualité non exécutée :
@@ -132,7 +167,8 @@ fichiers qui correspondent à `quality.ignore` sont écartés (par défaut :
 
 **Outils facultatifs.** hugin-ci n'installe rien. `hugin-ci doctor` suggère
 les outils qui s'appliquent au dépôt : `pipx install lizard`,
-`go install golang.org/x/tools/cmd/deadcode@latest`,
+`go install golang.org/x/tools/cmd/deadcode@latest` (seulement pour un module
+Go qui a un `package main`),
 `npm install --save-dev knip`, `pipx install vulture`.
 
 **« Non exécuté » et `strict`.** Un outil ou un rapport absent (pas de lizard
@@ -162,9 +198,14 @@ clé et la valeur acceptée :
   `accepted.json`), donc l'exception ne vaut que pour ce contenu exact.
 
 Une exception cesse de s'appliquer dès que la valeur mesurée est pire que la
-valeur acceptée. `accept` retire les entrées qui ne s'appliquent plus, mais
+valeur acceptée (sauf le temps des tests, qui a une marge de 10 % : voir
+plus bas). `accept` retire les entrées qui ne s'appliquent plus, mais
 garde celles d'une règle que cette machine n'a pas pu mesurer (un outil
 absent). Il refuse d'écrire si un autre contrôle échoue.
+
+Le budget de temps des tests a une marge de 10 % : un temps jusqu'à 10 % au-dessus
+de la valeur acceptée reste accepté, pour que la variation normale du temps ne
+bloque pas à nouveau le push.
 
 ### Configuration
 
@@ -187,6 +228,121 @@ budgets:
 
 `disable: [quality]` désactive toute la barrière, et `HUGIN_CI_SKIP=1` la saute
 avec les autres contrôles (voir Contournement).
+
+## Scan
+
+```sh
+hugin-ci scan                     # profil quick, rapport dans le dossier de données
+hugin-ci scan --profile full      # lance aussi les contrôles du projet
+hugin-ci scan --out ~/hugin-report --open   # rapport hors du dépôt, puis l'ouvrir
+```
+
+La barrière du push ne regarde que les lignes modifiées. `hugin-ci scan` en
+est l'autre moitié : une vue à la demande de tout le projet (fichiers suivis,
+moins `quality.ignore`), les fichiers les plus risqués d'abord, avec un score
+de 0 à 100 et sa tendance.
+
+**Il ne bloque jamais.** Aucun hook ne l'appelle, et ce qu'il trouve ne change
+jamais son code de sortie : il sort avec 0, ou 1 seulement quand hugin-ci
+lui-même échoue (profil inconnu, pas un dépôt Git, configuration invalide,
+rapports impossibles à écrire). Il n'écrit rien dans le dépôt, hormis ce
+qu'écrivent les commandes du projet lui-même en `full` et `release`.
+
+### Profils
+
+| Profil | Exécute |
+|---|---|
+| `quick` (défaut) | Les analyseurs intégrés, les outils d'analyse déjà installés (lizard, deadcode, knip, vulture), les rapports de couverture existants et l'historique Git. Ne lance jamais les commandes du projet. |
+| `full` | `quick`, plus d'abord chaque étape de chaque contrôle de langage du pre-push (`commands` compris) et actionlint quand il y a des workflows. Une étape en échec n'arrête pas les autres. Les tests Go écrivent leur profil de couverture dans un dossier temporaire, que le scan lit. |
+| `release` | `full`, plus les dépendances obsolètes via l'outil de chaque écosystème, s'il est présent : `npm outdated --json`, `go list -m -u -json all`, `pip list --outdated --format json` (dans le venv du projet s'il y en a un), `cargo outdated` s'il est installé. Chaque commande est limitée à 60 s. |
+
+**Réseau.** Seul `release` utilise le réseau, pour les commandes de
+dépendances obsolètes. Il affiche
+`réseau : recherche de versions plus récentes dans les registres` avant tout
+le reste.
+
+Tout ce qui n'a pas pu être mesuré est listé sous « non exécuté », avec la
+raison et le correctif (par exemple « installez lizard », ou « aucun rapport
+de couverture : lancez les tests ou utilisez `--profile full` »). Une partie
+non exécutée ne compte jamais comme un sous-score parfait. En `quick`, un
+rapport de couverture de n'importe quel âge est utilisé, mais un rapport plus
+ancien que le commit HEAD est signalé comme périmé.
+
+### Résumé dans le terminal et rapports
+
+Le résumé donne le score et sa tendance, les 5 premiers points chauds, un
+compte par section (complexité, duplication, code mort, couverture,
+TODO/FIXME, plus les contrôles du projet et les dépendances obsolètes quand
+ils ont tourné), les lignes « non exécuté », les rapports de couverture
+périmés et le chemin du rapport. `--open` ouvre le rapport HTML avec `open`
+(macOS), `xdg-open` (Linux) ou `rundll32 url.dll,FileProtocolHandler`
+(Windows) ; en cas d'échec, seule une indication s'affiche.
+
+Les rapports vont dans
+`<dossier de données>/scans/<id du projet>/<horodatage UTC>-<profil>.html` et
+`.json`, avec une copie dans `latest.html` et `latest.json`. L'id du projet
+est le nom du dossier plus 8 caractères hexadécimaux d'une empreinte du chemin
+du dépôt : deux clones ne partagent jamais une tendance. Les fichiers sont
+privés à l'utilisateur. L'historique garde les 100 derniers scans par projet ;
+l'élagage supprime aussi leurs fichiers, sauf `latest.*`.
+
+Avec `--out DOSSIER`, le scan écrit `DOSSIER/report.html` et
+`DOSSIER/report.json` à la place. Choisissez un `DOSSIER` hors du dépôt :
+hugin-ci écrit là où `--out` pointe. Il est quand même enregistré pour la
+tendance, sans chemin de fichier, et aucun `latest.*` n'est écrit. Si
+l'historique est indisponible, le scan tourne quand même et indique « pas de
+tendance ».
+
+Le rapport HTML est un fichier unique au CSS intégré, lisible sans
+JavaScript, dans la langue configurée. Le JSON a un champ `schema: 1`.
+
+### Points chauds
+
+Un point chaud est un fichier source à la fois complexe et souvent modifié :
+sa valeur est `modifications × complexité`, où modifications est le nombre de
+commits qui ont touché le fichier dans la période (6 mois par défaut,
+renommages suivis, merges ignorés) et complexité la somme des complexités de
+ses fonctions (1 pour un fichier mesuré sans fonction). Les fichiers sans
+commit dans la période, et ceux dont le langage n'a pas pu être mesuré, ne
+sont pas des points chauds. Le rapport liste les 10 premiers. Les points
+chauds indiquent où travailler : ils n'entrent pas dans le score.
+
+### Score
+
+Le score est une moyenne pondérée de sous-scores, chacun de 0 à 100 :
+
+| Partie | Poids | Sous-score |
+|---|---|---|
+| Couverture | 30 | couverture globale des lignes, en % |
+| Complexité | 20 | % de fonctions au plus à `quality.complexity` |
+| Duplication | 15 | `100 − 5 × % de lignes dupliquées`, pas moins de 0 |
+| Code mort | 10 | `100 − 10 × éléments inutilisés pour 1 000 lignes de code`, pas moins de 0 |
+| Contrôles du projet | 15 | % d'étapes réussies (`full` et `release` seulement) |
+| TODO/FIXME | 10 | `100 − 10 × marqueurs pour 1 000 lignes de code`, pas moins de 0 |
+
+Une partie non exécutée est laissée de côté, et les autres poids sont
+remis à l'échelle de 100. Une partie mesurée pour certains langages seulement
+compte pour sa valeur sur ce qui a été mesuré, et le rapport le dit. La
+tendance compare avec le scan précédent du même projet et du même profil, et
+seulement quand les mêmes parties et les mêmes langages ont compté ; sinon le
+rapport dit ce qui a changé (par exemple « complexity : js désormais
+mesuré »). Si rien n'est mesuré, il n'y a pas de score.
+
+### Configuration
+
+```yaml
+scan:
+  period: 6mo           # fenêtre d'historique des points chauds : Nd, Nw, Nmo ou Ny
+  hotspots: 10          # nombre de points chauds listés dans le rapport
+  profile: quick        # profil par défaut : quick, full ou release
+```
+
+Les seuils `quality.*` et `quality.ignore` s'appliquent à `scan` comme à la
+barrière. `quality.complexity: 0`, `quality.duplication: 0` ou
+`quality.deadcode: false` laisse cette partie de côté. Avec
+`quality.complexity: 0`, aucune fonction n'est listée comme trop complexe et
+« non exécuté » le signale ; les points chauds utilisent toujours la complexité
+mesurée.
 
 ## Configuration
 
@@ -251,6 +407,7 @@ seul un avertissement s'affiche.
 | `doctor` | Vérifier Git, les hooks installés, les conflits de `core.hooksPath`, les outils de chaque langage et les outils de qualité facultatifs ; dire quoi corriger |
 | `verify` | Lancer les contrôles du push, barrière qualité comprise, sans pousser |
 | `accept` | Enregistrer les dégradations de qualité actuelles dans `.hugin-ci/accepted.json` (vous le commitez) |
+| `scan [--profile quick\|full\|release] [--out DOSSIER] [--open]` | Analyser tout le projet et écrire un rapport qualité ; ne bloque jamais |
 | `history [--limit N]`, `logs <id>` | Consulter l'historique et un journal |
 | `version` | Afficher la version |
 

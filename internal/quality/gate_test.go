@@ -306,9 +306,14 @@ func TestEvaluateLizardMissingOnePerGroup(t *testing.T) {
 	}
 }
 
+// mainPkg is a tracked main package: deadcode applies to the module.
+var mainPkg = map[string]string{"cmd/app/main.go": "package main\n\nfunc main() {}\n"}
+
 func TestEvaluateDeadcodeMissingTool(t *testing.T) {
 	in := degraded(t)
 	testutil.Write(t, in.Repo.Root, map[string]string{"go.mod": "module example.com/a\n"})
+	testutil.Write(t, in.Repo.Root, mainPkg)
+	testutil.Git(t, in.Repo.Root, "add", "cmd/app/main.go")
 	in.Config.Quality = config.Quality{DeadCode: true}
 	rep := evaluate(t, in)
 	if len(rep.NotRun) != 1 || !strings.Contains(rep.NotRun[0], "deadcode") {
@@ -431,13 +436,52 @@ func TestEvaluateCoverageBadReportStillMeasuresTheOthers(t *testing.T) {
 	}
 }
 
+// In a Go library (no tracked main package) the gate agrees with doctor:
+// deadcode does not apply, whether or not it is installed. No "not run"
+// (which strict would turn into a block on every push), the rule is not
+// unmeasured (accept may drop stale dead-code exceptions), and the note says
+// why nothing is measured.
 func TestGateDeadcodeNotApplicableToLibrary(t *testing.T) {
+	i18n.Init("en")
+	in := degraded(t)
+	testutil.Write(t, in.Repo.Root, map[string]string{"go.mod": "module example.com/a\n"})
+	in.Config.Quality = config.Quality{DeadCode: true}
+	in.Config.Strict = true
+	check := func(name string) {
+		t.Helper()
+		var rep quality.Report
+		var out bytes.Buffer
+		o := quality.Gate(in, &rep).Run(ctx, &out)
+		if o.Status != checks.Passed || len(rep.NotRun) != 0 || len(rep.Unmeasured) != 0 {
+			t.Fatalf("%s: outcome = %+v, report = %+v\n%s", name, o, rep, &out)
+		}
+		if want := i18n.T("quality.na.deadcode"); !strings.Contains(out.String(), want) {
+			t.Errorf("%s: output lacks %q:\n%s", name, want, &out)
+		}
+	}
+	in.LookPath = noTool
+	check("deadcode not on PATH")
+	if runtime.GOOS == "windows" {
+		return
+	}
+	// Installed, the tool is not even run: it could only fail.
+	script := filepath.Join(t.TempDir(), "deadcode")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho 'deadcode: packages contain errors' >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	in.LookPath = func(string) (string, error) { return script, nil }
+	check("deadcode installed")
+}
+
+func TestGateDeadcodeNoMainFromTool(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script tool")
 	}
 	i18n.Init("en")
 	in := degraded(t)
 	testutil.Write(t, in.Repo.Root, map[string]string{"go.mod": "module example.com/a\n"})
+	testutil.Write(t, in.Repo.Root, mainPkg)
+	testutil.Git(t, in.Repo.Root, "add", "cmd/app/main.go")
 	in.Config.Quality = config.Quality{DeadCode: true}
 	script := filepath.Join(t.TempDir(), "deadcode")
 	if err := os.WriteFile(script, []byte("#!/bin/sh\necho 'deadcode: no main packages' >&2\nexit 1\n"), 0o755); err != nil {
@@ -502,5 +546,163 @@ func TestCoverageWaiverSurvivesRegeneratedReport(t *testing.T) {
 				t.Fatalf("after regenerating the report: violations = %+v, waived = %+v", second.Violations, second.Waived)
 			}
 		})
+	}
+}
+
+func TestCoverageWaiverSurvivesTestOutputs(t *testing.T) {
+	in := degraded(t)
+	in.Config.Quality = config.Quality{Coverage: 80, CoverageReports: []string{"reports/cov.info"}}
+	testutil.Write(t, in.Repo.Root, map[string]string{"reports/cov.info": coverageFixture("1")})
+	first := evaluate(t, in)
+	if got := rules(first.Violations); len(got) != 1 || got[0] != "coverage" {
+		t.Fatalf("first run violations = %+v, NotRun = %q", first.Violations, first.NotRun)
+	}
+	writeAccepted(t, in.Repo.Root, quality.Accepted{}.With(first.All, first.Unmeasured))
+
+	testutil.Write(t, in.Repo.Root, map[string]string{
+		"junit.xml":          "<testsuites time=\"1.2\"/>",
+		"htmlcov/index.html": "<html>new bytes</html>",
+	})
+	in.Started = time.Now().Add(-time.Minute)
+	second := evaluate(t, in)
+	if len(second.Violations) != 0 || len(second.Waived) != 1 {
+		t.Fatalf("after test outputs: violations = %+v, waived = %+v", second.Violations, second.Waived)
+	}
+}
+
+func TestGateUntestedJSFileBlocks(t *testing.T) {
+	i18n.Init("en")
+	in := degraded(t)
+	in.Config.Quality = config.Quality{Coverage: 80, CoverageReports: []string{"coverage/lcov.info"}}
+	testutil.Write(t, in.Repo.Root, map[string]string{
+		"a.js":               "let a = 1\nlet b = 2\n",
+		"b.js":               "let c = 3\nlet d = 4\nlet e = 5\n",
+		"coverage/lcov.info": "SF:a.js\nDA:1,1\nDA:2,1\nend_of_record\n",
+	})
+	testutil.Git(t, in.Repo.Root, "add", "a.js", "b.js")
+	var out bytes.Buffer
+	var rep quality.Report
+	o := quality.Gate(in, &rep).Run(ctx, &out)
+	if o.Status != checks.Failed || len(rep.Violations) != 1 || rep.Violations[0].Rule != "coverage" {
+		t.Fatalf("outcome = %+v, violations = %+v, output:\n%s", o, rep.Violations, out.String())
+	}
+	if !strings.Contains(out.String(), "b.js:1-3") {
+		t.Errorf("output does not list b.js:\n%s", out.String())
+	}
+}
+
+func untestedGate(t *testing.T, files map[string]string, reports []string) (checks.Outcome, quality.Report, string) {
+	t.Helper()
+	i18n.Init("en")
+	in := degraded(t)
+	in.Config.Quality = config.Quality{Coverage: 80, CoverageReports: reports}
+	testutil.Write(t, in.Repo.Root, files)
+	args := []string{"add"}
+	for f := range files {
+		if strings.HasSuffix(f, ".js") || strings.HasSuffix(f, ".py") {
+			args = append(args, f)
+		}
+	}
+	testutil.Git(t, in.Repo.Root, args...)
+	var out bytes.Buffer
+	var rep quality.Report
+	o := quality.Gate(in, &rep).Run(ctx, &out)
+	return o, rep, out.String()
+}
+
+func TestGateStaleSecondReportNoUntestedViolation(t *testing.T) {
+	in := degraded(t)
+	in.Config.Quality = config.Quality{Coverage: 80, CoverageReports: []string{"cov/a.info", "cov/b.info"}}
+	testutil.Write(t, in.Repo.Root, map[string]string{
+		"a.js":       "let a = 1\n",
+		"b.js":       "let c = 3\n",
+		"cov/a.info": "SF:a.js\nDA:1,1\nend_of_record\n",
+		"cov/b.info": "SF:b.js\nDA:1,1\nend_of_record\n",
+	})
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(in.Repo.Root, "cov/b.info"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Git(t, in.Repo.Root, "add", "a.js", "b.js")
+	rep := evaluate(t, in)
+	if len(rep.Violations) != 0 || len(rep.NotRun) == 0 {
+		t.Fatalf("violations = %+v, NotRun = %q", rep.Violations, rep.NotRun)
+	}
+}
+
+// Jest and Vitest run in web/ write SF paths relative to web/ (the report's
+// parent directory), not to the report's own directory nor to the root. The
+// covered line of web/src/a.js and all of web/src/b.js must count as
+// covered; only the uncovered line is a violation, never an untested file.
+func TestGateLCOVInSubdirectoryRelativePaths(t *testing.T) {
+	o, rep, out := untestedGate(t, map[string]string{
+		"web/src/a.js":           "let a = 1\nlet b = 2\n",
+		"web/src/b.js":           "let c = 3\n",
+		"web/coverage/lcov.info": "SF:src/a.js\nDA:1,1\nDA:2,0\nend_of_record\nSF:src/b.js\nDA:1,1\nend_of_record\n",
+	}, []string{"web/coverage/lcov.info"})
+	if o.Status != checks.Failed || len(rep.Violations) != 1 || rep.Violations[0].Rule != "coverage" {
+		t.Fatalf("outcome = %+v, violations = %+v\n%s", o, rep.Violations, out)
+	}
+	if !strings.Contains(out, "uncovered: web/src/a.js:2") || strings.Contains(out, "a.js:1") || strings.Contains(out, "b.js") {
+		t.Errorf("want only web/src/a.js:2 uncovered:\n%s", out)
+	}
+}
+
+// A path relative to the report's own directory still resolves there.
+func TestGateLCOVPathRelativeToReportDir(t *testing.T) {
+	o, rep, out := untestedGate(t, map[string]string{
+		"web/src/a.js":           "let a = 1\n",
+		"web/coverage/lcov.info": "SF:../src/a.js\nDA:1,1\nend_of_record\n",
+	}, []string{"web/coverage/lcov.info"})
+	if o.Status != checks.Passed || len(rep.Violations) != 0 {
+		t.Fatalf("outcome = %+v, violations = %+v\n%s", o, rep.Violations, out)
+	}
+}
+
+// coverage.py run in backend/ writes <source>.</source> (backend/) and
+// filenames relative to it into backend/coverage.xml.
+func TestGateCoberturaInSubdirectoryRelativeSource(t *testing.T) {
+	o, rep, out := untestedGate(t, map[string]string{
+		"backend/pkg/mod.py": "x = 1\ny = 2\n",
+		"backend/coverage.xml": `<?xml version="1.0"?><coverage><sources><source>.</source></sources><packages><package><classes>` +
+			`<class filename="pkg/mod.py"><lines><line number="1" hits="1"/><line number="2" hits="0"/></lines></class>` +
+			`</classes></package></packages></coverage>`,
+	}, []string{"backend/coverage.xml"})
+	if o.Status != checks.Failed || len(rep.Violations) != 1 || rep.Violations[0].Rule != "coverage" {
+		t.Fatalf("outcome = %+v, violations = %+v\n%s", o, rep.Violations, out)
+	}
+	if !strings.Contains(out, "uncovered: backend/pkg/mod.py:2") || strings.Contains(out, "mod.py:1") {
+		t.Errorf("want only backend/pkg/mod.py:2 uncovered:\n%s", out)
+	}
+}
+
+// A Go dead item whose body changed but whose declaration line did not is
+// reported; an unrelated dead item in the same file is not.
+func TestGateDeadcodeBodyChange(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script tool")
+	}
+	in := degraded(t)
+	dir := in.Repo.Root
+	oldSrc := "package a\n\n// Dead is unused.\nfunc Dead() {\n\tx := 1\n\t_ = x\n}\n\nfunc Other() {\n\ty := 1\n\t_ = y\n}\n"
+	testutil.Commit(t, dir, map[string]string{"go.mod": "module example.com/a\n", "a.go": oldSrc, "b.go": "package a\n", "cmd/app/main.go": mainPkg["cmd/app/main.go"]})
+	in.Target.Base = testutil.Git(t, dir, "rev-parse", "HEAD")
+	testutil.Write(t, dir, map[string]string{"a.go": strings.Replace(oldSrc, "\tx := 1\n", "\tx := 2\n", 1)})
+	in.Config.Quality = config.Quality{DeadCode: true}
+	script := filepath.Join(t.TempDir(), "deadcode")
+	out := "#!/bin/sh\necho 'a.go:4:6: unreachable func: Dead'\necho 'a.go:9:6: unreachable func: Other'\n"
+	if err := os.WriteFile(script, []byte(out), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	in.LookPath = func(string) (string, error) { return script, nil }
+	rep := evaluate(t, in)
+	var got []string
+	for _, v := range rep.Violations {
+		if v.Rule == "deadcode" {
+			got = append(got, v.Key)
+		}
+	}
+	if !reflect.DeepEqual(got, []string{"a.go#Dead"}) {
+		t.Fatalf("deadcode keys = %q, violations = %+v, notrun = %q", got, rep.Violations, rep.NotRun)
 	}
 }

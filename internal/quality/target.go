@@ -55,8 +55,9 @@ type Target struct {
 var baseCandidates = []string{"refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master"}
 
 // ResolveTarget picks the first ref whose LocalSHA == HEAD and resolves its base:
-// RemoteSHA if non-zero and HasCommit; else merge-base with origin/HEAD,
-// origin/main, origin/master (first that exists); else "".
+// RemoteSHA if non-zero, present and an ancestor of HEAD; else merge-base with
+// origin/HEAD, origin/main, origin/master (first that exists); else merge-base
+// with RemoteSHA when present (rebased branch, no origin ref); else "".
 // With refs == nil (verify, accept) the HEAD itself is the target, and the
 // remote sha is the one a push of the current branch would most likely
 // report (see trackedSHA), so verify and accept measure against the same
@@ -92,12 +93,24 @@ func ResolveTarget(ctx context.Context, r gitx.Repo, refs []PushRef) (Target, er
 	return t, nil
 }
 
+// resolveBase picks the base for the sha the remote (or its local copy) has.
+// A known sha that is an ancestor of HEAD is the base. When it is not (the
+// branch was rebased and force-pushed, so the old tip is off HEAD's
+// history), the fork point from the default branch is the base, so main's
+// commits are not counted as the user's changes; with no default branch ref,
+// the merge-base with the old sha itself.
 func resolveBase(ctx context.Context, r gitx.Repo, remoteSHA string) string {
-	if remoteSHA != "" && !allZeros(remoteSHA) && r.HasCommit(ctx, remoteSHA) {
+	known := remoteSHA != "" && !allZeros(remoteSHA) && r.HasCommit(ctx, remoteSHA)
+	if known && r.IsAncestor(ctx, remoteSHA, "HEAD") {
 		return remoteSHA
 	}
 	for _, name := range baseCandidates {
 		if sha, ok := r.MergeBase(ctx, "HEAD", name); ok {
+			return sha
+		}
+	}
+	if known {
+		if sha, ok := r.MergeBase(ctx, "HEAD", remoteSHA); ok {
 			return sha
 		}
 	}
@@ -122,7 +135,7 @@ func trackedSHA(ctx context.Context, r gitx.Repo) string {
 		return sha
 	}
 	if sha := rev("@{upstream}"); sha != "" {
-		if _, err := r.Git(ctx, "merge-base", "--is-ancestor", sha, "HEAD"); err == nil {
+		if r.IsAncestor(ctx, sha, "HEAD") {
 			return sha
 		}
 	}

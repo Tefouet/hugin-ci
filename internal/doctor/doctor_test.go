@@ -190,7 +190,8 @@ func TestDoctorSuggestsQualityTools(t *testing.T) {
 	}
 	repo := testutil.NewRepo(t)
 	onlyGitOnPath(t)
-	testutil.Write(t, repo, map[string]string{"go.mod": "module x\n", "a.go": "package x\n"})
+	testutil.Write(t, repo, map[string]string{"go.mod": "module x\n", "a.go": "package main\n\nfunc main() {}\n"})
+	testutil.Git(t, repo, "add", "-A")
 	ds := Diagnose(ctx, repo, filepath.Join(t.TempDir(), "data"))
 	got := find(ds, Info, "deadcode")
 	if len(got) != 1 || !strings.Contains(got[0].Fix, "go install golang.org/x/tools/cmd/deadcode@latest") {

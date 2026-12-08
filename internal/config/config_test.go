@@ -257,3 +257,62 @@ func TestHashChangesWithQuality(t *testing.T) {
 		t.Fatal("hash must change with Quality.Complexity")
 	}
 }
+
+func TestScanDefaults(t *testing.T) {
+	cfg := mustLoad(t, "", "")
+	want := Scan{Period: 182 * 24 * time.Hour, Hotspots: 10, Profile: "quick"}
+	if cfg.Scan != want {
+		t.Fatalf("Scan = %+v, want %+v", cfg.Scan, want)
+	}
+}
+
+func TestScanFromFile(t *testing.T) {
+	cfg := mustLoad(t, "scan: {period: 1y, hotspots: 7, profile: release}\n", "scan: {period: 2w, hotspots: 3, profile: full}\n")
+	want := Scan{Period: 14 * 24 * time.Hour, Hotspots: 3, Profile: "full"}
+	if cfg.Scan != want {
+		t.Fatalf("Scan = %+v, want %+v", cfg.Scan, want)
+	}
+	// the global file alone applies too
+	cfg = mustLoad(t, "scan: {hotspots: 7}\n", "")
+	if cfg.Scan.Hotspots != 7 || cfg.Scan.Profile != "quick" {
+		t.Fatalf("global Scan = %+v", cfg.Scan)
+	}
+}
+
+func TestParsePeriod(t *testing.T) {
+	day := 24 * time.Hour
+	ok := map[string]time.Duration{"10d": 10 * day, "2w": 14 * day, "3mo": 90 * day, "1y": 365 * day}
+	for in, want := range ok {
+		got, err := ParsePeriod(in)
+		if err != nil || got != want {
+			t.Errorf("ParsePeriod(%q) = %v, %v; want %v", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"0d", "5", "2h", "-1w", "", "d", "1.5d"} {
+		if _, err := ParsePeriod(in); err == nil {
+			t.Errorf("ParsePeriod(%q): expected error", in)
+		}
+	}
+}
+
+func TestScanBadValues(t *testing.T) {
+	for _, tc := range []struct{ yml, key string }{
+		{"scan: {profile: slow}\n", "scan.profile"},
+		{"scan: {hotspots: 0}\n", "scan.hotspots"},
+		{"scan: {period: 2h}\n", "scan.period"},
+	} {
+		r, u, _, _ := layout(t, "", tc.yml)
+		_, err := Load(r, u)
+		if err == nil || !strings.Contains(err.Error(), tc.key) {
+			t.Errorf("%q: err = %v, want mention of %s", tc.yml, err, tc.key)
+		}
+	}
+}
+
+func TestHashIgnoresScan(t *testing.T) {
+	a, b := mustLoad(t, "", ""), mustLoad(t, "", "")
+	b.Scan = Scan{Period: time.Hour, Hotspots: 99, Profile: "release"}
+	if a.Hash() != b.Hash() {
+		t.Fatal("Hash must not depend on Scan")
+	}
+}

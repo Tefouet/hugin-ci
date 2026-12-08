@@ -173,3 +173,37 @@ func TestE2EGateBlocksThenAccept(t *testing.T) {
 		}
 	}
 }
+
+// TestE2EScanOut runs the real binary's scan with --out in a temp repo: it
+// exits 0, writes both reports and prints the report path.
+func TestE2EScanOut(t *testing.T) {
+	bin := buildBinary(t)
+	isolate(t)
+	work := t.TempDir()
+	mustRun(t, work, "git", "init", "-q", "--initial-branch=main")
+	for _, kv := range [][2]string{
+		{"user.name", "Test User"}, {"user.email", "test@example.com"}, {"commit.gpgsign", "false"},
+	} {
+		mustRun(t, work, "git", "config", kv[0], kv[1])
+	}
+	testutil.Write(t, work, map[string]string{
+		"go.mod": "module example.com/app\n\ngo 1.22\n",
+		"app.go": overComplex,
+	})
+	mustRun(t, work, "git", "add", "-A")
+	mustRun(t, work, "git", "commit", "-q", "-m", "base")
+	out := filepath.Join(t.TempDir(), "reports")
+	summary := mustRun(t, work, bin, "scan", "--out", out)
+	report := filepath.Join(out, "report.html")
+	for _, p := range []string{report, filepath.Join(out, "report.json")} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("%v\n%s", err, summary)
+		}
+	}
+	if !strings.Contains(summary, report) {
+		t.Fatalf("summary lacks the report path %s:\n%s", report, summary)
+	}
+	if status := mustRun(t, work, "git", "status", "--porcelain"); status != "" {
+		t.Fatalf("scan must not modify the repository:\n%s", status)
+	}
+}

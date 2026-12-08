@@ -99,24 +99,56 @@ duplicated.
 | Coverage | the changed lines are covered below the threshold | 80 % | Go: built in (hugin-ci adds `-coverprofile` to `go test`, in a temporary directory outside the repository). Other languages: an existing report, `coverage/lcov.info`, `lcov.info`, `coverage.xml`, `cobertura.xml` or `coverage/cobertura-coverage.xml`, or the files of `quality.coverage_reports`. A report older than the run, unreadable, or configured but absent is not used, and coverage is then *not run* with that report named, even when another report loaded. |
 | Complexity | a function you touched exceeds the cyclomatic complexity | 12 | Go: built in. Other languages: [lizard](https://github.com/terryyin/lizard) |
 | Duplication | a block of changed code duplicates another one | 50 tokens | built in |
-| Dead code | a new unused item is declared on a changed line | on | Go: `deadcode`. JS/TS: `knip`, as a dev dependency of the project. Python: `vulture` |
+| Dead code | a changed line falls on an unused item (Go: anywhere in the body of an unused function or method) | on | Go: `deadcode`. JS/TS: `knip`, as a dev dependency of the project. Python: `vulture` |
 | Budgets | a file budget or the test time budget is exceeded | none | built in |
 
 A failure shows `file:line`, the symbol, the measured value and the
 threshold, then how to fix it or run `hugin-ci accept`.
 
+**Dead code.** For Go, a change anywhere inside an unused function or method
+counts, not only on its declaration line. `deadcode` reports only functions
+and methods: unused Go types, vars and consts are not checked. It measures
+what is reachable from a `main` function, so it applies only to a module with
+a `package main` (a tracked, non-test file outside `testdata`); in a Go
+library the gate notes that Go dead code is not measured, and neither shows
+it as *not run* nor asks for the tool. JS/TS and Python items count on
+their declaration line only. An item that became dead because its last caller
+was removed elsewhere is not detected, since the item itself did not change.
+
+**New files with no test.** A changed JS/TS or Python source file that no
+loaded coverage report mentions was never measured, so its lines that hold
+code count as uncovered rather than being ignored. A file a report names
+without any instrumented line (type-only TypeScript, docstring-only Python)
+is known, not untested, and `.d.ts` files never count. The rule applies only
+when a report of that language loaded and every report loaded: if any report
+is unusable (stale, missing, unreadable) it is skipped and that report is
+named as *not run*. It never applies to Go (a Go profile already lists
+packages without tests at 0 %), to test files (`*.test.*`, `*.spec.*`,
+`test_*.py`, `*_test.py`, or a `test`, `tests` or `__tests__` directory) or to
+paths matched by `quality.ignore`. List in `quality.ignore` the files a
+coverage tool leaves out on purpose. A relative path in a report (an lcov
+`SF:` path, or a Cobertura `<source>`) is looked for in the report's
+directory, then in each parent directory up to the repository root, and the
+first one where the file exists wins; if none matches, the root is used. So
+`web/coverage/lcov.info` written by Jest or Vitest run in `web/` (`SF:src/a.js`)
+measures `web/src/a.js`.
+
 **What "changed" means.** The diff goes from a base to the **working tree**.
 The base is the first of:
 
 1. the sha the remote already has for the pushed branch, when that commit
-   exists locally. `hugin-ci verify` and `hugin-ci accept` push nothing, so
+   exists locally and is an ancestor of `HEAD`. `hugin-ci verify` and `hugin-ci accept` push nothing, so
    they use its local copy: the remote-tracking branch `git push` would
    update (`@{push}`), else the upstream branch (`@{upstream}`) when it is an
    ancestor of `HEAD`. They then measure from the same base as the push
    (as of your last fetch);
 2. the merge-base of `HEAD` with `origin/HEAD`, then `origin/main`, then
-   `origin/master` (the first that exists);
-3. no base: the absolute thresholds then apply to all the code.
+   `origin/master` (the first that exists). After a rebase and force-push the
+   old remote tip is not an ancestor of `HEAD`, so this fork point is used
+   and main's commits are not counted as yours;
+3. the merge-base of `HEAD` with that remote sha, when there is no `origin`
+   ref to compare with;
+4. no base: the absolute thresholds then apply to all the code.
 
 The gate applies only to the pushed ref that matches `HEAD`. Any other pushed
 ref prints "quality gate not run: branch not checked out" and is never
@@ -126,7 +158,8 @@ out (default: `vendor/**`, `node_modules/**`, `**/testdata/**`,
 
 **Optional tools.** hugin-ci installs nothing. `hugin-ci doctor` suggests the
 tools that apply to the repository: `pipx install lizard`,
-`go install golang.org/x/tools/cmd/deadcode@latest`,
+`go install golang.org/x/tools/cmd/deadcode@latest` (only for a Go module with
+a `package main`),
 `npm install --save-dev knip`, `pipx install vulture`.
 
 **"Not run" and `strict`.** A missing tool or report (no lizard for a Python
@@ -156,9 +189,13 @@ accepted value:
   `accepted.json`), so the exception holds for that exact content only.
 
 An exception stops applying as soon as the measured value gets worse than the
-accepted one. `accept` removes entries that no longer apply, but keeps those
+accepted one (except test time, which has a 10 % margin: see below). `accept` removes entries that no longer apply, but keeps those
 of a rule this machine could not measure (a missing tool). It refuses to
 write when another check fails.
+
+The test-time budget has a 10 % margin: a test time up to 10 % above the
+accepted value stays waived, so normal timing jitter does not block the push
+again.
 
 ### Configuration
 
@@ -181,6 +218,114 @@ budgets:
 
 `disable: [quality]` turns the whole gate off, and `HUGIN_CI_SKIP=1` skips it
 with the other checks (see Bypass).
+
+## Scan
+
+```sh
+hugin-ci scan                     # quick profile, report in the data directory
+hugin-ci scan --profile full      # also run the project's own checks
+hugin-ci scan --out ~/hugin-report --open   # report outside the repository, then open it
+```
+
+The push gate looks only at changed lines. `hugin-ci scan` is the other half:
+an on-demand view of the whole project (tracked files, minus
+`quality.ignore`), the riskiest files first, with a 0–100 score and its trend.
+
+**It never blocks.** It is never called from a hook, and what it finds never
+changes its exit code: it exits 0, or 1 only when hugin-ci itself fails (an
+unknown profile, not a Git repository, an invalid configuration, reports that
+cannot be written). It writes nothing inside the repository, apart from what
+the project's own commands write in `full` and `release`.
+
+### Profiles
+
+| Profile | Runs |
+|---|---|
+| `quick` (default) | The built-in analyzers, the analysis tools already installed (lizard, deadcode, knip, vulture), the existing coverage reports and the Git history. Never runs the project's commands. |
+| `full` | `quick`, plus first every step of every language check of the pre-push (`commands` included) and actionlint when workflows exist. A failing step does not stop the others. Go tests write their coverage profile into a temp dir, and the scan reads it. |
+| `release` | `full`, plus outdated dependencies through each ecosystem's own tool, when present: `npm outdated --json`, `go list -m -u -json all`, `pip list --outdated --format json` (inside the project venv when there is one), `cargo outdated` if installed. Each command is limited to 60 s. |
+
+**Network.** Only `release` uses the network, for the outdated dependency
+commands. It prints `network: checking registries for newer versions` before
+anything else.
+
+Anything that could not be measured is listed under "not run", with the reason
+and the fix (for example "install lizard", or "no coverage report: run the
+tests or use `--profile full`"). A part that did not run never counts as a
+perfect sub-score. In `quick`, a coverage report of any age is used, but a
+report older than the HEAD commit is flagged as stale.
+
+### Terminal summary and reports
+
+The summary gives the score and its trend, the 5 top hotspots, one count per
+section (complexity, duplication, dead code, coverage, TODO/FIXME, plus the
+project checks and outdated dependencies when they ran), the "not run" lines,
+the stale coverage reports and the report path. `--open` opens the HTML
+report with `open` (macOS), `xdg-open` (Linux) or
+`rundll32 url.dll,FileProtocolHandler` (Windows); if that fails, only a hint
+is printed.
+
+The reports go to
+`<data dir>/scans/<project id>/<UTC timestamp>-<profile>.html` and `.json`,
+with a copy in `latest.html` and `latest.json`. The project id is the folder
+name plus 8 hex characters of a hash of the repository path, so two clones
+never share a trend. The files are private to the user. The history keeps the
+last 100 scans per project; pruning also deletes their files, except
+`latest.*`.
+
+With `--out DIR`, the scan writes `DIR/report.html` and `DIR/report.json`
+instead. Choose a `DIR` outside the repository: hugin-ci writes wherever
+`--out` points. It is still recorded for the trend, without file paths, and no
+`latest.*` is written. If the history is unavailable, the scan still runs and
+says "no trend".
+
+The HTML report is a single file with inline CSS, readable without
+JavaScript, in the configured language. The JSON has a `schema: 1` field.
+
+### Hotspots
+
+A hotspot is a source file that is both complex and often changed: its value
+is `changes × complexity`, where changes is the number of commits that touched
+the file in the period (6 months by default, renames followed, merges skipped)
+and complexity is the sum of its function complexities (1 for a measured file
+with no function). Files with no commit in the period, and files whose
+language could not be measured, are not hotspots. The report lists the top
+10. Hotspots are a guide to where to work: they do not enter the score.
+
+### Score
+
+The score is a weighted average of sub-scores, each from 0 to 100:
+
+| Part | Weight | Sub-score |
+|---|---|---|
+| Coverage | 30 | global line coverage, in % |
+| Complexity | 20 | % of functions at or below `quality.complexity` |
+| Duplication | 15 | `100 − 5 × duplicated-lines %`, not below 0 |
+| Dead code | 10 | `100 − 10 × unused items per 1,000 code lines`, not below 0 |
+| Project checks | 15 | % of steps that pass (`full` and `release` only) |
+| TODO/FIXME | 10 | `100 − 10 × markers per 1,000 code lines`, not below 0 |
+
+A part that did not run is left out, and the other weights are scaled up to
+100. A part measured for some languages only counts at its value over what
+was measured, and the report says so. The trend compares with the previous
+scan of the same project and profile, and only when the same parts and
+languages counted; otherwise the report says what changed (for example
+"complexity: js now measured"). With nothing measured, there is no score.
+
+### Configuration
+
+```yaml
+scan:
+  period: 6mo           # hotspot history window: Nd, Nw, Nmo or Ny
+  hotspots: 10          # how many hotspots the report lists
+  profile: quick        # default profile: quick, full or release
+```
+
+The `quality.*` thresholds and `quality.ignore` apply to `scan` as they do to
+the gate. `quality.complexity: 0`, `quality.duplication: 0` or
+`quality.deadcode: false` leaves that part out. With `quality.complexity: 0`
+no function is listed as too complex and "not run" says so; hotspots still
+use the measured complexity.
 
 ## Configuration
 
@@ -242,6 +387,7 @@ printed.
 | `doctor` | Check Git, the installed hooks, `core.hooksPath` conflicts, the tools each language needs and the optional quality tools; say what to fix |
 | `verify` | Run the push checks, quality gate included, without pushing |
 | `accept` | Record the current quality degradations in `.hugin-ci/accepted.json` (you commit it) |
+| `scan [--profile quick\|full\|release] [--out DIR] [--open]` | Analyse the whole project and write a quality report; never blocks |
 | `history [--limit N]`, `logs <id>` | Browse the history and a log |
 | `version` | Print the version |
 

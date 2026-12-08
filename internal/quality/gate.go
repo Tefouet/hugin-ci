@@ -73,7 +73,7 @@ func Evaluate(ctx context.Context, in In) (Report, error) {
 	}
 	gated, source := map[string][]int{}, map[string][]int{}
 	for f, lines := range changed {
-		if f == AcceptedPath || ignored(f, q.Ignore) {
+		if f == AcceptedPath || Ignored(f, q.Ignore) {
 			continue
 		}
 		gated[f] = lines
@@ -89,7 +89,7 @@ func Evaluate(ctx context.Context, in In) (Report, error) {
 		{q.Coverage > 0, func() error { return e.coverage(gated) }},
 		{q.Complexity > 0, func() error { return e.complexity(source) }},
 		{q.Duplication > 0, func() error { return e.duplication(source) }},
-		{q.DeadCode, func() error { e.deadcode(gated); return nil }},
+		{q.DeadCode, func() error { return e.deadcode(gated) }},
 		{true, e.budgets},
 	}
 	for _, s := range steps {
@@ -116,22 +116,15 @@ func Evaluate(ctx context.Context, in In) (Report, error) {
 	return rep, nil
 }
 
-func ignored(p string, globs []string) bool {
-	for _, g := range globs {
-		if globMatch(g, p) {
-			return true
-		}
-	}
-	return false
-}
-
 // ContentKey identifies the pushed content for coverage and budget
 // exceptions: the working-tree fingerprint without .hugin-ci/accepted.json
 // and without the coverage reports (the default paths and q.CoverageReports),
 // which are regenerated with new bytes on every run. Evaluate and accept must
-// both use it so that a recorded exception matches the next run.
+// both use it so that a recorded exception matches the next run. Untracked
+// files that are not source files (junit.xml, htmlcov/...) are ignored too.
 func ContentKey(ctx context.Context, r gitx.Repo, q config.Quality) (string, error) {
-	return fingerprint.Worktree(ctx, r, "accept", keyExcludes(r.Root, q)...)
+	return fingerprint.WorktreeKeep(ctx, r, "accept",
+		func(p string) bool { return SourceFile(p, nil) }, keyExcludes(r.Root, q)...)
 }
 
 // keyExcludes lists, as repo-relative slash paths, the files left out of the
@@ -186,6 +179,21 @@ func (e *evaluation) coverage(changed map[string][]int) error {
 	}
 	if !ok {
 		return nil
+	}
+	// A changed source file that no report mentions was never measured
+	// because no test touches it: its code lines count as uncovered.
+	// A report that could not be used leaves its files unmeasured, not
+	// untested: the rule only applies when every report loaded.
+	read := func(rel string) ([]byte, bool) {
+		b, err := os.ReadFile(e.path(rel))
+		return b, err == nil
+	}
+	if len(reasons) == 0 {
+		for f, lines := range UntestedLines(changed, hits, read, q.Ignore) {
+			for _, l := range lines {
+				hits.mark(f, l, false)
+			}
+		}
 	}
 	res := ChangedCoverage(changed, hits)
 	if res.Total == 0 || res.Percent >= q.Coverage {
@@ -283,8 +291,12 @@ func (e *evaluation) duplication(changed map[string][]int) error {
 	return nil
 }
 
-func (e *evaluation) deadcode(changed map[string][]int) {
-	res, err := FindUnused(e.ctx, e.in.Repo.Root, e.lookPath, e.in.Env)
+func (e *evaluation) deadcode(changed map[string][]int) error {
+	tracked, err := TrackedFiles(e.ctx, e.in.Repo)
+	if err != nil {
+		return err
+	}
+	res, err := FindUnused(e.ctx, e.in.Repo.Root, tracked, e.lookPath, e.in.Env)
 	for _, tool := range res.Missing {
 		e.notRun = append(e.notRun, i18n.T("quality.notrun.deadcode.tool", tool))
 	}
@@ -301,9 +313,15 @@ func (e *evaluation) deadcode(changed map[string][]int) {
 	}
 	if err != nil {
 		e.notRun = append(e.notRun, i18n.T("quality.notrun.deadcode.err", err))
-		return
+		return nil
 	}
-	e.all = append(e.all, NewUnused(res.Items, changed)...)
+	root := e.in.Repo.Root
+	items := GoSpans(res.Items, func(path string) ([]byte, bool) {
+		b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
+		return b, err == nil
+	})
+	e.all = append(e.all, NewUnused(items, changed)...)
+	return nil
 }
 
 func (e *evaluation) budgets() error {

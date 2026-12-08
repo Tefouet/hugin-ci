@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"github.com/Tefouet/hugin-ci/internal/config"
 	"github.com/Tefouet/hugin-ci/internal/gitx"
@@ -82,17 +83,19 @@ func PrePushIn(r gitx.Repo, c config.Config, ws Workspace) []Check {
 			ID:    "actionlint",
 			Title: i18n.T("checks.actionlint.title"),
 			Run: func(ctx context.Context, out io.Writer) Outcome {
-				issues, err := workflows.Lint(r.Root)
-				if err != nil {
-					return failWith(out, err.Error())
+				report := stepReporter(ctx)
+				if report == nil {
+					return lintWorkflows(r.Root, out)
 				}
-				for _, is := range issues {
-					fmt.Fprintf(out, "%s:%d:%d: %s [%s]\n", is.File, is.Line, is.Col, is.Message, is.Kind)
+				tail := &tailWriter{w: out, n: tailLines}
+				start := time.Now()
+				o := lintWorkflows(r.Root, tail)
+				res := StepResult{Check: "actionlint", Step: "actionlint", Status: o.Status, Reason: o.Reason, Duration: max(time.Since(start), time.Nanosecond)}
+				if o.Status == Failed {
+					res.Tail = tail.String()
 				}
-				if len(issues) > 0 {
-					return Outcome{Failed, i18n.T("checks.actionlint.found", len(issues))}
-				}
-				return Outcome{Status: Passed}
+				report(res)
+				return o
 			},
 		})
 	}
@@ -133,7 +136,7 @@ func languageCheck(r gitx.Repo, c config.Config, ws Workspace, l language) Check
 		Title: i18n.T("checks." + l.id + ".title"),
 		Run: func(ctx context.Context, out io.Writer) Outcome {
 			// One deadline for the whole check, shared by all its steps.
-			ctx, cancel := withCheckTimeout(ctx, c.Timeout)
+			ctx, cancel := withCheckTimeout(withCheckID(ctx, l.id), c.Timeout)
 			defer cancel()
 			if cmds := c.Commands[l.id]; len(cmds) > 0 {
 				var steps []func(context.Context) Outcome
@@ -147,6 +150,20 @@ func languageCheck(r gitx.Repo, c config.Config, ws Workspace, l language) Check
 			return l.run(ctx, r.Root, ws, out)
 		},
 	}
+}
+
+func lintWorkflows(root string, out io.Writer) Outcome {
+	issues, err := workflows.Lint(root)
+	if err != nil {
+		return failWith(out, err.Error())
+	}
+	for _, is := range issues {
+		fmt.Fprintf(out, "%s:%d:%d: %s [%s]\n", is.File, is.Line, is.Col, is.Message, is.Kind)
+	}
+	if len(issues) > 0 {
+		return Outcome{Failed, i18n.T("checks.actionlint.found", len(issues))}
+	}
+	return Outcome{Status: Passed}
 }
 
 // failWith writes msg to out and returns it as the Failed reason.

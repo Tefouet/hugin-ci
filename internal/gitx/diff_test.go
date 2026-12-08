@@ -174,3 +174,24 @@ func TestChangedLinesIgnoresPrefixConfig(t *testing.T) {
 		testutil.Git(t, dir, "config", "--unset", key)
 	}
 }
+
+func TestIsAncestor(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{"a.go": "one\n"})
+	first := testutil.Git(t, dir, "rev-parse", "HEAD")
+	testutil.Commit(t, dir, map[string]string{"a.go": "two\n"})
+	second := testutil.Git(t, dir, "rev-parse", "HEAD")
+	r := openRepo(t, dir)
+	if !r.IsAncestor(ctx, first, second) {
+		t.Error("first should be an ancestor of second")
+	}
+	if r.IsAncestor(ctx, second, first) {
+		t.Error("second is not an ancestor of first")
+	}
+	if !r.IsAncestor(ctx, second, second) {
+		t.Error("a commit is its own ancestor")
+	}
+	if r.IsAncestor(ctx, "0123456789012345678901234567890123456789", second) {
+		t.Error("unknown commit must report false")
+	}
+}

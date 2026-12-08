@@ -206,3 +206,114 @@ func TestPytestNoTestsCollectedPasses(t *testing.T) {
 		t.Fatalf("exit 1: outcome = %+v, want Failed", o)
 	}
 }
+
+func TestRunStepsAllSteps(t *testing.T) {
+	var ran []string
+	step := func(name string, o Outcome) func(context.Context) Outcome {
+		return func(context.Context) Outcome { ran = append(ran, name); return o }
+	}
+	steps := func() []func(context.Context) Outcome {
+		return []func(context.Context) Outcome{
+			step("a", Outcome{Failed, "first"}),
+			step("b", Outcome{Status: Passed}),
+			step("c", Outcome{Failed, "second"}),
+		}
+	}
+	got := runSteps(WithAllSteps(t.Context(), func(StepResult) {}), steps())
+	if got.Status != Failed || got.Reason != "first" || strings.Join(ran, "") != "abc" {
+		t.Fatalf("all steps: got %+v ran %v, want first failure after a,b,c", got, ran)
+	}
+	ran = nil
+	got = runSteps(t.Context(), steps())
+	if got.Reason != "first" || strings.Join(ran, "") != "a" {
+		t.Fatalf("default: got %+v ran %v, want only a", got, ran)
+	}
+}
+
+func TestExecuteReportsStep(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs sh")
+	}
+	var got []StepResult
+	ctx := WithAllSteps(t.Context(), func(r StepResult) { got = append(got, r) })
+	var buf syncBuf
+	o := runCmd(ctx, t.TempDir(), &buf, 0, "sh", "-c", "seq 1 30; exit 1")
+	if o.Status != Failed || len(got) != 1 {
+		t.Fatalf("outcome %+v, reports %d", o, len(got))
+	}
+	r := got[0]
+	if r.Step != "sh -c seq 1 30; exit 1" || r.Status != Failed || r.Duration <= 0 || r.Reason == "" {
+		t.Fatalf("result = %+v", r)
+	}
+	if strings.Contains(r.Tail, "$ ") {
+		t.Fatalf("tail holds the echo line: %q", r.Tail)
+	}
+	lines := strings.Split(r.Tail, "\n")
+	if len(lines) != 20 || lines[0] != "11" || lines[19] != "30" {
+		t.Fatalf("tail = %q, want lines 11..30", r.Tail)
+	}
+	got = nil
+	runCmd(ctx, t.TempDir(), &buf, 0, "sh", "-c", "seq 1 30")
+	if len(got) != 1 || got[0].Status != Passed || got[0].Tail != "" {
+		t.Fatalf("passing step result = %+v, want Passed without tail", got)
+	}
+}
+
+func TestExecuteNoReportWithoutAllSteps(t *testing.T) {
+	var buf syncBuf
+	if o := runCmd(t.Context(), t.TempDir(), &buf, 0, "hugin-ci-no-such-binary-xyz"); o.Status != NotRun {
+		t.Fatalf("outcome = %+v", o)
+	}
+}
+
+func TestAllStepsCommandsOverride(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs sh syntax")
+	}
+	root := t.TempDir()
+	write(t, root, map[string]string{"go.mod": "module x\n"})
+	c := newConfig()
+	c.Commands["go"] = []string{"echo first && false", "echo second"}
+	var got []StepResult
+	ctx := WithAllSteps(t.Context(), func(r StepResult) { got = append(got, r) })
+	var buf syncBuf
+	o := PrePush(gitx.Repo{Root: root}, c)[0].Run(ctx, &buf)
+	if o.Status != Failed || len(got) != 2 {
+		t.Fatalf("outcome %+v, results %+v", o, got)
+	}
+	if got[0].Check != "go" || got[0].Status != Failed || got[0].Step != "echo first && false" ||
+		got[1].Check != "go" || got[1].Status != Passed || got[1].Step != "echo second" {
+		t.Fatalf("results = %+v", got)
+	}
+	if !strings.Contains(buf.String(), "second") {
+		t.Fatalf("output = %q: second did not run", buf.String())
+	}
+}
+
+func TestAllStepsMissingTool(t *testing.T) {
+	var got []StepResult
+	ctx := WithAllSteps(t.Context(), func(r StepResult) { got = append(got, r) })
+	var buf syncBuf
+	runCmd(ctx, t.TempDir(), &buf, 0, "hugin-ci-no-such-binary-xyz", "a")
+	if len(got) != 1 || got[0].Status != NotRun || got[0].Step != "hugin-ci-no-such-binary-xyz a" || got[0].Reason == "" {
+		t.Fatalf("results = %+v, want one NotRun", got)
+	}
+}
+
+func TestAllStepsPytestNoTestsReportsPassed(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake pytest is a shell script")
+	}
+	root := t.TempDir()
+	fakePytest(t, root, 5)
+	var got []StepResult
+	ctx := WithAllSteps(t.Context(), func(r StepResult) { got = append(got, r) })
+	var buf syncBuf
+	o := runPython(ctx, root, &buf)
+	if o.Status != Passed || len(got) != 1 {
+		t.Fatalf("outcome %+v, results %+v", o, got)
+	}
+	if got[0].Status != Passed || got[0].Reason != "no tests collected" || got[0].Tail != "" {
+		t.Fatalf("result = %+v, want Passed, no tests collected, no tail", got[0])
+	}
+}

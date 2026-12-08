@@ -858,6 +858,8 @@ func hangingGateRepo(t *testing.T) string {
 		"go.mod":        "module example.com/m\n\ngo 1.26\n",
 		".hugin-ci.yml": "timeout: 1s\ndisable: [go]\nquality:\n  coverage: 0\n  deadcode: true\n",
 		"m.go":          "package m\n\nfunc A() int { return 1 }\n",
+		// A main package: deadcode applies, so the gate runs it.
+		"cmd/app/main.go": "package main\n\nfunc main() {}\n",
 	})
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return dir
@@ -1106,6 +1108,8 @@ func TestAcceptKeepsUnmeasuredEntries(t *testing.T) {
 		"go.mod":        "module example.com/m\n\ngo 1.26\n",
 		".hugin-ci.yml": "disable: [go]\nquality:\n  coverage: 0\n  deadcode: true\n",
 		"busy.go":       complexGo(),
+		// A main package: deadcode applies, and is missing here.
+		"cmd/app/main.go": "package main\n\nfunc main() {}\n",
 	})
 	old := quality.Accepted{Entries: []quality.Entry{
 		{Rule: "complexity", Key: "gone.go#Gone", Value: 20},

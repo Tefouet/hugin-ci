@@ -111,6 +111,32 @@ func TestWaivesWorsened(t *testing.T) {
 	}
 }
 
+func TestWaivesTestTimeTolerance(t *testing.T) {
+	const k = "abc:tests"
+	a := quality.Accepted{Version: 1, Entries: []quality.Entry{
+		{Rule: "budget", Key: k, Value: 100},
+	}}
+	tests := func(m float64) quality.Violation {
+		return quality.Violation{Rule: "budget", Symbol: "tests", Key: k, Measured: m}
+	}
+	if !a.Waives(tests(100)) || !a.Waives(tests(110)) {
+		t.Error("test time up to 10% over the accepted value must be waived")
+	}
+	if a.Waives(tests(110.5)) {
+		t.Error("test time more than 10% over the accepted value must not be waived")
+	}
+	size := quality.Violation{Rule: "budget", Symbol: "size", Key: k, Measured: 101}
+	if a.Waives(size) {
+		t.Error("the 10% tolerance must not apply to a budget other than tests")
+	}
+	ab := quality.Accepted{Version: 1, Entries: []quality.Entry{
+		{Rule: "complexity", Key: "a.go#F", Value: 12},
+	}}
+	if ab.Waives(quality.Violation{Rule: "complexity", Key: "a.go#F", Measured: 13}) {
+		t.Error("complexity 13 over an accepted 12 must not be waived")
+	}
+}
+
 func TestWithPrunes(t *testing.T) {
 	a := quality.Accepted{Version: 1, Entries: []quality.Entry{
 		{Rule: "complexity", Key: "a.go#Gone", Value: 20},

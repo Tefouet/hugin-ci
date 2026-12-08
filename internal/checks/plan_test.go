@@ -1,6 +1,7 @@
 package checks
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -183,5 +184,24 @@ func TestGoCommandOverrideGetsNoCoverFlag(t *testing.T) {
 	}
 	if fileExists(filepath.Join(art, GoCoverFile)) {
 		t.Fatal("override produced a profile")
+	}
+}
+
+func TestAllStepsActionlintReportsItself(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{".github/workflows/ci.yml": "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ foo.bar }}\n"})
+	var got []StepResult
+	ctx := WithAllSteps(t.Context(), func(r StepResult) { got = append(got, r) })
+	list := PrePush(gitx.Repo{Root: root}, newConfig())
+	if len(list) != 1 || list[0].ID != "actionlint" {
+		t.Fatalf("checks = %v", ids(list))
+	}
+	var buf bytes.Buffer
+	o := list[0].Run(ctx, &buf)
+	if len(got) != 1 || got[0].Check != "actionlint" || got[0].Step != "actionlint" || got[0].Status != o.Status {
+		t.Fatalf("outcome %+v, results %+v", o, got)
+	}
+	if o.Status == Failed && got[0].Tail == "" {
+		t.Fatalf("failed step has no tail: %+v", got[0])
 	}
 }

@@ -216,3 +216,61 @@ func TestSourceFileIgnore(t *testing.T) {
 		t.Error("no ignore list must not ignore")
 	}
 }
+
+// block60 is a run of exactly 60 tokens: 15 statements of 4 tokens.
+func block60() string {
+	var b strings.Builder
+	for i := 0; i < 15; i++ {
+		fmt.Fprintf(&b, "w%d := %d\n", i, i)
+	}
+	return b.String()
+}
+
+func TestAllDuplicates(t *testing.T) {
+	two := map[string][]byte{
+		"a.go": []byte("package a\nvar one\n" + block60()),
+		"b.go": []byte("package b\nconst two\n" + block60()),
+	}
+	got := AllDuplicates(two, 50)
+	if len(got) != 1 {
+		t.Fatalf("blocks = %+v, want 1", got)
+	}
+	b := got[0]
+	if b.File != "a.go" || b.Line != 3 || b.OtherFile != "b.go" || b.OtherLine != 3 || b.Tokens != 60 || b.Fingerprint == "" {
+		t.Fatalf("block = %+v", b)
+	}
+
+	three := map[string][]byte{
+		"a.go": two["a.go"],
+		"b.go": two["b.go"],
+		"c.go": []byte("package c\ntype three\n" + block60()),
+	}
+	if got := AllDuplicates(three, 50); len(got) != 2 {
+		t.Fatalf("three copies: blocks = %+v, want 2", got)
+	}
+	if got := AllDuplicates(two, 0); got != nil {
+		t.Fatalf("minTokens 0: %+v", got)
+	}
+}
+
+func TestAllDuplicatesSameFile(t *testing.T) {
+	src := []byte("package a\nvar one\n" + block60() + "const two\n" + block60())
+	got := AllDuplicates(map[string][]byte{"a.go": src}, 50)
+	if len(got) != 1 || got[0].File != "a.go" || got[0].Line != 3 || got[0].OtherFile != "a.go" || got[0].OtherLine != 19 {
+		t.Fatalf("blocks = %+v", got)
+	}
+}
+
+func TestComments(t *testing.T) {
+	got := Comments([]byte("a := \"// no\" // one\n/* two\n */ b # three\n"), "x.go")
+	if g, w := fmt.Sprint(texts(got)), "[// one /* two\n */ # three]"; g != w {
+		t.Fatalf("comments = %q, want %q", g, w)
+	}
+	if got[1].Line != 2 || got[2].Line != 3 {
+		t.Fatalf("lines = %+v", got)
+	}
+	// In Rust a lifetime tick does not open a string that would hide a comment.
+	if got := Comments([]byte("fn f<'a>(x: &'a str) {} // c\n"), "x.rs"); len(got) != 1 {
+		t.Fatalf("rust comments = %+v", got)
+	}
+}

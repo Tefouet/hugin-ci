@@ -59,8 +59,14 @@ func LoadAccepted(root string) (Accepted, error) {
 // for every other rule a larger measure is.
 func lowerIsWorse(rule string) bool { return rule == "coverage" }
 
+// testTimeTolerance is the margin over an accepted test time: normal timing
+// jitter must not re-block a push whose accepted exception covers the tests.
+const testTimeTolerance = 1.10
+
 // Waives reports whether an entry with the same Rule and Key accepts v: the
 // measured value is not worse than the accepted one (coverage: >=, others: <=).
+// The test-time budget (Rule "budget", Symbol "tests") tolerates
+// testTimeTolerance over the accepted value.
 func (a Accepted) Waives(v Violation) bool {
 	e, ok := a.entry(v)
 	if !ok {
@@ -68,6 +74,9 @@ func (a Accepted) Waives(v Violation) bool {
 	}
 	if lowerIsWorse(v.Rule) {
 		return v.Measured >= e.Value
+	}
+	if v.Rule == "budget" && v.Symbol == "tests" {
+		return v.Measured <= e.Value*testTimeTolerance
 	}
 	return v.Measured <= e.Value
 }

@@ -2,8 +2,10 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -430,5 +432,131 @@ func TestAcceptCommandRegistered(t *testing.T) {
 	}
 	if r = runCLI(t, "", "accept", "extra"); r.code == 0 {
 		t.Error("accept takes no arguments")
+	}
+}
+
+func TestScanCmdBadProfile(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	isolate(t)
+	chdir(t, dir)
+	r := runCLI(t, "", "scan", "--profile", "slow")
+	if r.code != 1 || !strings.Contains(r.stderr, "slow") {
+		t.Fatalf("code %d, stderr %q", r.code, r.stderr)
+	}
+}
+
+func TestScanCmdNotRepo(t *testing.T) {
+	isolate(t)
+	chdir(t, t.TempDir())
+	if r := runCLI(t, "", "scan"); r.code != 1 || r.stderr == "" {
+		t.Fatalf("code %d, stderr %q", r.code, r.stderr)
+	}
+}
+
+func TestScanCmdSummary(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	dataDir, _ := isolate(t) // after NewRepo, which resets HOME
+	testutil.Commit(t, dir, map[string]string{
+		"go.mod": "module example.com/a\n\ngo 1.22\n",
+		"a.go":   "package a\n\n// TODO: x\nfunc F(a int) int {\n\tif a > 0 {\n\t\treturn 1\n\t}\n\treturn 0\n}\n",
+	})
+	chdir(t, dir)
+	r := runCLI(t, "", "scan")
+	if r.code != 0 {
+		t.Fatalf("code %d\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scans := filepath.Join(dataDir, "scans", record.ProjectID(root))
+	latest := filepath.Join(scans, "latest.html")
+	if _, err := os.Stat(latest); err != nil {
+		t.Fatalf("%v\n%s", err, r.stdout)
+	}
+	for _, want := range []string{"Score", "Hotspots", "a.go", "TODO/FIXME: 1", "Not run", scans} {
+		if !strings.Contains(r.stdout, want) {
+			t.Fatalf("summary lacks %q:\n%s", want, r.stdout)
+		}
+	}
+}
+
+func TestScanCmdComplexityOff(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	isolate(t)
+	testutil.Commit(t, dir, map[string]string{
+		".hugin-ci.yml": "quality:\n  complexity: 0\n",
+		"go.mod":        "module example.com/a\n\ngo 1.22\n",
+		"a.go":          "package a\n\nfunc F(a int) int {\n\tif a > 0 {\n\t\treturn 1\n\t}\n\treturn 0\n}\n",
+	})
+	chdir(t, dir)
+	r := runCLI(t, "", "scan", "--out", t.TempDir())
+	if r.code != 0 {
+		t.Fatalf("code %d\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+	if strings.Contains(r.stdout, "functions above") || !strings.Contains(r.stdout, "quality.complexity is 0") {
+		t.Fatalf("summary:\n%s", r.stdout)
+	}
+}
+
+// The README examples must not write inside the repository: every
+// `hugin-ci scan --out DIR` example uses an absolute or home path.
+func TestReadmeScanOutOutsideRepo(t *testing.T) {
+	for _, name := range []string{"README.md", "README.fr.md"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, line := range strings.Split(string(b), "\n") {
+			f := strings.Fields(line)
+			if len(f) < 2 || f[0] != "hugin-ci" || f[1] != "scan" {
+				continue
+			}
+			for i, w := range f {
+				if w == "--out" && i+1 < len(f) {
+					found = true
+					if dir := f[i+1]; !strings.HasPrefix(dir, "/") && !strings.HasPrefix(dir, "~/") {
+						t.Errorf("%s: %q writes inside the repository", name, strings.TrimSpace(line))
+					}
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: no `hugin-ci scan --out` example", name)
+		}
+	}
+}
+
+func TestScanCmdOpenFailureIsAHint(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	isolate(t)
+	testutil.Commit(t, dir, map[string]string{"README.md": "# x\n"})
+	chdir(t, dir)
+	var opened string
+	old := openReport
+	openReport = func(p string) error { opened = p; return errors.New("no opener") }
+	t.Cleanup(func() { openReport = old })
+	out := t.TempDir()
+	r := runCLI(t, "", "scan", "--out", out, "--open")
+	if r.code != 0 {
+		t.Fatalf("code %d\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+	if opened != filepath.Join(out, "report.html") || !strings.Contains(r.stderr, "no opener") {
+		t.Fatalf("opened %q, stderr %q", opened, r.stderr)
+	}
+}
+
+func TestScanCmdUnwritableOut(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	isolate(t)
+	testutil.Commit(t, dir, map[string]string{"README.md": "# x\n"})
+	chdir(t, dir)
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := runCLI(t, "", "scan", "--out", filepath.Join(file, "sub")); r.code != 1 || r.stderr == "" {
+		t.Fatalf("code %d, stderr %q", r.code, r.stderr)
 	}
 }
