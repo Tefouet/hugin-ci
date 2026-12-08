@@ -247,3 +247,63 @@ func TestResolveTargetVerifyUpstreamOnlyWhenAncestor(t *testing.T) {
 		t.Errorf("upstream moved on: base = %q, want merge-base %q", got.Base, first)
 	}
 }
+
+// rebasedRepo builds main M1..M3 and a branch pushed as B1 on M1, then
+// rebased onto M3 (B1'). It returns the repo, M1, M3 and B1.
+func rebasedRepo(t *testing.T) (r gitx.Repo, m1, m3, b1 string) {
+	t.Helper()
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{"m.go": "1\n"})
+	m1 = testutil.Git(t, dir, "rev-parse", "HEAD")
+	testutil.Git(t, dir, "checkout", "-q", "-b", "feat")
+	testutil.Commit(t, dir, map[string]string{"f.go": "b1\n"})
+	b1 = testutil.Git(t, dir, "rev-parse", "HEAD")
+	testutil.Git(t, dir, "checkout", "-q", "main")
+	testutil.Commit(t, dir, map[string]string{"m.go": "2\n"})
+	testutil.Commit(t, dir, map[string]string{"m.go": "3\n"})
+	m3 = testutil.Git(t, dir, "rev-parse", "HEAD")
+	testutil.Git(t, dir, "checkout", "-q", "feat")
+	testutil.Git(t, dir, "rebase", "-q", "main")
+	r, err := gitx.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, m1, m3, b1
+}
+
+func TestResolveBaseRebased(t *testing.T) {
+	r, _, m3, b1 := rebasedRepo(t)
+	testutil.Git(t, r.Root, "update-ref", "refs/remotes/origin/main", m3)
+	head, _ := r.HeadSHA(ctx)
+	got, err := quality.ResolveTarget(ctx, r, []quality.PushRef{{"refs/heads/feat", head, "refs/heads/feat", b1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Base != m3 {
+		t.Errorf("base = %q, want %q", got.Base, m3)
+	}
+}
+
+func TestResolveBaseRebasedNoOrigin(t *testing.T) {
+	r, m1, _, b1 := rebasedRepo(t)
+	head, _ := r.HeadSHA(ctx)
+	got, err := quality.ResolveTarget(ctx, r, []quality.PushRef{{"refs/heads/feat", head, "refs/heads/feat", b1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Base != m1 {
+		t.Errorf("base = %q, want %q", got.Base, m1)
+	}
+}
+
+func TestResolveBaseFastForward(t *testing.T) {
+	r, first, head := twoCommits(t)
+	testutil.Git(t, r.Root, "update-ref", "refs/remotes/origin/main", head)
+	got, err := quality.ResolveTarget(ctx, r, []quality.PushRef{{"refs/heads/main", head, "refs/heads/main", first}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Base != first {
+		t.Errorf("base = %q, want %q", got.Base, first)
+	}
+}

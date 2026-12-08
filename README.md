@@ -130,14 +130,18 @@ against the repository root.
 The base is the first of:
 
 1. the sha the remote already has for the pushed branch, when that commit
-   exists locally. `hugin-ci verify` and `hugin-ci accept` push nothing, so
+   exists locally and is an ancestor of `HEAD`. `hugin-ci verify` and `hugin-ci accept` push nothing, so
    they use its local copy: the remote-tracking branch `git push` would
    update (`@{push}`), else the upstream branch (`@{upstream}`) when it is an
    ancestor of `HEAD`. They then measure from the same base as the push
    (as of your last fetch);
 2. the merge-base of `HEAD` with `origin/HEAD`, then `origin/main`, then
-   `origin/master` (the first that exists);
-3. no base: the absolute thresholds then apply to all the code.
+   `origin/master` (the first that exists). After a rebase and force-push the
+   old remote tip is not an ancestor of `HEAD`, so this fork point is used
+   and main's commits are not counted as yours;
+3. the merge-base of `HEAD` with that remote sha, when there is no `origin`
+   ref to compare with;
+4. no base: the absolute thresholds then apply to all the code.
 
 The gate applies only to the pushed ref that matches `HEAD`. Any other pushed
 ref prints "quality gate not run: branch not checked out" and is never

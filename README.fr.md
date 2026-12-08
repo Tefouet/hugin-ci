@@ -138,14 +138,19 @@ du rapport quand le fichier y existe, sinon par rapport à la racine du dépôt.
 travail**. La base est la première de ces valeurs :
 
 1. le sha que le dépôt distant possède déjà pour la branche poussée, si ce
-   commit existe en local. `hugin-ci verify` et `hugin-ci accept` ne poussent
+   commit existe en local et est un ancêtre de `HEAD`. `hugin-ci verify` et `hugin-ci accept` ne poussent
    rien : ils prennent sa copie locale, la branche de suivi distante que
    `git push` mettrait à jour (`@{push}`), sinon la branche amont
    (`@{upstream}`) si elle est un ancêtre de `HEAD`. Ils mesurent alors depuis
    la même base que le push (à la date de votre dernier fetch) ;
 2. le merge-base de `HEAD` avec `origin/HEAD`, puis `origin/main`, puis
-   `origin/master` (le premier qui existe) ;
-3. aucune base : les seuils absolus s'appliquent alors à tout le code.
+   `origin/master` (le premier qui existe). Après un rebase suivi d'un
+   force-push, l'ancien sommet distant n'est plus un ancêtre de `HEAD` : ce
+   point de bifurcation est utilisé et les commits de main ne sont pas
+   comptés comme les vôtres ;
+3. le merge-base de `HEAD` avec ce sha distant, s'il n'existe aucune
+   référence `origin` à comparer ;
+4. aucune base : les seuils absolus s'appliquent alors à tout le code.
 
 La barrière ne s'applique qu'à la référence poussée qui correspond à `HEAD`.
 Toute autre référence poussée affiche « barrière qualité non exécutée :

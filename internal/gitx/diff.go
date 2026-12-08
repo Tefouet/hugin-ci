@@ -40,6 +40,13 @@ func (r Repo) MergeBase(ctx context.Context, a, b string) (string, bool) {
 	return sha, sha != ""
 }
 
+// IsAncestor reports whether a is an ancestor of b (a commit is its own
+// ancestor). Any failure, such as an unknown commit, reports false.
+func (r Repo) IsAncestor(ctx context.Context, a, b string) bool {
+	_, err := r.Git(ctx, "merge-base", "--is-ancestor", a, b)
+	return err == nil
+}
+
 // ChangedLines maps repo-relative slash paths to the sorted 1-based line
 // numbers added or modified in the working tree compared with base
 // (EmptyTree when base == ""). Tracked files only; deleted files absent;
