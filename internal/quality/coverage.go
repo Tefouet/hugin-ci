@@ -279,6 +279,81 @@ func coberturaPath(root, dir string, sources []string, filename string) (string,
 var defaultReports = []string{
 	"coverage/lcov.info", "lcov.info", "coverage.xml", "cobertura.xml",
 	"coverage/cobertura-coverage.xml",
+	"cover.out", "coverage.out",
+}
+
+// firstDefault returns the first existing default report, as the gate uses.
+func firstDefault(root string) []string {
+	for _, c := range defaultReports {
+		if isFile(filepath.Join(root, filepath.FromSlash(c))) {
+			return []string{c}
+		}
+	}
+	return nil
+}
+
+// ReportInfo names a coverage report that was loaded.
+type ReportInfo struct {
+	Path    string
+	ModTime time.Time
+}
+
+// loadReports parses each candidate report into hits. A zero since means no
+// age limit. A missing report is a reason only when configured; stale and
+// unparsable reports always are.
+func loadReports(root string, candidates []string, configured bool, since time.Time, hits LineHits) (used []ReportInfo, reasons []string) {
+	for _, c := range candidates {
+		path := c
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(root, filepath.FromSlash(c))
+		}
+		st, err := os.Stat(path)
+		if err != nil || st.IsDir() {
+			if configured {
+				reasons = append(reasons, i18n.T("quality.coverage.missing", c))
+			}
+			continue
+		}
+		if !since.IsZero() && st.ModTime().Before(since) {
+			reasons = append(reasons, i18n.T("quality.coverage.stale", c))
+			continue
+		}
+		h, err := parseReport(path, root)
+		if err != nil {
+			reasons = append(reasons, i18n.T("quality.coverage.unparsable", c, err))
+			continue
+		}
+		hits.merge(h)
+		used = append(used, ReportInfo{Path: c, ModTime: st.ModTime()})
+	}
+	return used, reasons
+}
+
+// ScanCoverage loads every configured report, or every existing default
+// report when none is configured, with no age limit. extra holds absolute
+// paths always added when they exist (such as the Go profile written by the
+// full profile). reasons (translated) name reports that are missing
+// (configured only) or unreadable.
+func ScanCoverage(root string, reports []string, extra []string) (hits LineHits, used []ReportInfo, reasons []string) {
+	hits = LineHits{}
+	candidates, configured := reports, len(reports) > 0
+	if !configured {
+		candidates = nil
+		for _, c := range defaultReports {
+			if isFile(filepath.Join(root, filepath.FromSlash(c))) {
+				candidates = append(candidates, c)
+			}
+		}
+	}
+	used, reasons = loadReports(root, candidates, configured, time.Time{}, hits)
+	var xs []string
+	for _, e := range extra {
+		if isFile(e) {
+			xs = append(xs, e)
+		}
+	}
+	u2, r2 := loadReports(root, xs, false, time.Time{}, hits)
+	return hits, append(used, u2...), append(reasons, r2...)
 }
 
 // LoadCoverage reads <artifacts>/go.cover (module path from root/go.mod),
@@ -303,37 +378,11 @@ func LoadCoverage(root, artifacts string, reports []string, since time.Time) (hi
 
 	candidates, configured := reports, len(reports) > 0
 	if !configured {
-		for _, c := range defaultReports {
-			if st, err := os.Stat(filepath.Join(root, filepath.FromSlash(c))); err == nil && !st.IsDir() {
-				candidates = []string{c}
-				break
-			}
-		}
+		candidates = firstDefault(root)
 	}
-	for _, c := range candidates {
-		path := c
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(root, filepath.FromSlash(c))
-		}
-		st, err := os.Stat(path)
-		if err != nil || st.IsDir() {
-			if configured {
-				reasons = append(reasons, i18n.T("quality.coverage.missing", c))
-			}
-			continue
-		}
-		if st.ModTime().Before(since) {
-			reasons = append(reasons, i18n.T("quality.coverage.stale", c))
-			continue
-		}
-		h, err := parseReport(path, root)
-		if err != nil {
-			reasons = append(reasons, i18n.T("quality.coverage.unparsable", c, err))
-			continue
-		}
-		hits.merge(h)
-		ok = true
-	}
+	used, rs := loadReports(root, candidates, configured, since, hits)
+	reasons = rs
+	ok = ok || len(used) > 0
 	if !ok {
 		hits = nil
 		if len(reasons) == 0 {
@@ -352,6 +401,13 @@ func parseReport(path, root string) (LineHits, error) {
 	if err != nil {
 		return nil, err
 	}
+	if isGoProfile(src) {
+		mod := modulePath(root)
+		if mod == "" {
+			return nil, errors.New("go profile without go.mod module")
+		}
+		return ParseGoProfile(bytes.NewReader(src), mod)
+	}
 	if strings.EqualFold(filepath.Ext(path), ".xml") {
 		return parseCobertura(bytes.NewReader(src), root, filepath.Dir(path))
 	}
@@ -359,6 +415,16 @@ func parseReport(path, root string) (LineHits, error) {
 		return nil, errNoRecord
 	}
 	return parseLCOV(bytes.NewReader(src), root, filepath.Dir(path))
+}
+
+// isGoProfile reports whether the first non-empty line starts with "mode:".
+func isGoProfile(src []byte) bool {
+	for _, l := range bytes.Split(src, []byte("\n")) {
+		if l = bytes.TrimSpace(l); len(l) > 0 {
+			return bytes.HasPrefix(l, []byte("mode:"))
+		}
+	}
+	return false
 }
 
 // lcovRecord matches the SF: line that starts every LCOV record.

@@ -269,3 +269,77 @@ func TestLoadCoverageUnparsableOnlyReportNamed(t *testing.T) {
 		t.Errorf("ok=%v reasons=%q (must name the file, not \"no report\")", ok, reasons)
 	}
 }
+
+const goProfileA = "mode: set\nexample.com/m/a.go:1.1,1.9 1 1\n"
+
+func TestParseReportGoProfile(t *testing.T) {
+	root, art := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(root, "go.mod"), "module example.com/m\n")
+	writeFile(t, filepath.Join(root, "cover.out"), goProfileA)
+	hits, ok, _ := LoadCoverage(root, art, []string{"cover.out"}, time.Now().Add(-time.Minute))
+	if !ok || !hits["a.go"][1] {
+		t.Errorf("LoadCoverage ok=%v hits=%v", ok, hits)
+	}
+	hits, used, reasons := ScanCoverage(root, []string{"cover.out"}, nil)
+	if !hits["a.go"][1] || len(used) != 1 || len(reasons) != 0 {
+		t.Errorf("ScanCoverage hits=%v used=%v reasons=%q", hits, used, reasons)
+	}
+}
+
+func TestScanCoverageNoAgeLimit(t *testing.T) {
+	root := t.TempDir()
+	p := filepath.Join(root, "lcov.info")
+	writeFile(t, p, "SF:a.ts\nDA:1,1\nend_of_record\n")
+	old := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err := os.Chtimes(p, old, old); err != nil {
+		t.Fatal(err)
+	}
+	hits, used, _ := ScanCoverage(root, nil, nil)
+	if !hits["a.ts"][1] || len(used) != 1 || !used[0].ModTime.Equal(old) {
+		t.Errorf("hits=%v used=%v", hits, used)
+	}
+}
+
+func TestScanCoverageAllDefaults(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "go.mod"), "module example.com/m\n")
+	writeFile(t, filepath.Join(root, "coverage", "lcov.info"), "SF:a.ts\nDA:1,1\nend_of_record\n")
+	writeFile(t, filepath.Join(root, "coverage.out"), goProfileA)
+	hits, used, _ := ScanCoverage(root, nil, nil)
+	if !hits["a.ts"][1] || !hits["a.go"][1] || len(used) != 2 {
+		t.Errorf("hits=%v used=%v", hits, used)
+	}
+}
+
+func TestScanCoverageExtra(t *testing.T) {
+	root, out := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(root, "go.mod"), "module example.com/m\n")
+	p := filepath.Join(out, "go.cover")
+	writeFile(t, p, goProfileA)
+	hits, used, _ := ScanCoverage(root, nil, []string{p})
+	if !hits["a.go"][1] || len(used) != 1 || used[0].Path != p {
+		t.Errorf("hits=%v used=%v", hits, used)
+	}
+}
+
+func TestScanCoverageReasons(t *testing.T) {
+	i18n.Init("en")
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "bad.info"), "<html>nope</html>")
+	_, _, reasons := ScanCoverage(root, []string{"gone.info", "bad.info"}, nil)
+	if len(reasons) != 2 ||
+		reasons[0] != i18n.T("quality.coverage.missing", "gone.info") ||
+		!strings.Contains(reasons[1], "bad.info") || !strings.Contains(reasons[1], "cannot be read") {
+		t.Errorf("reasons=%q", reasons)
+	}
+}
+
+func TestGoProfileNoModule(t *testing.T) {
+	i18n.Init("en")
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "cover.out"), goProfileA)
+	hits, used, reasons := ScanCoverage(root, []string{"cover.out"}, nil)
+	if len(hits) != 0 || len(used) != 0 || len(reasons) != 1 || !strings.Contains(reasons[0], "cover.out") {
+		t.Errorf("hits=%v used=%v reasons=%q", hits, used, reasons)
+	}
+}
