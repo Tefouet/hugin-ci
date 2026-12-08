@@ -4,6 +4,7 @@ import type { Cursor } from "../bindings/github.com/Tefouet/hugin-ci/internal/re
 import { t } from "./i18n";
 import { checks, status } from "./live";
 import { SelectedRun } from "./selected-run";
+import { historyRowState } from "./history-row";
 import { button, clock, duration, el, errorText, notice } from "./ui";
 
 function detailHeader({ Row: row, Checks }: RunDetail) {
@@ -78,9 +79,14 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState) {
     const runs = [...(state.Running ?? []), ...(state.Recent ?? [])];
     const states = new Map(runs.map(run => [run.ID, run.State]));
     list.querySelectorAll("button").forEach(row => {
-      const value = states.get(row.dataset.id!);
       const label = row.querySelector<HTMLElement>(".status");
-      if (value && label && value !== label.dataset.state) label.replaceWith(status(value));
+      if (!label) return;
+      const shown = label.dataset.state!;
+      void historyRowState(row.dataset.id!, shown, states, App.Detail).then(value => {
+        if (snapshot === state && list.contains(label) && value !== shown) label.replaceWith(status(value));
+      }).catch(error => {
+        if (snapshot === state && list.contains(label)) message.textContent = errorText(error);
+      });
     });
   }
 
@@ -92,12 +98,14 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState) {
     try {
       const result = await App.HistoryPage(filter.value, search.value, after);
       if (version !== generation) return;
+      const scroll = left.scrollTop;
       if (!after) list.replaceChildren();
       for (const row of result.Runs) list.append(runButton(row));
-      if (snapshot && snapshot !== initial) updateVisibleStates(snapshot);
+      if (snapshot && (after || snapshot !== initial)) updateVisibleStates(snapshot);
       cursor = result.Next;
       more.hidden = !cursor;
       message.textContent = list.childElementCount ? "" : t(snapshot?.NoHistory ? "app.nohistory" : "app.history.empty");
+      left.scrollTop = scroll;
     } catch (error) {
       if (version === generation) message.textContent = errorText(error);
     } finally {
@@ -171,8 +179,8 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState) {
     live(state: LiveState) {
       snapshot = state;
       refresh(true);
-      if (paged) updateVisibleStates(state);
-      else if (debounce === undefined) void page(null);
+      updateVisibleStates(state);
+      if (!paged && debounce === undefined) void page(null);
     },
     logTick() { refresh(false); },
     close() { invalidate(); },

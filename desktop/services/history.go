@@ -87,11 +87,19 @@ func (h *History) Detail(id string) (RunDetail, error) {
 	if err != nil {
 		return RunDetail{}, historyError(err)
 	}
+	alive := r.Code == nil && h.alive(r.PID)
+	if r.Code == nil && !alive {
+		// The CLI may have committed its exit code between the read and the PID probe.
+		r, err = s.Run(id)
+		if err != nil {
+			return RunDetail{}, historyError(err)
+		}
+	}
 	events, err := s.RunEvents(id)
 	if err != nil {
 		return RunDetail{}, historyError(err)
 	}
-	snap := watch.Build([]record.RunInfo{r}, events, time.Now(), h.alive)
+	snap := watch.Build([]record.RunInfo{r}, events, time.Now(), func(int) bool { return alive })
 	views := snap.Running
 	if len(views) == 0 {
 		views = snap.Recent

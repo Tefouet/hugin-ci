@@ -1,8 +1,11 @@
 package services
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 
@@ -88,5 +91,44 @@ func TestLiveIdleNoChange(t *testing.T) {
 	finish(t, r, 0)
 	if s, changed := live.Tick(); !changed || len(s.Recent) != 1 || s.Recent[0].State != "passed" || s.Recent[0].End.IsZero() {
 		t.Fatalf("run completion: %+v, changed=%v", s, changed)
+	}
+}
+
+func TestLiveReplacedDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires renaming an open database directory")
+	}
+	for _, missingTick := range []bool{false, true} {
+		t.Run(fmt.Sprintf("pollWhileMissing=%t", missingTick), func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "data")
+			old := begin(t, openWriter(t, dir), record.Meta{Project: "old"})
+			finish(t, old, 0)
+			live := NewLive(dir, record.PIDAlive, time.Now)
+			defer live.Close()
+			if s, _ := live.Tick(); len(s.Recent) != 1 || s.Recent[0].ID != old.ID {
+				t.Fatalf("original snapshot: %+v", s)
+			}
+			if err := os.Rename(dir, dir+"-old"); err != nil {
+				t.Fatal(err)
+			}
+			if missingTick {
+				if s, changed := live.Tick(); !changed || !s.NoHistory || s.Error != "" {
+					t.Fatalf("missing database: %+v", s)
+				}
+			}
+			newRun := begin(t, openWriter(t, dir), record.Meta{Project: "new"})
+			finish(t, newRun, 0)
+			if s, changed := live.Tick(); !changed || len(s.Recent) != 1 || s.Recent[0].ID != newRun.ID {
+				t.Fatalf("replacement snapshot: %+v", s)
+			}
+		})
+	}
+}
+
+func TestLiveEmptyDataDir(t *testing.T) {
+	live := NewLive("", record.PIDAlive, time.Now)
+	defer live.Close()
+	if s, _ := live.Tick(); s.Error == "" || s.NoHistory {
+		t.Fatalf("invalid data directory: %+v", s)
 	}
 }

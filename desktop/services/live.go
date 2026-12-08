@@ -3,6 +3,8 @@ package services
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -25,6 +27,7 @@ type Live struct {
 	alive       func(int) bool
 	now         func() time.Time
 	store       *record.Store
+	file        os.FileInfo
 	current     LiveState
 	initialized bool
 }
@@ -36,11 +39,16 @@ func NewLive(dataDir string, alive func(int) bool, now func() time.Time) *Live {
 func (l *Live) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.closeStore()
+}
+
+func (l *Live) closeStore() error {
 	if l.store == nil {
 		return nil
 	}
 	err := l.store.Close()
 	l.store = nil
+	l.file = nil
 	return err
 }
 
@@ -55,10 +63,7 @@ func (l *Live) Tick() (LiveState, bool) {
 	defer l.mu.Unlock()
 	state, err := l.read()
 	if err != nil {
-		if l.store != nil {
-			l.store.Close()
-			l.store = nil
-		}
+		l.closeStore()
 		if errors.Is(err, record.ErrNoHistory) {
 			state.NoHistory = true
 		} else {
@@ -74,12 +79,28 @@ func (l *Live) Tick() (LiveState, bool) {
 }
 
 func (l *Live) read() (LiveState, error) {
+	if l.dataDir == "" {
+		return LiveState{}, errors.New(i18n.T("record.err.nodatadir"))
+	}
+	file, err := os.Stat(filepath.Join(l.dataDir, "history.db"))
+	if errors.Is(err, os.ErrNotExist) {
+		return LiveState{}, record.ErrNoHistory
+	}
+	if err != nil {
+		return LiveState{}, err
+	}
+	if l.store != nil && !os.SameFile(l.file, file) {
+		if err := l.closeStore(); err != nil {
+			return LiveState{}, err
+		}
+	}
 	if l.store == nil {
 		s, err := record.OpenReadOnly(l.dataDir)
 		if err != nil {
 			return LiveState{}, err
 		}
 		l.store = s
+		l.file = file
 	}
 	now := l.now()
 	runs, err := l.store.Active("", watch.FinishedQuery, now)

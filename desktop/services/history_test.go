@@ -164,3 +164,18 @@ func TestHistoryPageKeepsMatchedState(t *testing.T) {
 		t.Fatalf("interrupted page: %+v, %v", p, err)
 	}
 }
+
+func TestDetailCompletionDuringPIDProbe(t *testing.T) {
+	dir := t.TempDir()
+	run := begin(t, openWriter(t, dir), record.Meta{})
+	h := NewHistory(dir, func(int) bool {
+		run.Event("go", record.StatusPassed, "")
+		finish(t, run, 0)
+		return false
+	})
+	d, err := h.Detail(run.ID)
+	if err != nil || d.Row.Code == nil || *d.Row.Code != 0 || d.Row.State != "passed" ||
+		len(d.Checks) != 1 || d.Checks[0].Status != record.StatusPassed {
+		t.Fatalf("completion during probe: %+v, %v", d, err)
+	}
+}

@@ -98,11 +98,8 @@ func (a *App) poll(t *tray) {
 			a.native.Event.Emit("projects")
 		case <-ticker.C:
 			s, changed := a.live.Tick()
+			a.native.Event.Emit("logTick")
 			if !changed {
-				// A running check can append log bytes without changing state.
-				if len(s.Running) != 0 {
-					a.native.Event.Emit("logTick")
-				}
 				continue
 			}
 			a.native.Event.Emit("live", s)

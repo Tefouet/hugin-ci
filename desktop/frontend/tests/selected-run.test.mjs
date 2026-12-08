@@ -53,3 +53,28 @@ test("queues completion during an outstanding read and ignores a deselected run"
   delayed.resolve({ Row: { State: "running" } });
   await initial;
 });
+
+test("an interrupted selection accepts a recorded exit and tails only while running", async () => {
+  const states = [];
+  let reads = 0;
+  let row = { State: "running", Code: null };
+  const selected = new SelectedRun({
+    detail: async () => ({ Row: row }),
+    log: async offset => { reads++; return { Next: offset, Data: "" }; },
+    show: detail => states.push(detail.Row.State), append() {}, gone() {},
+  });
+  await selected.refresh(true);
+  await selected.refresh(false);
+  assert.equal(reads, 2);
+  row = { State: "interrupted", Code: null };
+  await selected.refresh(true);
+  const interruptedReads = reads;
+  await selected.refresh(false);
+  assert.equal(reads, interruptedReads);
+  row = { State: "passed", Code: 0 };
+  await selected.refresh(true);
+  await selected.refresh(true);
+  await selected.refresh(false);
+  assert.deepEqual(states, ["running", "interrupted", "passed"]);
+  assert.equal(reads, interruptedReads + 1);
+});

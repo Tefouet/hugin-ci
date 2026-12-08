@@ -14,6 +14,7 @@ export class SelectedRun {
   private offset = 0;
   private closed = false;
   private finished = false;
+  private state?: string;
   private pending = false;
   private needsDetail = false;
   private reading?: Promise<void>;
@@ -29,7 +30,7 @@ export class SelectedRun {
   }
 
   refresh(detail: boolean): Promise<void> {
-    if (this.closed || this.finished) return Promise.resolve();
+    if (this.closed || this.finished || (!detail && this.state !== "running")) return Promise.resolve();
     this.pending = true;
     this.needsDetail ||= detail;
     this.reading ??= this.read().finally(() => { this.reading = undefined; });
@@ -45,7 +46,10 @@ export class SelectedRun {
         const detail = await this.io.detail();
         if (this.closed) return;
         this.io.show(detail);
-        final = detail.Row.State !== "running";
+        const previous = this.state;
+        this.state = detail.Row.State;
+        final = detail.Row.Code != null;
+        if (this.state === "interrupted" && previous === this.state) continue;
       }
       while (!this.closed) {
         const chunk = await this.io.log(this.offset);
