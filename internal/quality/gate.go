@@ -129,9 +129,11 @@ func ignored(p string, globs []string) bool {
 // exceptions: the working-tree fingerprint without .hugin-ci/accepted.json
 // and without the coverage reports (the default paths and q.CoverageReports),
 // which are regenerated with new bytes on every run. Evaluate and accept must
-// both use it so that a recorded exception matches the next run.
+// both use it so that a recorded exception matches the next run. Untracked
+// files that are not source files (junit.xml, htmlcov/...) are ignored too.
 func ContentKey(ctx context.Context, r gitx.Repo, q config.Quality) (string, error) {
-	return fingerprint.Worktree(ctx, r, "accept", keyExcludes(r.Root, q)...)
+	return fingerprint.WorktreeKeep(ctx, r, "accept",
+		func(p string) bool { return SourceFile(p, nil) }, keyExcludes(r.Root, q)...)
 }
 
 // keyExcludes lists, as repo-relative slash paths, the files left out of the

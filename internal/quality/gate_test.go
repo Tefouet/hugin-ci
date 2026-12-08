@@ -504,3 +504,24 @@ func TestCoverageWaiverSurvivesRegeneratedReport(t *testing.T) {
 		})
 	}
 }
+
+func TestCoverageWaiverSurvivesTestOutputs(t *testing.T) {
+	in := degraded(t)
+	in.Config.Quality = config.Quality{Coverage: 80, CoverageReports: []string{"reports/cov.info"}}
+	testutil.Write(t, in.Repo.Root, map[string]string{"reports/cov.info": coverageFixture("1")})
+	first := evaluate(t, in)
+	if got := rules(first.Violations); len(got) != 1 || got[0] != "coverage" {
+		t.Fatalf("first run violations = %+v, NotRun = %q", first.Violations, first.NotRun)
+	}
+	writeAccepted(t, in.Repo.Root, quality.Accepted{}.With(first.All, first.Unmeasured))
+
+	testutil.Write(t, in.Repo.Root, map[string]string{
+		"junit.xml":          "<testsuites time=\"1.2\"/>",
+		"htmlcov/index.html": "<html>new bytes</html>",
+	})
+	in.Started = time.Now().Add(-time.Minute)
+	second := evaluate(t, in)
+	if len(second.Violations) != 0 || len(second.Waived) != 1 {
+		t.Fatalf("after test outputs: violations = %+v, waived = %+v", second.Violations, second.Waived)
+	}
+}

@@ -152,3 +152,43 @@ func TestWorktreeExclude(t *testing.T) {
 		t.Fatal("other edits must still change the key")
 	}
 }
+
+func TestWorktreeKeepSkipsUntrackedOutputs(t *testing.T) {
+	r, dir := setup(t)
+	keep := func(p string) bool { return filepath.Ext(p) == ".go" }
+	k := func() string {
+		t.Helper()
+		v, err := WorktreeKeep(context.Background(), r, "s", keep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	base := k()
+	testutil.Write(t, dir, map[string]string{"junit.xml": "1"})
+	if k() != base {
+		t.Fatal("untracked junit.xml changed the key")
+	}
+	testutil.Write(t, dir, map[string]string{"junit.xml": "2"})
+	if k() != base {
+		t.Fatal("rewritten junit.xml changed the key")
+	}
+	testutil.Write(t, dir, map[string]string{"new.go": "package x"})
+	withGo := k()
+	if withGo == base {
+		t.Fatal("untracked new.go did not change the key")
+	}
+	testutil.Write(t, dir, map[string]string{"a.txt": "two\n"})
+	if k() == withGo {
+		t.Fatal("modified tracked file did not change the key")
+	}
+}
+
+func TestWorktreeUnchanged(t *testing.T) {
+	r, dir := setup(t)
+	before := key(t, r, "s")
+	testutil.Write(t, dir, map[string]string{"junit.xml": "1"})
+	if key(t, r, "s") == before {
+		t.Fatal("Worktree ignored an untracked junit.xml")
+	}
+}

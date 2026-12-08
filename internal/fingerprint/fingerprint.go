@@ -24,11 +24,22 @@ import (
 // paths in exclude are left out of both the index and the file list, so
 // editing, staging or committing them does not change the key.
 func Worktree(ctx context.Context, r gitx.Repo, salt string, exclude ...string) (string, error) {
+	return WorktreeKeep(ctx, r, salt, func(string) bool { return true }, exclude...)
+}
+
+// WorktreeKeep is Worktree, except that untracked, non-ignored files are
+// hashed only when keepUntracked(path) is true (path is repo-relative, with
+// slashes). Modified tracked files are always hashed.
+func WorktreeKeep(ctx context.Context, r gitx.Repo, salt string, keepUntracked func(path string) bool, exclude ...string) (string, error) {
 	index, err := r.Git(ctx, "ls-files", "-s", "-z")
 	if err != nil {
 		return "", err
 	}
-	changed, err := r.Git(ctx, "ls-files", "-m", "-o", "--exclude-standard", "-z")
+	modified, err := r.Git(ctx, "ls-files", "-m", "-z")
+	if err != nil {
+		return "", err
+	}
+	untracked, err := r.Git(ctx, "ls-files", "-o", "--exclude-standard", "-z")
 	if err != nil {
 		return "", err
 	}
@@ -36,8 +47,13 @@ func Worktree(ctx context.Context, r gitx.Repo, salt string, exclude ...string) 
 		index = dropIndexEntries(index, exclude)
 	}
 	var paths []string
-	for _, p := range bytes.Split(changed, []byte{0}) {
+	for _, p := range bytes.Split(modified, []byte{0}) {
 		if len(p) > 0 && !slices.Contains(exclude, string(p)) {
+			paths = append(paths, string(p))
+		}
+	}
+	for _, p := range bytes.Split(untracked, []byte{0}) {
+		if len(p) > 0 && !slices.Contains(exclude, string(p)) && keepUntracked(string(p)) {
 			paths = append(paths, string(p))
 		}
 	}
