@@ -132,10 +132,10 @@ func (s *Store) Events(runIDs []string) ([]Event, error) {
 		unix(time.Now().Add(-unfinishedAge)), string(ids))
 }
 
-// LastEventSeq gives a new watcher the current end of the event stream.
-func (s *Store) LastEventSeq() (int64, error) {
+// LastEventSeqBefore returns the last event rowid preceding the watch start.
+func (s *Store) LastEventSeqBefore(t time.Time) (int64, error) {
 	var seq int64
-	err := s.db.QueryRow("SELECT coalesce(max(rowid), 0) FROM events").Scan(&seq)
+	err := s.db.QueryRow("SELECT coalesce(max(rowid), 0) FROM events WHERE at < ?", unix(t)).Scan(&seq)
 	return seq, err
 }
 

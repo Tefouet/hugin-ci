@@ -434,7 +434,8 @@ printed.
 `hugin-ci watch` refreshes the terminal every half second. It shows the
 project, branch, kind and elapsed time of each running check suite, the
 state and timing of each check, and the five most recently finished or
-interrupted runs. When output goes to a pipe or file, watch appends a
+interrupted runs. The view omits unfinished runs older than 24 hours.
+When output goes to a pipe or file, watch appends a
 timestamped line for each observed run or check transition. Press Ctrl-C
 to stop.
 

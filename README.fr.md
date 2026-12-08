@@ -458,7 +458,8 @@ seul un avertissement s'affiche.
 `hugin-ci watch` actualise le terminal toutes les demi-secondes. Pour chaque
 exécution en cours, la vue indique le projet, la branche, le type et le temps
 écoulé, ainsi que l’état et la durée de chaque contrôle. Elle affiche aussi
-les cinq dernières exécutions terminées ou interrompues. Quand la sortie est
+les cinq dernières exécutions terminées ou interrompues. La vue exclut les
+exécutions inachevées depuis plus de 24 heures. Quand la sortie est
 redirigée vers un fichier ou un tube, chaque changement d’état observé donne
 lieu à une ligne horodatée. Appuyez sur Ctrl-C pour quitter.
 

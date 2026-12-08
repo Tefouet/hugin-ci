@@ -21,8 +21,18 @@ type Source interface {
 }
 
 // PickRun selects a unique ID prefix, or the first run the live view would show.
-func PickRun(runs []record.RunInfo, prefix string, alive func(int) bool) (id string, wait bool, err error) {
+// After waiting for a match, a bare --log follows the earliest start after since.
+func PickRun(runs []record.RunInfo, prefix string, since time.Time, alive func(int) bool) (id string, wait bool, err error) {
 	if prefix == "" {
+		if !since.IsZero() {
+			var first record.RunInfo
+			for _, run := range runs {
+				if run.Started.After(since) && (first.ID == "" || run.Started.Before(first.Started)) {
+					first = run
+				}
+			}
+			return first.ID, first.ID == "", nil
+		}
 		view := Build(runs, nil, time.Now(), alive)
 		if len(view.Running) != 0 {
 			return view.Running[0].ID, false, nil
@@ -56,12 +66,21 @@ func Follow(ctx context.Context, src Source, runID string, out io.Writer, poll t
 	var path string
 	var offset int64
 	var partialLine bool
+	var confirming bool
+	var lastReadError string
 	printLine := func(message string) {
 		if partialLine {
 			fmt.Fprintln(out)
 			partialLine = false
 		}
 		fmt.Fprintln(out, message)
+	}
+	reportReadError := func(err error) {
+		message := i18n.T("logs.err.read", runID, err)
+		if message != lastReadError {
+			printLine(message)
+			lastReadError = message
+		}
 	}
 	for ctx.Err() == nil {
 		select {
@@ -78,7 +97,7 @@ func Follow(ctx context.Context, src Source, runID string, out io.Writer, poll t
 			return 0
 		}
 		if err != nil {
-			printLine(i18n.T("logs.err.read", runID, err))
+			reportReadError(err)
 			continue
 		}
 		idx := slices.IndexFunc(runs, func(run record.RunInfo) bool { return run.ID == runID })
@@ -89,7 +108,7 @@ func Follow(ctx context.Context, src Source, runID string, out io.Writer, poll t
 		if path == "" {
 			path, err = src.LogPath(runID)
 			if err != nil {
-				printLine(i18n.T("logs.err.read", runID, err))
+				reportReadError(err)
 				continue
 			}
 		}
@@ -99,9 +118,10 @@ func Follow(ctx context.Context, src Source, runID string, out io.Writer, poll t
 			return 1
 		}
 		if err != nil {
-			printLine(i18n.T("logs.err.read", runID, err))
+			reportReadError(err)
 			return 1
 		}
+		lastReadError = ""
 		if len(data) > 0 {
 			n, err := out.Write(data)
 			if err != nil || n != len(data) {
@@ -113,13 +133,21 @@ func Follow(ctx context.Context, src Source, runID string, out io.Writer, poll t
 		run := runs[idx]
 		state := run.State(alive)
 		if state == "running" {
+			confirming = false
+			continue
+		}
+		if state == "interrupted" && !confirming {
+			// The PID may have exited during the drain. Read the row and
+			// drain from the saved offset again before reporting the result.
+			confirming = true
+			timer.Reset(0)
 			continue
 		}
 		d := "-"
 		if !run.Ended.IsZero() {
 			d = duration(run.Ended.Sub(run.Started))
 		}
-		printLine(i18n.T("watch.log.end", i18n.T("history.status."+state), d))
+		printLine(i18n.T("watch.log.end", i18n.T("watch.log.status."+state), d))
 		if run.Code != nil {
 			return *run.Code
 		}

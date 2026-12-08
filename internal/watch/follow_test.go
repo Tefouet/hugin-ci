@@ -2,6 +2,7 @@ package watch
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,13 +19,14 @@ type followSource struct {
 	run    record.RunInfo
 	path   string
 	onPoll func()
+	err    error
 }
 
 func (s *followSource) Active(string, int, time.Time) ([]record.RunInfo, error) {
 	if s.onPoll != nil {
 		s.onPoll()
 	}
-	return []record.RunInfo{s.run}, nil
+	return []record.RunInfo{s.run}, s.err
 }
 
 func (s *followSource) LogPath(string) (string, error) { return s.path, nil }
@@ -151,10 +153,114 @@ func TestPickRun(t *testing.T) {
 		{"empty", "", nil, "", true, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			id, wait, err := PickRun(tc.runs, tc.prefix, alive)
+			id, wait, err := PickRun(tc.runs, tc.prefix, time.Time{}, alive)
 			if id != tc.id || wait != tc.wait || (err != nil) != (tc.errText != "") || err != nil && !strings.Contains(err.Error(), tc.errText) {
 				t.Fatalf("PickRun returned (%q, %v, %v)", id, wait, err)
 			}
 		})
+	}
+}
+
+func TestFollowConfirmsExitAndDrainsTail(t *testing.T) {
+	src := newFollowSource(t, "first\n")
+	var out strings.Builder
+	polls := 0
+	src.onPoll = func() { polls++ }
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	code := Follow(ctx, src, src.run.ID, &out, time.Hour, func(int) bool {
+		if out.String() != "first\n" {
+			t.Fatalf("first drain = %q", &out)
+		}
+		if err := os.WriteFile(src.path, []byte("first\nlast"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		src.run.Code, src.run.Ended = new(7), src.run.Started.Add(time.Second)
+		return false
+	})
+	if polls != 2 || code != 7 || out.String() != "first\nlast\n── run failed in 1s\n" {
+		t.Fatalf("%d reads, exit %d, output %q", polls, code, &out)
+	}
+}
+
+func TestFollowReopensLogAtOffset(t *testing.T) {
+	src := newFollowSource(t, "first\n")
+	var out strings.Builder
+	src.onPoll = func() {
+		if out.Len() == 0 {
+			return
+		}
+		if err := os.Rename(src.path, src.path+".old"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(src.path, []byte("first\ntail\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		src.run.Code, src.run.Ended = new(0), src.run.Started.Add(time.Second)
+	}
+	code := Follow(t.Context(), src, src.run.ID, &out, testPoll, func(int) bool { return true })
+	if code != 0 || out.String() != "first\ntail\n── run passed in 1s\n" {
+		t.Fatalf("exit %d, output %q", code, &out)
+	}
+}
+
+func TestFollowReadErrorChanges(t *testing.T) {
+	src := newFollowSource(t, "")
+	locked, busy := errors.New("locked"), errors.New("busy")
+	errs := []error{locked, locked, busy, busy, nil, busy, nil}
+	src.onPoll = func() {
+		src.err, errs = errs[0], errs[1:]
+		if len(errs) == 0 {
+			src.run.Code, src.run.Ended = new(0), src.run.Started.Add(time.Second)
+		}
+	}
+	var out strings.Builder
+	code := Follow(t.Context(), src, src.run.ID, &out, testPoll, func(int) bool { return true })
+	want := "cannot read the log of run r: locked\ncannot read the log of run r: busy\ncannot read the log of run r: busy\n── run passed in 1s\n"
+	if code != 0 || out.String() != want {
+		t.Fatalf("exit %d, output %q", code, &out)
+	}
+}
+
+func TestFollowFrenchSummary(t *testing.T) {
+	for _, tc := range []struct {
+		code    *int
+		skipped bool
+		want    string
+	}{{new(7), false, "échouée en 1s"}, {new(0), false, "réussie en 1s"}, {new(0), true, "ignorée en 1s"}, {nil, false, "interrompue en -"}} {
+		t.Run(tc.want, func(t *testing.T) {
+			src := newFollowSource(t, "")
+			i18n.Init("fr")
+			t.Cleanup(func() { i18n.Init("en") })
+			src.run.Code, src.run.Skipped = tc.code, tc.skipped
+			if tc.code != nil {
+				src.run.Ended = src.run.Started.Add(time.Second)
+			}
+			var out strings.Builder
+			Follow(t.Context(), src, src.run.ID, &out, testPoll, func(int) bool { return false })
+			if out.String() != "── exécution "+tc.want+"\n" {
+				t.Fatalf("output = %q", &out)
+			}
+		})
+	}
+}
+
+func TestPickRunAfterWait(t *testing.T) {
+	since := time.Now()
+	old := record.RunInfo{ID: "old", Started: since.Add(-time.Second)}
+	first := record.RunInfo{ID: "first", Started: since.Add(time.Second), Code: new(7)}
+	second := record.RunInfo{ID: "second", Started: since.Add(2 * time.Second)}
+	alive := func(int) bool { return true }
+	for _, tc := range []struct {
+		runs []record.RunInfo
+		want string
+	}{
+		{[]record.RunInfo{second, old, first}, "first"},
+		{[]record.RunInfo{old, {ID: "boundary", Started: since}}, ""},
+	} {
+		id, wait, err := PickRun(tc.runs, "", since, alive)
+		if err != nil || id != tc.want || wait != (tc.want == "") {
+			t.Fatalf("after wait: got (%q, %v, %v), want %q", id, wait, err, tc.want)
+		}
 	}
 }

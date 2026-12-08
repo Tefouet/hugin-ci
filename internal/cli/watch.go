@@ -64,12 +64,14 @@ type watchView struct {
 	file       *os.File
 	tty        bool
 	lines      *watch.Lines
+	start      time.Time
+	waitSince  time.Time
 	cursor     int64
 	lastNotice string
 }
 
 func runWatch(ctx context.Context, out io.Writer, dir string, opts watchOptions) error {
-	v := watchView{watchOptions: opts, out: out, cursor: -1}
+	v := watchView{watchOptions: opts, out: out, start: time.Now(), cursor: -1}
 	if !opts.log {
 		v.file, _ = out.(*os.File)
 		if v.file != nil {
@@ -82,7 +84,7 @@ func runWatch(ctx context.Context, out io.Writer, dir string, opts watchOptions)
 				fmt.Fprint(out, "\x1b[?25l")
 				defer fmt.Fprint(out, "\x1b[?25h")
 			} else {
-				v.lines = watch.NewLines(out, time.Now())
+				v.lines = watch.NewLines(out, v.start)
 			}
 		}
 	}
@@ -105,8 +107,9 @@ func runWatch(ctx context.Context, out io.Writer, dir string, opts watchOptions)
 			if opts.log && opts.prefix != "" {
 				return errors.New(i18n.T("logs.err.unknown", opts.prefix))
 			}
-			// The database did not exist when we arrived. Its first events are live.
-			v.cursor = 0
+			if opts.log && v.waitSince.IsZero() {
+				v.waitSince = v.start
+			}
 			v.notice(i18n.T("watch.nohistory"))
 		case err == nil:
 			var done bool
@@ -150,7 +153,7 @@ func (v *watchView) refresh(ctx context.Context, s *record.Store) (done bool, er
 		finished = -1 // line output and ID-prefix lookup need all matching runs
 	}
 	if v.lines != nil && v.cursor < 0 {
-		seq, err := s.LastEventSeq()
+		seq, err := s.LastEventSeqBefore(v.start)
 		if err != nil {
 			return false, err
 		}
@@ -161,11 +164,14 @@ func (v *watchView) refresh(ctx context.Context, s *record.Store) (done bool, er
 		return false, err
 	}
 	if v.log {
-		id, wait, err := watch.PickRun(runs, v.prefix, record.PIDAlive)
+		id, wait, err := watch.PickRun(runs, v.prefix, v.waitSince, record.PIDAlive)
 		if err != nil {
 			return true, err
 		}
 		if wait {
+			if v.waitSince.IsZero() {
+				v.waitSince = now
+			}
 			v.notice(i18n.T("watch.log.waiting"))
 			return false, nil
 		}

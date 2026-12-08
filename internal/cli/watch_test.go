@@ -148,3 +148,86 @@ func TestWatchStreamSkipsHistory(t *testing.T) {
 		t.Fatalf("stream = %q", &output)
 	}
 }
+
+func TestWatchStreamAfterOpenRetry(t *testing.T) {
+	dir, _ := isolate(t)
+	// A directory in place of the database makes the first open fail.
+	path := filepath.Join(dir, "history.db")
+	if err := os.MkdirAll(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	var out strings.Builder
+	writer := watchWriter(func(p []byte) (int, error) {
+		if out.Len() == 0 {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			s, err := record.Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			r := watchRun(t, s, "demo")
+			r.Event("during-retry", record.StatusPassed, "")
+			if err := r.Finish(0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		n, err := out.Write(p)
+		if strings.Contains(out.String(), "during-retry") {
+			cancel()
+		}
+		return n, err
+	})
+	if err := runWatch(ctx, writer, dir, watchOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "during-retry") {
+		t.Fatalf("lost event before first successful open: %q", &out)
+	}
+}
+
+func TestWatchLogWaitsForFirstMatch(t *testing.T) {
+	for _, history := range []string{"empty", "missing"} {
+		t.Run(history, func(t *testing.T) {
+			dir, _ := isolate(t)
+			if history == "empty" {
+				s, err := record.Open(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				s.Close()
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			var out strings.Builder
+			writer := watchWriter(func(p []byte) (int, error) {
+				if out.Len() == 0 {
+					s, err := record.Open(dir)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer s.Close()
+					for _, name := range []string{"other", "demo-first", "demo-second"} {
+						r := watchRun(t, s, name)
+						if _, err := io.WriteString(r.Output(), name+"\n"); err != nil {
+							t.Fatal(err)
+						}
+						if err := r.Finish(0); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				return out.Write(p)
+			})
+			if err := runWatch(ctx, writer, dir, watchOptions{log: true, project: "demo"}); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out.String(), "\ndemo-first\n") || strings.Contains(out.String(), "demo-second") {
+				t.Fatalf("followed the wrong run: %q", &out)
+			}
+		})
+	}
+}

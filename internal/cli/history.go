@@ -114,7 +114,7 @@ func newLogsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			id, _, err := watch.PickRun(runs, args[0], record.PIDAlive)
+			id, _, err := watch.PickRun(runs, args[0], time.Time{}, record.PIDAlive)
 			if err != nil {
 				return err
 			}
