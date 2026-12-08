@@ -499,6 +499,35 @@ func TestScanCmdComplexityOff(t *testing.T) {
 	}
 }
 
+// The README examples must not write inside the repository: every
+// `hugin-ci scan --out DIR` example uses an absolute or home path.
+func TestReadmeScanOutOutsideRepo(t *testing.T) {
+	for _, name := range []string{"README.md", "README.fr.md"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, line := range strings.Split(string(b), "\n") {
+			f := strings.Fields(line)
+			if len(f) < 2 || f[0] != "hugin-ci" || f[1] != "scan" {
+				continue
+			}
+			for i, w := range f {
+				if w == "--out" && i+1 < len(f) {
+					found = true
+					if dir := f[i+1]; !strings.HasPrefix(dir, "/") && !strings.HasPrefix(dir, "~/") {
+						t.Errorf("%s: %q writes inside the repository", name, strings.TrimSpace(line))
+					}
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: no `hugin-ci scan --out` example", name)
+		}
+	}
+}
+
 func TestScanCmdOpenFailureIsAHint(t *testing.T) {
 	dir := testutil.NewRepo(t)
 	isolate(t)

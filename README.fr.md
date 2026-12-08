@@ -234,7 +234,7 @@ avec les autres contrôles (voir Contournement).
 ```sh
 hugin-ci scan                     # profil quick, rapport dans le dossier de données
 hugin-ci scan --profile full      # lance aussi les contrôles du projet
-hugin-ci scan --out rapports/ --open
+hugin-ci scan --out ~/hugin-report --open   # rapport hors du dépôt, puis l'ouvrir
 ```
 
 La barrière du push ne regarde que les lignes modifiées. `hugin-ci scan` en
@@ -287,7 +287,8 @@ privés à l'utilisateur. L'historique garde les 100 derniers scans par projet ;
 l'élagage supprime aussi leurs fichiers, sauf `latest.*`.
 
 Avec `--out DOSSIER`, le scan écrit `DOSSIER/report.html` et
-`DOSSIER/report.json` à la place. Il est quand même enregistré pour la
+`DOSSIER/report.json` à la place. Choisissez un `DOSSIER` hors du dépôt :
+hugin-ci écrit là où `--out` pointe. Il est quand même enregistré pour la
 tendance, sans chemin de fichier, et aucun `latest.*` n'est écrit. Si
 l'historique est indisponible, le scan tourne quand même et indique « pas de
 tendance ».

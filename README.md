@@ -224,7 +224,7 @@ with the other checks (see Bypass).
 ```sh
 hugin-ci scan                     # quick profile, report in the data directory
 hugin-ci scan --profile full      # also run the project's own checks
-hugin-ci scan --out reports/ --open
+hugin-ci scan --out ~/hugin-report --open   # report outside the repository, then open it
 ```
 
 The push gate looks only at changed lines. `hugin-ci scan` is the other half:
@@ -274,7 +274,8 @@ last 100 scans per project; pruning also deletes their files, except
 `latest.*`.
 
 With `--out DIR`, the scan writes `DIR/report.html` and `DIR/report.json`
-instead. It is still recorded for the trend, without file paths, and no
+instead. Choose a `DIR` outside the repository: hugin-ci writes wherever
+`--out` points. It is still recorded for the trend, without file paths, and no
 `latest.*` is written. If the history is unavailable, the scan still runs and
 says "no trend".
 
