@@ -41,7 +41,7 @@ export function checks(items: CheckView[], running: boolean) {
   return list;
 }
 
-type OpenRun = (id: string) => void;
+export type OpenRun = (id: string) => void;
 
 function runRow(run: RunView, running: boolean, openRun?: OpenRun) {
   const item = el("li", running ? "run is-running" : "run");
@@ -57,7 +57,7 @@ function runRow(run: RunView, running: boolean, openRun?: OpenRun) {
   return item;
 }
 
-function runList(runs: RunView[], running: boolean, openRun?: OpenRun) {
+export function runList(runs: RunView[], running: boolean, openRun?: OpenRun) {
   const list = el("ul", "runs");
   for (const run of runs) list.append(runRow(run, running, openRun));
   return list;

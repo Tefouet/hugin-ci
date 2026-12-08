@@ -5,7 +5,7 @@ import type { Issue, Job } from "../bindings/github.com/Tefouet/hugin-ci/interna
 import { layoutBoxes } from "./graph";
 import { exitText, launchLabel, t } from "./i18n";
 import { status } from "./live";
-import { button, el, empty, errorText, notice, pageHead, projectOptions } from "./ui";
+import { button, el, empty, errorText, iconButton, notice, pageHead, projectOptions } from "./ui";
 
 function issues(items: Issue[]) {
   const section = el("section");
@@ -121,11 +121,11 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
   picker.setAttribute("aria-label", t("app.workflow.project"));
   const heading = pageHead(t("app.nav.workflows"), picker);
   const toolbar = el("div", "toolbar");
-  const check = button(t("app.workflow.check"), () => void load());
+  const check = iconButton("refresh", t("app.workflow.check"), () => void load());
   const event = el("select");
   event.setAttribute("aria-label", t("app.workflow.event"));
   for (const name of ["push", "pull_request", "workflow_dispatch"]) event.add(new Option(name, name));
-  const run = button(t("app.workflow.run"), () => void launch(false), "primary");
+  const run = iconButton("play", t("app.workflow.run"), () => void launch(false), "primary");
   const stop = button(t("app.project.stop"), () => void launch(true));
   toolbar.append(check, event, run, stop);
   const message = notice("");

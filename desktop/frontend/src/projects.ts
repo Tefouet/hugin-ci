@@ -3,13 +3,13 @@ import type { ProjectView } from "../bindings/github.com/Tefouet/hugin-ci/deskto
 import type { LiveState } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
 import { exitText, launchLabel, t } from "./i18n";
 import { status } from "./live";
-import { button, el, empty, errorText, notice, pageHead, when } from "./ui";
+import { button, el, empty, errorText, iconButton, notice, pageHead, when } from "./ui";
 
 export function projectsView(panel: HTMLElement, canStop: boolean, snapshot?: LiveState,
   openRun?: (id: string) => void) {
   const message = notice("");
   const list = el("div", "project-list");
-  const add = button(t("app.project.add"), () => void act(add, App.AddProject), "primary");
+  const add = iconButton("plus", t("app.project.add"), () => void act(add, App.AddProject), "primary");
   panel.replaceChildren(pageHead(t("app.nav.projects"), add), message, list);
   let version = 0;
   const lastSlots = new Map<string, HTMLElement>();
@@ -47,7 +47,7 @@ export function projectsView(panel: HTMLElement, canStop: boolean, snapshot?: Li
     node.append(last);
     if (Launch.Active) node.append(notice(t("app.project.active", launchLabel(Launch.Kind, Launch.File))));
     const actions = el("div", "actions");
-    const run = button(t("app.tray.run"), () => void act(run, () => App.RunCheck(Root)));
+    const run = iconButton("play", t("app.tray.run"), () => void act(run, () => App.RunCheck(Root)));
     run.disabled = !CLIFound || Launch.Active;
     actions.append(run);
     if (canStop && Launch.Active) {

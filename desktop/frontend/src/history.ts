@@ -6,7 +6,7 @@ import { checks, status } from "./live";
 import { SelectedRun } from "./selected-run";
 import { historyRowState } from "./history-row";
 import { logWriter } from "./log";
-import { button, clock, duration, el, empty, errorText, notice, pageHead } from "./ui";
+import { button, clock, duration, el, empty, errorText, notice, pageHead, segmented } from "./ui";
 
 function detailHeader({ Row: row, Checks }: RunDetail) {
   const header = el("header");
@@ -35,13 +35,10 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
   search.type = "search";
   search.placeholder = t("app.history.search");
   search.setAttribute("aria-label", search.placeholder);
-  const filter = el("select");
-  filter.setAttribute("aria-label", t("app.field.result"));
-  for (const state of ["", "passed", "failed", "interrupted", "skipped"]) {
-    const option = el("option", "", state ? t("app.state." + state) : t("app.history.all"));
-    option.value = state;
-    filter.append(option);
-  }
+  let outcome = "";
+  const filter = segmented(t("app.field.result"),
+    ["", "passed", "failed", "interrupted", "skipped"].map(state => [state, state ? t("app.state." + state) : t("app.history.all")]),
+    outcome, value => { outcome = value; invalidate(); void page(null); });
   const toolbar = el("div", "toolbar");
   toolbar.append(search, filter);
   const split = el("div", "history-split");
@@ -98,7 +95,7 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
     if (after) paged = true;
     more.disabled = true;
     try {
-      const result = await App.HistoryPage(filter.value, search.value, after);
+      const result = await App.HistoryPage(outcome, search.value, after);
       if (version !== generation) return;
       const scroll = left.scrollTop;
       if (!after) list.replaceChildren();
@@ -184,7 +181,6 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
     next.click();
   });
 
-  filter.onchange = () => { invalidate(); void page(null); };
   search.oninput = () => {
     invalidate();
     debounce = window.setTimeout(() => { debounce = undefined; void page(null); }, 250);

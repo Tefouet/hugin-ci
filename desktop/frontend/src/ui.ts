@@ -98,6 +98,16 @@ const shapes: Record<string, string> = {
   projects: '<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2h7.4a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
   workflows: '<rect x="3.5" y="4" width="6" height="5" rx="1.5"/><rect x="14.5" y="4" width="6" height="5" rx="1.5"/><rect x="14.5" y="15" width="6" height="5" rx="1.5"/><path d="M9.5 6.5h5M12 6.5v11h2.5"/>',
   quality: '<path d="M4 4v16h16"/><path d="m7.5 14.5 3.5-4 3 2.5 4.5-6"/>',
+  play: '<path d="M8.5 5.8v12.4L18.5 12z"/>',
+  plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+  refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>',
+  external: '<path d="M14 4.5h5.5V10M19.5 4.5 11 13"/><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
+  terminal: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="m7.5 10 2.5 2-2.5 2M12.5 14.5h4"/>',
+  gauge: '<path d="M4.5 16.5a7.5 7.5 0 1 1 15 0"/><path d="m12 16.5 3.5-4.5"/>',
+  timer: '<circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.5l2.2 1.6M10 3.5h4"/>',
+  calendar: '<rect x="4" y="5.5" width="16" height="14" rx="2.5"/><path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4"/>',
+  alert: '<path d="M10.3 5.2a2 2 0 0 1 3.4 0l6.6 11.3a2 2 0 0 1-1.7 3H5.4a2 2 0 0 1-1.7-3z"/><path d="M12 10v3.5M12 16.6v.1"/>',
+  bars: '<path d="M5 19.5v-6M10 19.5v-11M15 19.5v-8M20 19.5V5"/>',
   passed: '<circle cx="8" cy="8" r="6.25"/><path d="m5.4 8.3 1.8 1.8 3.4-3.7"/>',
   failed: '<circle cx="8" cy="8" r="6.25"/><path d="m5.9 5.9 4.2 4.2m0-4.2-4.2 4.2"/>',
   running: '<circle cx="8" cy="8" r="6.25" opacity=".25"/><path d="M8 1.75A6.25 6.25 0 0 1 14.25 8"/>',
@@ -122,4 +132,36 @@ export function projectOptions(items: { Root: string; Name: string }[]) {
     option.title = item.Root;
     return option;
   });
+}
+
+export function iconButton(name: string, label: string, click: () => void, className = "") {
+  const node = button("", click, className);
+  node.append(icon(name), el("span", "", label));
+  return node;
+}
+
+// A card header: an icon and title on the left, optional controls on the right.
+export function cardHead(title: string, name: string, ...extra: HTMLElement[]) {
+  const head = el("header", "card-head");
+  const heading = el("h2");
+  heading.append(icon(name), el("span", "", title));
+  head.append(heading, ...extra);
+  return head;
+}
+
+// A segmented control; the chosen segment is pressed and the change callback gets its value.
+export function segmented(label: string, options: [string, string][], value: string, change: (value: string) => void) {
+  const group = el("div", "segmented");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", label);
+  const select = (next: string) => {
+    group.querySelectorAll("button").forEach(item => item.setAttribute("aria-pressed", String(item.dataset.value === next)));
+  };
+  for (const [key, text] of options) {
+    const item = button(text.charAt(0).toLocaleUpperCase() + text.slice(1), () => { select(key); change(key); });
+    item.dataset.value = key;
+    group.append(item);
+  }
+  select(value);
+  return group;
 }

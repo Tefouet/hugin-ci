@@ -3,7 +3,7 @@ import type { ProjectView } from "../bindings/github.com/Tefouet/hugin-ci/deskto
 import type { ScanView, Series } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
 import { marks, segments, timeRange } from "./chart";
 import { exitText, launchLabel, t } from "./i18n";
-import { button, el, empty, errorText, notice, pageHead, projectOptions } from "./ui";
+import { cardHead, el, empty, errorText, iconButton, notice, pageHead, projectOptions } from "./ui";
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -14,9 +14,9 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<st
 function trend(series: Series[]) {
   const width = 600, height = 150;
   const section = el("section", "card");
-  const title = el("h2", "", t("app.quality.trend"));
+  const title = cardHead(t("app.quality.trend"), "quality");
   const chart = svg("svg", { viewBox: `-36 -12 ${width + 50} ${height + 50}`,
-    class: "quality-chart", role: "img", "aria-label": title.textContent! });
+    class: "quality-chart", role: "img", "aria-label": t("app.quality.trend") });
   const legend = el("ul", "quality-legend");
 
   for (const score of [100, 75, 50, 25, 0]) {
@@ -79,7 +79,7 @@ function latestScan(scan: ScanView) {
   ]) {
     fields.append(el("dt", "", t("app.quality." + key)), el("dd", "", value));
   }
-  section.append(el("h2", "", t("app.quality.latest")), fields);
+  section.append(cardHead(t("app.quality.latest"), "gauge"), fields);
   if (scan.PartsOK && scan.Parts.length) {
     const parts = el("dl", "fields");
     for (const part of scan.Parts) {
@@ -96,8 +96,8 @@ export function qualityView(panel: HTMLElement) {
   picker.setAttribute("aria-label", t("app.workflow.project"));
   const heading = pageHead(t("app.nav.quality"), picker);
   const actions = el("div", "toolbar");
-  const run = button(t("app.quality.run"), () => void runScan(), "primary");
-  const open = button(t("app.quality.open"), () => void openReport());
+  const run = iconButton("play", t("app.quality.run"), () => void runScan(), "primary");
+  const open = iconButton("external", t("app.quality.open"), () => void openReport());
   actions.append(run, open);
   const message = notice("");
   const launchInfo = el("div");
