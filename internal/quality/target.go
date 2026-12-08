@@ -48,13 +48,13 @@ type Target struct {
 	Ref     PushRef  // zero when Run is false
 	Run     bool     // a pushed ref matches HEAD
 	Base    string   // "" = no base
-	Skipped []string // LocalRefs of other non-delete refs
+	Skipped []string // LocalRefs of non-delete refs whose LocalSHA is not HEAD
 }
 
 // baseCandidates are tried in order when the remote sha gives no base.
 var baseCandidates = []string{"refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master"}
 
-// ResolveTarget picks the ref whose LocalSHA == HEAD and resolves its base:
+// ResolveTarget picks the first ref whose LocalSHA == HEAD and resolves its base:
 // RemoteSHA if non-zero and HasCommit; else merge-base with origin/HEAD,
 // origin/main, origin/master (first that exists); else "".
 // With refs == nil (verify, accept) the HEAD itself is the target.
@@ -72,8 +72,12 @@ func ResolveTarget(ctx context.Context, r gitx.Repo, refs []PushRef) (Target, er
 		if ref.Deletes() {
 			continue
 		}
-		if !t.Run && ref.LocalSHA == head {
-			t.Ref, t.Run = ref, true
+		if ref.LocalSHA == head {
+			// The first match is the target; later ones push the same
+			// content under another name and are covered by its gate.
+			if !t.Run {
+				t.Ref, t.Run = ref, true
+			}
 			continue
 		}
 		others = append(others, ref.LocalRef)

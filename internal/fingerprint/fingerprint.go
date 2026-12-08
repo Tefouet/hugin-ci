@@ -20,8 +20,10 @@ import (
 
 // Worktree returns the hex sha256 of salt, the index (ls-files -s) and the path
 // and content of every modified or untracked, non-ignored file. Every field is
-// followed by a NUL so concatenations cannot collide.
-func Worktree(ctx context.Context, r gitx.Repo, salt string) (string, error) {
+// followed by a NUL so concatenations cannot collide. The repo-relative slash
+// paths in exclude are left out of both the index and the file list, so
+// editing, staging or committing them does not change the key.
+func Worktree(ctx context.Context, r gitx.Repo, salt string, exclude ...string) (string, error) {
 	index, err := r.Git(ctx, "ls-files", "-s", "-z")
 	if err != nil {
 		return "", err
@@ -30,9 +32,12 @@ func Worktree(ctx context.Context, r gitx.Repo, salt string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if len(exclude) > 0 {
+		index = dropIndexEntries(index, exclude)
+	}
 	var paths []string
 	for _, p := range bytes.Split(changed, []byte{0}) {
-		if len(p) > 0 {
+		if len(p) > 0 && !slices.Contains(exclude, string(p)) {
 			paths = append(paths, string(p))
 		}
 	}
@@ -54,6 +59,19 @@ func Worktree(ctx context.Context, r gitx.Repo, salt string) (string, error) {
 		h.Write([]byte{0})
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// dropIndexEntries removes from `ls-files -s -z` output the entries
+// ("<mode> <sha> <stage>\t<path>") whose path is in exclude.
+func dropIndexEntries(index []byte, exclude []string) []byte {
+	var out []byte
+	for _, ent := range bytes.SplitAfter(index, []byte{0}) {
+		_, path, _ := bytes.Cut(bytes.TrimSuffix(ent, []byte{0}), []byte{'\t'})
+		if !slices.Contains(exclude, string(path)) {
+			out = append(out, ent...)
+		}
+	}
+	return out
 }
 
 // hashContent streams a file's content into h. Symlinks hash their target,

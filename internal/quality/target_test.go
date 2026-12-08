@@ -167,3 +167,19 @@ func TestResolveTargetVerify(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+func TestResolveTargetSameContentOtherName(t *testing.T) {
+	r, first, head := twoCommits(t)
+	refs := []quality.PushRef{
+		{"refs/heads/main", head, "refs/heads/main", first},
+		{"refs/heads/alias", head, "refs/heads/alias", zeros},
+		{"refs/heads/other", first, "refs/heads/other", zeros},
+	}
+	got, err := quality.ResolveTarget(ctx, r, refs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Run || got.Ref != refs[0] || !reflect.DeepEqual(got.Skipped, []string{"refs/heads/other"}) {
+		t.Errorf("got %+v, want only refs/heads/other skipped", got)
+	}
+}

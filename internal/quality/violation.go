@@ -11,4 +11,8 @@ type Violation struct {
 	Measured  float64
 	Threshold float64
 	Key       string
+
+	// note is display-only context filled by Evaluate: the other location
+	// of a duplicated block, or the uncovered ranges for coverage.
+	note string
 }

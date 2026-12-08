@@ -1,0 +1,317 @@
+package quality
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Tefouet/hugin-ci/internal/checks"
+	"github.com/Tefouet/hugin-ci/internal/config"
+	"github.com/Tefouet/hugin-ci/internal/fingerprint"
+	"github.com/Tefouet/hugin-ci/internal/gitx"
+	"github.com/Tefouet/hugin-ci/internal/i18n"
+)
+
+// In is everything Evaluate needs; the hook fills it.
+type In struct {
+	Repo      gitx.Repo
+	Config    config.Config
+	Target    Target
+	Artifacts string
+	Started   time.Time
+	TestTime  time.Duration // sum of language check durations
+	LookPath  func(string) (string, error)
+	Env       []string
+}
+
+// Report is the outcome of Evaluate.
+type Report struct {
+	Violations []Violation // after waivers
+	Waived     []Violation
+	All        []Violation // before waivers (accept uses this)
+	NotRun     []string    // translated reasons of the measures not run
+
+	accepted Accepted // the exceptions applied, for display
+}
+
+// evaluation accumulates the findings of one Evaluate call.
+type evaluation struct {
+	ctx      context.Context
+	in       In
+	lookPath func(string) (string, error)
+	all      []Violation
+	notRun   []string
+	key      string // content key, computed on first use
+}
+
+// Evaluate measures the change from Target.Base to the working tree, rule by
+// rule (coverage, complexity, duplication, dead code, budgets), then applies
+// the exceptions of .hugin-ci/accepted.json. A rule whose threshold is 0 is
+// not evaluated. A measure that cannot run adds a NotRun reason; an error is
+// returned only for failures of git, the fingerprint or the exceptions file.
+func Evaluate(ctx context.Context, in In) (Report, error) {
+	e := &evaluation{ctx: ctx, in: in, lookPath: in.LookPath}
+	if e.lookPath == nil {
+		e.lookPath = exec.LookPath
+	}
+	q := in.Config.Quality
+	changed, err := in.Repo.ChangedLines(ctx, in.Target.Base)
+	if err != nil {
+		return Report{}, err
+	}
+	gated, source := map[string][]int{}, map[string][]int{}
+	for f, lines := range changed {
+		if f == AcceptedPath || ignored(f, q.Ignore) {
+			continue
+		}
+		gated[f] = lines
+		if SourceFile(f, q.Ignore) {
+			source[f] = lines
+		}
+	}
+
+	steps := []struct {
+		on  bool
+		run func() error
+	}{
+		{q.Coverage > 0, func() error { return e.coverage(gated) }},
+		{q.Complexity > 0, func() error { return e.complexity(source) }},
+		{q.Duplication > 0, func() error { return e.duplication(source) }},
+		{q.DeadCode, func() error { e.deadcode(gated); return nil }},
+		{true, e.budgets},
+	}
+	for _, s := range steps {
+		if !s.on {
+			continue
+		}
+		if err := s.run(); err != nil {
+			return Report{}, err
+		}
+	}
+
+	acc, err := LoadAccepted(in.Repo.Root)
+	if err != nil {
+		return Report{}, err
+	}
+	rep := Report{All: e.all, NotRun: e.notRun, accepted: acc}
+	for _, v := range e.all {
+		if acc.Waives(v) {
+			rep.Waived = append(rep.Waived, v)
+		} else {
+			rep.Violations = append(rep.Violations, v)
+		}
+	}
+	return rep, nil
+}
+
+func ignored(p string, globs []string) bool {
+	for _, g := range globs {
+		if globMatch(g, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// contentKey identifies the pushed content, accepted.json excluded.
+func (e *evaluation) contentKey() (string, error) {
+	if e.key == "" {
+		k, err := fingerprint.Worktree(e.ctx, e.in.Repo, "accept", AcceptedPath)
+		if err != nil {
+			return "", err
+		}
+		e.key = k
+	}
+	return e.key, nil
+}
+
+func (e *evaluation) path(rel string) string {
+	return filepath.Join(e.in.Repo.Root, filepath.FromSlash(rel))
+}
+
+func (e *evaluation) coverage(changed map[string][]int) error {
+	q := e.in.Config.Quality
+	hits, ok, reason := LoadCoverage(e.in.Repo.Root, e.in.Artifacts, q.CoverageReports, e.in.Started)
+	if !ok {
+		e.notRun = append(e.notRun, i18n.T("quality.notrun.coverage", reason))
+		return nil
+	}
+	res := ChangedCoverage(changed, hits)
+	if res.Total == 0 || res.Percent >= q.Coverage {
+		return nil
+	}
+	key, err := e.contentKey()
+	if err != nil {
+		return err
+	}
+	e.all = append(e.all, Violation{
+		Rule: "coverage", Measured: res.Percent, Threshold: q.Coverage, Key: key,
+		note: lineRanges(res.Uncovered, 10),
+	})
+	return nil
+}
+
+func (e *evaluation) complexity(changed map[string][]int) error {
+	q := e.in.Config.Quality
+	measure := NewMeasurer(e.lookPath, e.in.Env)
+	missing := map[string]bool{}
+	for _, f := range sortedKeys(changed) {
+		src, err := os.ReadFile(e.path(f))
+		if err != nil {
+			e.notRun = append(e.notRun, i18n.T("quality.notrun.complexity.file", f, err))
+			continue
+		}
+		cur, ok, err := measure(e.ctx, f, src)
+		if !ok {
+			missing[strings.ToLower(filepath.Ext(f))] = true
+			continue
+		}
+		if err != nil {
+			e.notRun = append(e.notRun, i18n.T("quality.notrun.complexity.file", f, err))
+			continue
+		}
+		var base []Func
+		if e.in.Target.Base != "" {
+			old, found, err := e.in.Repo.Show(e.ctx, e.in.Target.Base, f)
+			if err != nil {
+				return err
+			}
+			if found {
+				if base, _, err = measure(e.ctx, f, old); err != nil {
+					e.notRun = append(e.notRun, i18n.T("quality.notrun.complexity.file", f, err))
+					continue
+				}
+			}
+		}
+		e.all = append(e.all, ComplexityViolations(cur, base, changed[f], q.Complexity)...)
+	}
+	for _, ext := range sortedKeys(missing) {
+		e.notRun = append(e.notRun, i18n.T("quality.notrun.complexity.tool", ext))
+	}
+	return nil
+}
+
+func (e *evaluation) duplication(changed map[string][]int) error {
+	q := e.in.Config.Quality
+	keep := func(p string) bool { return SourceFile(p, q.Ignore) }
+	listing, err := e.in.Repo.Git(e.ctx, "ls-files", "-z")
+	if err != nil {
+		return err
+	}
+	cur := map[string][]byte{}
+	for _, p := range bytes.Split(listing, []byte{0}) {
+		name := string(p)
+		if name == "" || !keep(name) {
+			continue
+		}
+		st, err := os.Stat(e.path(name))
+		if err != nil || !st.Mode().IsRegular() || st.Size() > maxDupFileSize {
+			continue // deleted in the working tree, or too large to scan
+		}
+		if src, err := os.ReadFile(e.path(name)); err == nil {
+			cur[name] = src
+		}
+	}
+	base := map[string][]byte{}
+	if e.in.Target.Base != "" {
+		if base, err = e.in.Repo.ReadTree(e.ctx, e.in.Target.Base, keep); err != nil {
+			return err
+		}
+	}
+	for _, b := range NewDuplicates(cur, base, changed, q.Duplication) {
+		e.all = append(e.all, Violation{
+			Rule: "duplication", File: b.File, Line: b.Line,
+			Measured: float64(b.Tokens), Threshold: float64(q.Duplication), Key: b.Fingerprint,
+			note: fmt.Sprintf("%s:%d", b.OtherFile, b.OtherLine),
+		})
+	}
+	return nil
+}
+
+func (e *evaluation) deadcode(changed map[string][]int) {
+	items, _, missing, err := FindUnused(e.ctx, e.in.Repo.Root, e.lookPath, e.in.Env)
+	for _, tool := range missing {
+		e.notRun = append(e.notRun, i18n.T("quality.notrun.deadcode.tool", tool))
+	}
+	if err != nil {
+		e.notRun = append(e.notRun, i18n.T("quality.notrun.deadcode.err", err))
+		return
+	}
+	e.all = append(e.all, NewUnused(items, changed)...)
+}
+
+func (e *evaluation) budgets() error {
+	vs, notRun := BudgetViolations(e.in.Repo.Root, e.in.Config.Budgets, e.in.TestTime)
+	for _, glob := range notRun {
+		e.notRun = append(e.notRun, i18n.T("quality.notrun.budget", glob))
+	}
+	if len(vs) == 0 {
+		return nil
+	}
+	key, err := e.contentKey()
+	if err != nil {
+		return err
+	}
+	for i := range vs {
+		vs[i].Key = key + ":" + vs[i].Symbol
+	}
+	e.all = append(e.all, vs...)
+	return nil
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// Gate wraps Evaluate as the "quality" check. Target.Run false gives Skipped
+// with the skipped refs as the reason; violations give Failed; only NotRun
+// reasons give NotRun; else Passed. An Evaluate error fails the check: a
+// broken exceptions file must not let a push through. Refs skipped because
+// they are not checked out get one line each and never change the outcome.
+// out, when non-nil, receives the report (used by accept).
+func Gate(in In, out *Report) checks.Check {
+	return checks.Check{
+		ID:    "quality",
+		Title: i18n.T("quality.title"),
+		Run: func(ctx context.Context, w io.Writer) checks.Outcome {
+			for _, ref := range in.Target.Skipped {
+				fmt.Fprintln(w, i18n.T("quality.skipped.ref", ref))
+			}
+			if !in.Target.Run {
+				if len(in.Target.Skipped) == 0 {
+					return checks.Outcome{Status: checks.Skipped, Reason: i18n.T("quality.skipped.none")}
+				}
+				return checks.Outcome{Status: checks.Skipped, Reason: i18n.T("quality.skipped.reason", strings.Join(in.Target.Skipped, ", "))}
+			}
+			rep, err := Evaluate(ctx, in)
+			if err != nil {
+				msg := i18n.T("quality.err", err)
+				fmt.Fprintln(w, msg)
+				return checks.Outcome{Status: checks.Failed, Reason: msg}
+			}
+			if out != nil {
+				*out = rep
+			}
+			writeReport(w, in.Target.Base, rep)
+			switch {
+			case len(rep.Violations) > 0:
+				return checks.Outcome{Status: checks.Failed, Reason: countText("quality.reason", len(rep.Violations))}
+			case len(rep.NotRun) > 0:
+				return checks.Outcome{Status: checks.NotRun, Reason: strings.Join(rep.NotRun, "; ")}
+			}
+			return checks.Outcome{Status: checks.Passed}
+		},
+	}
+}

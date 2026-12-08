@@ -117,3 +117,38 @@ func TestSymlinkAndNestedRepo(t *testing.T) {
 	testutil.Write(t, nested, map[string]string{"f": "x"})
 	key(t, r, "s") // must not error on a directory entry
 }
+
+func TestWorktreeExclude(t *testing.T) {
+	r, dir := setup(t)
+	const acc = ".hugin-ci/accepted.json"
+	ctx := context.Background()
+	excl := func() string {
+		t.Helper()
+		k, err := Worktree(ctx, r, "s", acc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+	before := excl()
+	testutil.Write(t, dir, map[string]string{acc: `{"version":1}`})
+	if excl() != before {
+		t.Fatal("untracked excluded file changed the key")
+	}
+	testutil.Git(t, dir, "add", acc)
+	if excl() != before {
+		t.Fatal("staged excluded file changed the key")
+	}
+	testutil.Git(t, dir, "commit", "-q", "-m", "accept")
+	testutil.Write(t, dir, map[string]string{acc: `{"version":1,"entries":[]}`})
+	if excl() != before {
+		t.Fatal("modified excluded file changed the key")
+	}
+	if key(t, r, "s") == before {
+		t.Fatal("without exclude the file must count")
+	}
+	testutil.Write(t, dir, map[string]string{"a.txt": "two\n"})
+	if excl() == before {
+		t.Fatal("other edits must still change the key")
+	}
+}
