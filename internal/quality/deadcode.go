@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -160,9 +161,10 @@ func hasPython(root string) bool {
 	return errors.Is(err, errFound)
 }
 
-// runTool runs one tool and returns its stdout. Exit code 1 counts as success
-// when it produced output; any other failure names the tool.
-func runTool(ctx context.Context, name, bin string, args []string, root string, env []string) ([]byte, error) {
+// runTool runs one tool and returns its stdout. Exit codes in okCodes count as
+// success (a tool may exit non-zero when it reports findings); any other
+// failure names the tool.
+func runTool(ctx context.Context, name, bin string, okCodes []int, args []string, root string, env []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = root
 	cmd.Env = env
@@ -173,7 +175,7 @@ func runTool(ctx context.Context, name, bin string, args []string, root string, 
 		return stdout.Bytes(), nil
 	}
 	var ee *exec.ExitError
-	if errors.As(err, &ee) && ee.ExitCode() == 1 && len(bytes.TrimSpace(stdout.Bytes())) > 0 {
+	if errors.As(err, &ee) && slices.Contains(okCodes, ee.ExitCode()) {
 		return stdout.Bytes(), nil
 	}
 	return nil, fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(stderr.String()))
@@ -187,7 +189,7 @@ func FindUnused(ctx context.Context, root string, lookPath func(string) (string,
 		if bin, lerr := lookPath("deadcode"); lerr != nil {
 			missing = append(missing, "deadcode")
 		} else {
-			out, rerr := runTool(ctx, "deadcode", bin, []string{"./..."}, root, env)
+			out, rerr := runTool(ctx, "deadcode", bin, []int{0, 1}, []string{"./..."}, root, env)
 			if rerr != nil {
 				return nil, ran, missing, rerr
 			}
@@ -200,7 +202,7 @@ func FindUnused(ctx context.Context, root string, lookPath func(string) (string,
 		if !exists(bin) {
 			missing = append(missing, "knip")
 		} else {
-			out, rerr := runTool(ctx, "knip", bin, []string{"--reporter", "json", "--no-progress"}, root, env)
+			out, rerr := runTool(ctx, "knip", bin, []int{0, 1}, []string{"--reporter", "json", "--no-progress"}, root, env)
 			if rerr != nil {
 				return nil, ran, missing, rerr
 			}
@@ -216,7 +218,7 @@ func FindUnused(ctx context.Context, root string, lookPath func(string) (string,
 		if bin, lerr := lookPath("vulture"); lerr != nil {
 			missing = append(missing, "vulture")
 		} else {
-			out, rerr := runTool(ctx, "vulture", bin, []string{"."}, root, env)
+			out, rerr := runTool(ctx, "vulture", bin, []int{0, 3}, []string{"."}, root, env)
 			if rerr != nil {
 				return nil, ran, missing, rerr
 			}

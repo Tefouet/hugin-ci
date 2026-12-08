@@ -145,7 +145,7 @@ func TestFindUnusedRunsFakeTool(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(t.TempDir(), "vulture")
-	body := "#!/bin/sh\necho \"a.py:1: unused variable 'x' (60% confidence)\"\nexit 1\n"
+	body := "#!/bin/sh\necho \"a.py:1: unused variable 'x' (60% confidence)\"\nexit 3\n"
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -157,12 +157,14 @@ func TestFindUnusedRunsFakeTool(t *testing.T) {
 	if !reflect.DeepEqual(ran, []string{"vulture"}) || len(items) != 1 || items[0].Symbol != "x" {
 		t.Fatalf("items=%+v ran=%v", items, ran)
 	}
-	// exit 2 is a failure naming the tool
-	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit 2\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, _, err := FindUnused(context.Background(), root, look, os.Environ()); err == nil ||
-		!strings.Contains(err.Error(), "vulture") {
-		t.Fatalf("err = %v", err)
+	// vulture exit 1 (invalid input) and 2 are failures naming the tool
+	for _, code := range []string{"1", "2"} {
+		if err := os.WriteFile(script, []byte("#!/bin/sh\necho \"a.py:1: unused variable 'x' (60% confidence)\"\nexit "+code+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, err := FindUnused(context.Background(), root, look, os.Environ()); err == nil ||
+			!strings.Contains(err.Error(), "vulture") {
+			t.Fatalf("exit %s: err = %v", code, err)
+		}
 	}
 }
