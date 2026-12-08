@@ -3,7 +3,7 @@ import type { ProjectView } from "../bindings/github.com/Tefouet/hugin-ci/deskto
 import type { ScanView, Series } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
 import { segments, timeRange } from "./chart";
 import { exitText, launchLabel, t } from "./i18n";
-import { button, el, errorText, notice } from "./ui";
+import { button, el, errorText, notice, projectOptions } from "./ui";
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -130,7 +130,7 @@ export function qualityView(panel: HTMLElement) {
       if (request !== version) return;
       const next = items.find(item => item.Root === picker.value)
         ?? items.find(item => item.Root === last) ?? items[0];
-      picker.replaceChildren(...items.map(item => new Option(item.Root, item.Root)));
+      picker.replaceChildren(...projectOptions(items));
       picker.value = next?.Root ?? "";
       if (next?.Root !== project?.Root) {
         latest = null;

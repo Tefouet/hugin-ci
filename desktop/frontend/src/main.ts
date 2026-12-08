@@ -8,7 +8,7 @@ import { renderLive } from "./live";
 import { projectsView } from "./projects";
 import { qualityView } from "./quality";
 import { workflowsView } from "./workflows";
-import { button, el, errorText, notice, tickClocks } from "./ui";
+import { button, el, errorText, icon, notice, tickClocks } from "./ui";
 
 const main = document.querySelector("main")!;
 const pages = ["live", "history", "projects", "workflows", "quality"] as const;
@@ -48,7 +48,8 @@ async function start() {
   }
 
   for (const name of pages) {
-    const item = button(t("app.nav." + name), () => { if (page !== name) open(name); });
+    const item = button("", () => { if (page !== name) open(name); });
+    item.append(icon(name), el("span", "nav-label", t("app.nav." + name)));
     item.dataset.page = name;
     if (name === "live") item.append(count);
     nav.append(item);

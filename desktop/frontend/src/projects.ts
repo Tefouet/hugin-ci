@@ -31,7 +31,7 @@ export function projectsView(panel: HTMLElement, canStop: boolean) {
     node.append(el("h2", "", Name), el("code", "root-path", Root));
     if (Launch.Active) node.append(notice(t("app.project.active", launchLabel(Launch.Kind, Launch.File))));
     const actions = el("div", "actions");
-    const run = button(t("app.tray.run"), () => void act(run, () => App.RunCheck(Root)), "primary");
+    const run = button(t("app.tray.run"), () => void act(run, () => App.RunCheck(Root)));
     run.disabled = !CLIFound || Launch.Active;
     actions.append(run);
     if (canStop && Launch.Active) {
@@ -40,7 +40,7 @@ export function projectsView(panel: HTMLElement, canStop: boolean) {
       stop.disabled = Launch.Stopping;
       actions.append(stop);
     }
-    const remove = button(t("app.project.remove"), () => void act(remove, () => App.RemoveProject(Root)));
+    const remove = button(t("app.project.remove"), () => void act(remove, () => App.RemoveProject(Root)), "quiet");
     remove.disabled = Launch.Active;
     actions.append(remove);
     node.append(actions);

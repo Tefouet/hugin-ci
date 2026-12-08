@@ -5,7 +5,7 @@ import type { Issue, Job } from "../bindings/github.com/Tefouet/hugin-ci/interna
 import { layoutBoxes } from "./graph";
 import { exitText, launchLabel, t } from "./i18n";
 import { status } from "./live";
-import { button, el, errorText, notice } from "./ui";
+import { button, el, errorText, notice, projectOptions } from "./ui";
 
 function issues(items: Issue[]) {
   const section = el("section");
@@ -21,7 +21,7 @@ function issues(items: Issue[]) {
 }
 
 function badge(count: number) {
-  const node = el("span", "count", String(count));
+  const node = el("span", "count problems", String(count));
   node.setAttribute("aria-label", t("app.workflow.problemcount", count));
   node.title = t("app.workflow.problemcount", count);
   return node;
@@ -202,7 +202,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       const { graph, stateSlots } = drawGraph(view, problems, selectedJob, select);
       const scroll = el("div", "graph-scroll");
       scroll.append(graph);
-      info.append(scroll);
+      info.append(scroll, detail);
       slots = stateSlots;
     } else {
       slots = new Map();
@@ -216,10 +216,11 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       control.setAttribute("aria-pressed", String(item === view));
       const count = Object.values(item.JobIssues ?? {}).reduce((n, group) => n + (group?.length ?? 0), 0)
         + (item.FileIssues?.length ?? 0);
-      control.append(badge(count || (item.File.ParseError ? 1 : 0)));
+      const total = count || (item.File.ParseError ? 1 : 0);
+      if (total) control.append(badge(total));
       list.append(control);
     }
-    content.replaceChildren(list, info, detail);
+    content.replaceChildren(list, info);
     controls();
     void match();
   }
@@ -283,7 +284,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       const [items, last] = await Promise.all([App.Projects(), App.LastProject()]);
       if (version !== projectVersion) return;
       projects = items;
-      picker.replaceChildren(...items.map(item => new Option(item.Root, item.Root)));
+      picker.replaceChildren(...projectOptions(items));
       choose(items.find(item => item.Root === project?.Root) ?? items.find(item => item.Root === last) ?? items[0]);
     } catch (error) {
       if (version === projectVersion) message.textContent = errorText(error);

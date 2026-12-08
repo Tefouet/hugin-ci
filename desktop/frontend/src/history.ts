@@ -70,7 +70,8 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState) {
     head.append(el("strong", "project-name", row.Project), status(row.State));
     const meta = el("span", "row meta");
     meta.append(el("span", "branch", row.Branch), el("code", "kind", row.Kind),
-      el("span", "date", new Date(row.Started).toLocaleDateString(document.documentElement.lang)));
+      el("span", "date", new Date(row.Started).toLocaleString(document.documentElement.lang,
+        { dateStyle: "short", timeStyle: "short" })));
     b.append(head, meta);
     return b;
   }
