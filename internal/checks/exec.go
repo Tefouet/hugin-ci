@@ -250,6 +250,22 @@ func executeStep(ctx context.Context, dir string, echo, out io.Writer, timeout t
 	}
 }
 
+// IsInterrupted reports whether a failed command was timed out or canceled.
+func IsInterrupted(o Outcome) bool {
+	if o.Status != Failed {
+		return false
+	}
+	if o.Reason == i18n.T("checks.err.canceled") {
+		return true
+	}
+	duration, ok := strings.CutPrefix(o.Reason, i18n.T("checks.err.timeout", ""))
+	if !ok {
+		return false
+	}
+	_, err := time.ParseDuration(duration)
+	return err == nil
+}
+
 // runSteps runs steps in order. It stops at the first Failed step. A NotRun
 // step does not stop the sequence (a later step may still fail), but unless
 // something failed the whole check is NotRun with the first such reason.

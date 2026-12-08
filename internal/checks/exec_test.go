@@ -317,3 +317,26 @@ func TestAllStepsPytestNoTestsReportsPassed(t *testing.T) {
 		t.Fatalf("result = %+v, want Passed, no tests collected, no tail", got[0])
 	}
 }
+
+func TestIsInterrupted(t *testing.T) {
+	defer i18n.Init(i18n.Lang())
+	for _, lang := range []string{"en", "fr"} {
+		t.Run(lang, func(t *testing.T) {
+			i18n.Init(lang)
+			timeout := i18n.T("checks.err.timeout", time.Second)
+			for _, tc := range []struct {
+				outcome Outcome
+				want    bool
+			}{
+				{Outcome{Failed, timeout}, true},
+				{Outcome{Failed, i18n.T("checks.err.canceled")}, true},
+				{Outcome{Failed, i18n.T("checks.err.failed", timeout, "exit status 1")}, false},
+				{Outcome{Passed, timeout}, false},
+			} {
+				if got := IsInterrupted(tc.outcome); got != tc.want {
+					t.Errorf("IsInterrupted(%+v) = %t, want %t", tc.outcome, got, tc.want)
+				}
+			}
+		})
+	}
+}
