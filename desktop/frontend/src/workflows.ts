@@ -5,7 +5,8 @@ import type { Issue, Job } from "../bindings/github.com/Tefouet/hugin-ci/interna
 import { layoutBoxes } from "./graph";
 import { exitText, launchLabel, t } from "./i18n";
 import { status } from "./live";
-import { button, el, empty, errorText, iconButton, notice, pageHead, projectOptions, toast } from "./ui";
+import { logWriter } from "./log";
+import { button, cardHead, el, empty, errorText, iconButton, notice, pageHead, projectOptions, toast, when } from "./ui";
 
 function issues(items: Issue[]) {
   const section = el("section");
@@ -116,7 +117,8 @@ function drawGraph(view: FileView, problems: Map<string, Issue[] | undefined>, s
   return { graph, stateSlots };
 }
 
-export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: LiveState) {
+export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: LiveState,
+  openRun?: (id: string) => void) {
   const picker = el("select");
   picker.setAttribute("aria-label", t("app.workflow.project"));
   const heading = pageHead(t("app.nav.workflows"), picker);
@@ -139,6 +141,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
   let file: FileView | undefined;
   let selectedJob = "";
   let slots = new Map<string, HTMLElement>();
+  const runSlot = el("div");
   let projectVersion = 0, loadVersion = 0, matchVersion = 0;
   let busy = false, saving = false, loading = false;
 
@@ -171,8 +174,13 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       if (version !== matchVersion) return;
       const runs = [...(snapshot?.Running ?? []), ...(snapshot?.Recent ?? [])];
       const matched = runs.find(run => run.ID === id);
-      const checks = matched?.Checks ?? (id ? (await App.Detail(id)).Checks : []);
+      const detail = !matched && id ? await App.Detail(id) : undefined;
+      const checks = matched?.Checks ?? detail?.Checks ?? [];
+      const state = matched?.State ?? detail?.Row.State ?? "";
+      const started = matched?.Started ?? detail?.Row.Started ?? "";
+      const tail = id && state !== "running" ? await App.LogTail(id) : [];
       if (version !== matchVersion) return;
+      showRun(id, state, started, checks, tail);
       const states = new Map(checks.map(check => [check.ID, check.Status]));
       slots.forEach((slot, key) => {
         const state = states.get(key);
@@ -183,12 +191,45 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     }
   }
 
+  // The last run of this file: its result, which jobs went wrong and the end of its log.
+  function showRun(id: string, state: string, started: string, checks: { ID: string; Status: string }[], tail: string[]) {
+    runSlot.replaceChildren();
+    if (!id) return;
+    const card = el("section", "card workflow-run");
+    const full = iconButton("history", t("app.workflow.fulllog"), () => openRun?.(id), "quiet");
+    const head = cardHead(t("app.workflow.lastrun"), "history", full);
+    const summary = el("p", "row workflow-run-state");
+    summary.append(status(state), when(started));
+    card.append(head, summary);
+    const wrong = checks.filter(check => check.Status === "failed" || check.Status === "not_run");
+    if (state !== "running" && wrong.length) {
+      const list = el("ul", "workflow-run-jobs");
+      list.setAttribute("aria-label", t("app.workflow.failedjobs"));
+      for (const check of wrong) {
+        const item = el("li");
+        item.append(el("span", "check-name", check.ID), status(check.Status));
+        list.append(item);
+      }
+      card.append(el("h3", "", t("app.workflow.failedjobs")), list);
+    }
+    if (state !== "running" && state !== "passed" && tail.length) {
+      const log = el("pre", "log log-tail");
+      log.tabIndex = 0;
+      log.setAttribute("aria-label", t("app.workflow.logtail"));
+      logWriter(log)(tail.join("\n") + "\n");
+      card.append(el("h3", "", t("app.workflow.logtail")), log);
+    }
+    runSlot.append(card);
+  }
+
   function showFile(view: FileView) {
     file = view;
     const info = el("section", "workflow-file");
     info.append(el("h2", "", view.File.Title || view.File.Name),
       el("p", "meta", (view.File.Events ?? []).join(", ")));
     if (view.File.ParseError && !view.FileIssues?.length) info.append(el("pre", "workflow-error", view.File.ParseError));
+    runSlot.replaceChildren();
+    info.append(runSlot);
     const detail = el("div");
     const jobs = view.File.Jobs ?? [];
     if (jobs.length) {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi/parser"
@@ -136,6 +137,61 @@ func (h *History) Log(id string, offset int64) (LogChunk, error) {
 		return LogChunk{}, errors.New(i18n.T("app.err.log", err))
 	}
 	return chunk, nil
+}
+
+// LogTail returns the last readable lines of a run's log, without terminal
+// sequences and keeping only what a carriage return left visible.
+func (h *History) LogTail(id string, count int) ([]string, error) {
+	s, err := record.OpenReadOnly(h.dataDir)
+	if err != nil {
+		return nil, historyError(err)
+	}
+	defer s.Close()
+	path, err := s.LogPath(id)
+	if errors.Is(err, record.ErrNoRun) {
+		return []string{}, nil
+	}
+	if err != nil {
+		return nil, historyError(err)
+	}
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return []string{}, nil
+	}
+	if err != nil {
+		return nil, errors.New(i18n.T("app.err.log", err))
+	}
+	start := max(0, info.Size()-tailBytes)
+	chunk, err := readLog(path, start)
+	if err != nil {
+		return nil, errors.New(i18n.T("app.err.log", err))
+	}
+	return tailLines(chunk.Data, start > 0, count), nil
+}
+
+const tailBytes = 64 << 10
+
+func tailLines(data string, partial bool, count int) []string {
+	raw := strings.Split(data, "\n")
+	if partial && len(raw) > 0 {
+		raw = raw[1:] // The read began inside a line.
+	}
+	lines := make([]string, 0, count)
+	for _, line := range raw {
+		if i := strings.LastIndexByte(strings.TrimRight(line, "\r"), '\r'); i >= 0 {
+			line = line[i+1:]
+		}
+		line = strings.TrimRightFunc(strings.Map(func(r rune) rune {
+			if r < ' ' && r != '\t' {
+				return -1
+			}
+			return r
+		}, line), unicode.IsSpace)
+		if line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return lines[max(0, len(lines)-count):]
 }
 
 func readLog(path string, offset int64) (LogChunk, error) {

@@ -55,7 +55,7 @@ async function start() {
     });
     if (page === "history") history = historyView(main, snapshot, runID);
     else if (page === "projects") projects = projectsView(main, canStop, snapshot, openRun);
-    else if (page === "workflows") workflows = workflowsView(main, canStop, snapshot);
+    else if (page === "workflows") workflows = workflowsView(main, canStop, snapshot, openRun);
     else if (page === "quality") quality = qualityView(main);
     else overview = overviewView(main, snapshot, openRun);
     // A short settle when the screen changes; live refreshes of the same screen stay still.

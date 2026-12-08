@@ -21,6 +21,11 @@ func actFixture(t *testing.T, act, docker string) (dir, data string) {
 	t.Helper()
 	dir = testutil.NewRepo(t)
 	data, _ = isolate(t)
+	// An actrc in the temporary HOME keeps the default -P platforms out of the
+	// argument checks below; internal/act covers the run without one.
+	if err := os.WriteFile(filepath.Join(os.Getenv("HOME"), ".actrc"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	testutil.Write(t, dir, map[string]string{".github/workflows/ci.yml": `on: push
 jobs:
   a:

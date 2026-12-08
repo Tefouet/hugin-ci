@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -65,11 +66,18 @@ func (w Workflow) Run(ctx context.Context, event string, out io.Writer, onChange
 		ids = append(ids, job.ID)
 	}
 	tracker := NewTracker(ids)
+	started, lastError := false, ""
 	for _, job := range w.Jobs {
 		tracker.jobs[job.ID].matrix = job.Matrix
 	}
 	stream := &lineStream{emit: func(b []byte) {
 		l := ParseLine(b)
+		if l.JobID != "" {
+			started = true
+		}
+		if msg := errorMessage(l); msg != "" {
+			lastError = msg
+		}
 		switch {
 		case !l.JSON:
 			fmt.Fprintln(out, l.Raw)
@@ -83,7 +91,11 @@ func (w Workflow) Run(ctx context.Context, event string, out io.Writer, onChange
 			onChange(c)
 		}
 	}}
-	cmd := exec.Command("act", event, "-W", ".github/workflows/"+w.Name, "--json")
+	args := []string{event, "-W", ".github/workflows/" + w.Name, "--json"}
+	home, _ := os.UserHomeDir()
+	configDir, _ := os.UserConfigDir()
+	args = append(args, platformArgs(w.root, home, configDir, os.Getenv("XDG_CONFIG_HOME"), fileExists)...)
+	cmd := exec.Command("act", args...)
 	cmd.Dir = w.root
 	cmd.Env = checks.CleanEnv(os.Environ())
 	cmd.Stdout, cmd.Stderr = stream, stream // one pipe preserves interleaved log order
@@ -93,13 +105,80 @@ func (w Workflow) Run(ctx context.Context, event string, out io.Writer, onChange
 	code, err := runProcess(ctx, cmd)
 	stream.flush()
 	why := ""
-	if ctx.Err() != nil {
+	switch {
+	case ctx.Err() != nil:
 		why = "act.reason.canceled"
+	case code != 0 && !started:
+		// Say why in the log: otherwise every job only reads "not run".
+		why = "act.reason.stopped"
+		if lastError != "" {
+			fmt.Fprintln(out, "✗ "+i18n.T("act.stopped", lastError))
+		} else {
+			fmt.Fprintln(out, "✗ "+i18n.T(why))
+		}
 	}
 	for _, c := range tracker.Finish(code, why) {
 		onChange(c)
 	}
 	return code, err
+}
+
+// errorMessage returns the message of an act error or fatal log entry.
+func errorMessage(l Line) string {
+	if l.JSON {
+		if l.Level == "error" || l.Level == "fatal" {
+			return l.Msg
+		}
+		return ""
+	}
+	for _, level := range []string{"level=fatal", "level=error"} {
+		if i := strings.Index(l.Raw, level); i >= 0 {
+			rest := l.Raw[i+len(level):]
+			if _, msg, found := strings.Cut(rest, "msg="); found {
+				return strings.Trim(strings.TrimSpace(msg), `"`)
+			}
+			return strings.TrimSpace(rest)
+		}
+	}
+	return ""
+}
+
+// defaultPlatforms are the images of act's "Medium" first-run choice.
+var defaultPlatforms = []string{
+	"ubuntu-latest=catthehacker/ubuntu:act-latest",
+	"ubuntu-24.04=catthehacker/ubuntu:act-24.04",
+	"ubuntu-22.04=catthehacker/ubuntu:act-22.04",
+	"ubuntu-20.04=catthehacker/ubuntu:act-20.04",
+}
+
+// platformArgs maps the GitHub runners to images when act has no configuration.
+// Without one act asks interactively and, with no terminal to answer, exits
+// before running any job. An existing actrc keeps the user's own choice.
+func platformArgs(root, home, configDir, xdg string, exists func(string) bool) []string {
+	candidates := []string{filepath.Join(root, ".actrc")}
+	for _, dir := range []string{xdg, configDir} {
+		if dir != "" {
+			candidates = append(candidates, filepath.Join(dir, "act", "actrc"))
+		}
+	}
+	if home != "" {
+		candidates = append(candidates, filepath.Join(home, ".actrc"), filepath.Join(home, ".config", "act", "actrc"))
+	}
+	for _, path := range candidates {
+		if exists(path) {
+			return nil
+		}
+	}
+	var args []string
+	for _, platform := range defaultPlatforms {
+		args = append(args, "-P", platform)
+	}
+	return args
+}
+
+func fileExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
 }
 
 func runProcess(ctx context.Context, cmd *exec.Cmd) (int, error) {

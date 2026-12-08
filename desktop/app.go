@@ -94,6 +94,9 @@ func (a *App) Log(id string, offset int64) (services.LogChunk, error) {
 	return a.history.Log(id, offset)
 }
 
+// LogTail returns the last lines of a run's log, for a failure summary.
+func (a *App) LogTail(id string) ([]string, error) { return a.history.LogTail(id, 14) }
+
 func (a *App) Strings() map[string]string { return services.Strings() }
 
 func (a *App) Projects() ([]ProjectView, error) {

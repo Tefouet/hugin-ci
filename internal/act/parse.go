@@ -16,6 +16,7 @@ type Line struct {
 	Job       string         `json:"job"`
 	Msg       string         `json:"msg"`
 	JobResult string         `json:"jobResult"`
+	Level     string         `json:"level"`
 	Matrix    map[string]any `json:"matrix"`
 	JSON      bool           `json:"-"`
 	Raw       string         `json:"-"`

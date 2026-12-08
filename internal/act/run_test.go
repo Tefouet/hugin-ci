@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/testutil"
 )
 
@@ -112,5 +113,69 @@ func TestPreflightDockerDeadline(t *testing.T) {
 	})
 	if ok {
 		t.Fatal("unavailable Docker passed preflight")
+	}
+}
+
+func TestPlatformArgsOnlyWithoutConfig(t *testing.T) {
+	none := func(string) bool { return false }
+	args := platformArgs("/repo", "/home/u", "/home/u/Library/Application Support", "", none)
+	if len(args) != 2*len(defaultPlatforms) || args[0] != "-P" || args[1] != defaultPlatforms[0] {
+		t.Fatalf("args without config = %v", args)
+	}
+	for _, config := range []string{
+		"/repo/.actrc", "/home/u/.actrc", "/home/u/.config/act/actrc",
+		"/home/u/Library/Application Support/act/actrc", "/xdg/act/actrc",
+	} {
+		only := func(path string) bool { return path == config }
+		if got := platformArgs("/repo", "/home/u", "/home/u/Library/Application Support", "/xdg", only); got != nil {
+			t.Errorf("with %s: %v", config, got)
+		}
+	}
+}
+
+func TestActRunExplainsAnEarlyStop(t *testing.T) {
+	root := fakeAct(t, `echo 'Please choose the default image'
+echo '{"level":"fatal","msg":"EOF","time":"now"}' >&2
+exit 1
+`)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	var out bytes.Buffer
+	var changes []Change
+	code, _ := Run(t.Context(), root, "ci.yml", "push", &out, func(c Change) { changes = append(changes, c) })
+	if code != 1 || !strings.HasSuffix(out.String(), "✗ "+i18n.T("act.stopped", "EOF")+"\n") {
+		t.Fatalf("code %d, log %q", code, out.String())
+	}
+	if len(changes) != 1 || changes[0].Reason != "act.reason.stopped" {
+		t.Fatalf("changes %v", changes)
+	}
+}
+
+func TestErrorMessage(t *testing.T) {
+	for raw, want := range map[string]string{
+		`{"level":"fatal","msg":"EOF"}`:                       "EOF",
+		`{"level":"info","msg":"fine"}`:                       "",
+		`time="x" level=fatal msg=EOF`:                        "EOF",
+		`time="x" level=error msg="Cannot connect to Docker"`: "Cannot connect to Docker",
+		`plain output`: "",
+	} {
+		if got := errorMessage(ParseLine([]byte(raw))); got != want {
+			t.Errorf("%s: %q, want %q", raw, got, want)
+		}
+	}
+}
+
+func TestActRunPassesPlatformsWithoutConfig(t *testing.T) {
+	root := fakeAct(t, `echo "$@" > args
+echo '{"jobID":"a","msg":"end","jobResult":"success"}'
+`)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if _, err := Run(t.Context(), root, "ci.yml", "push", io.Discard, func(Change) {}); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(filepath.Join(root, "args"))
+	if !strings.Contains(string(data), "-P "+defaultPlatforms[0]) {
+		t.Fatalf("act args %q", data)
 	}
 }
