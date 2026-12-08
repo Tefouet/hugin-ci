@@ -22,7 +22,8 @@ type Part struct {
 // denominator is left out; the score is the weighted mean of the kept parts,
 // nil when none is kept. ranChecks says the project checks ran; dupRan says
 // duplication was measured (quality.duplication > 0), since Measures cannot
-// tell "0 blocks" from "skipped".
+// tell "0 blocks" from "skipped". A threshold of 0 turns the complexity rule
+// off, as in the gate: that part is left out.
 func Score(m Measures, steps []checks.StepResult, threshold int, ranChecks, dupRan bool) (*float64, []Part) {
 	var parts []Part
 	add := func(name string, w, v float64, langs []string) {
@@ -55,7 +56,7 @@ func Score(m Measures, steps []checks.StepResult, threshold int, ranChecks, dupR
 	// complexity
 	ok, n := 0, 0
 	for _, f := range m.Funcs {
-		if !m.Measured[Lang(f.File)] {
+		if threshold <= 0 || !m.Measured[Lang(f.File)] {
 			continue
 		}
 		n++

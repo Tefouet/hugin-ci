@@ -98,6 +98,9 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 		res.NotRun = append(res.NotRun, i18n.T("scan.notrun.nosource"))
 	}
 	res.NotRun = append(res.NotRun, m.NotRun...)
+	if cfg.Quality.Complexity <= 0 {
+		res.NotRun = append(res.NotRun, i18n.T("scan.notrun.complexity.off"))
+	}
 	if release {
 		deps, notRun := FindOutdated(ctx, repo.Root, lookPath, o.Env)
 		res.Outdated = deps
@@ -150,12 +153,13 @@ func commitTime(ctx context.Context, repo gitx.Repo) time.Time {
 }
 
 // fillSections copies the per-section measures into res: the functions
-// above the threshold (highest first), duplication, dead code, coverage
+// above the threshold (highest first; none when the threshold is 0, the rule
+// being off), duplication, dead code, coverage
 // (lowest first), the coverage reports with their staleness, and the TODO
 // counts (highest first).
 func fillSections(res *Result, m Measures, threshold int, headTime time.Time) {
 	for _, f := range m.Funcs {
-		if m.Measured[Lang(f.File)] && f.Complexity > threshold {
+		if threshold > 0 && m.Measured[Lang(f.File)] && f.Complexity > threshold {
 			res.Complex = append(res.Complex, f)
 		}
 	}

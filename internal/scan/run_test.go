@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -225,5 +226,35 @@ func TestRunBadProfile(t *testing.T) {
 	o.Profile = "slow"
 	if _, _, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), nil, t.TempDir(), o); err == nil {
 		t.Fatal("an unknown profile must fail")
+	}
+}
+
+// quality.complexity: 0 leaves the complexity part out, lists no function
+// and says so; hotspots still use the measured complexity.
+func TestRunComplexityOff(t *testing.T) {
+	i18n.Init("en")
+	dir := goRepo(t)
+	cfg := loadConfig(t, dir)
+	cfg.Quality.Complexity = 0
+	var log bytes.Buffer
+	o := quickOptions(&log)
+	o.Out = t.TempDir()
+	res, _, err := Run(context.Background(), openRepo(t, dir), cfg, nil, "", o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range res.Parts {
+		if p.Name == "complexity" {
+			t.Fatalf("parts = %+v", res.Parts)
+		}
+	}
+	if len(res.Complex) != 0 {
+		t.Fatalf("complex = %+v", res.Complex)
+	}
+	if !slices.Contains(res.NotRun, i18n.T("scan.notrun.complexity.off")) {
+		t.Fatalf("not run = %q", res.NotRun)
+	}
+	if len(res.Hotspots) != 1 || res.Hotspots[0].Complexity < 2 {
+		t.Fatalf("hotspots = %+v", res.Hotspots)
 	}
 }

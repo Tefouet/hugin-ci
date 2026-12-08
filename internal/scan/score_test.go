@@ -125,3 +125,16 @@ func TestTrendNoPrevious(t *testing.T) {
 		t.Fatalf("%+v", tr)
 	}
 }
+
+// quality.complexity: 0 turns the rule off: the part is left out.
+func TestScoreComplexityOff(t *testing.T) {
+	_, parts := Score(fullMeasures(), nil, 0, false, true)
+	for _, p := range parts {
+		if p.Name == "complexity" {
+			t.Fatalf("parts %+v", parts)
+		}
+	}
+	if len(parts) != 4 {
+		t.Fatalf("parts %+v", parts)
+	}
+}

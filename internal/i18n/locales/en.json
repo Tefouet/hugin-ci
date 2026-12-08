@@ -192,6 +192,7 @@
   "quality.accepted.err.parse": "malformed exceptions file: %v",
   "quality.accepted.err.version": "unsupported version %d (expected 1)",
   "scan.notrun.complexity": "complexity of %s files not measured: install lizard",
+  "scan.notrun.complexity.off": "complexity left out of the score: quality.complexity is 0 (rule off)",
   "scan.notrun.coverage": "no coverage report for %s: run the tests or use `--profile full`",
   "scan.notrun.deadcode": "dead code of %s files not measured: install %s",
   "scan.notrun.check": "project check %s not run: %s",

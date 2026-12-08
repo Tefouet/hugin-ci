@@ -481,6 +481,24 @@ func TestScanCmdSummary(t *testing.T) {
 	}
 }
 
+func TestScanCmdComplexityOff(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	isolate(t)
+	testutil.Commit(t, dir, map[string]string{
+		".hugin-ci.yml": "quality:\n  complexity: 0\n",
+		"go.mod":        "module example.com/a\n\ngo 1.22\n",
+		"a.go":          "package a\n\nfunc F(a int) int {\n\tif a > 0 {\n\t\treturn 1\n\t}\n\treturn 0\n}\n",
+	})
+	chdir(t, dir)
+	r := runCLI(t, "", "scan", "--out", t.TempDir())
+	if r.code != 0 {
+		t.Fatalf("code %d\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+	if strings.Contains(r.stdout, "functions above") || !strings.Contains(r.stdout, "quality.complexity is 0") {
+		t.Fatalf("summary:\n%s", r.stdout)
+	}
+}
+
 func TestScanCmdOpenFailureIsAHint(t *testing.T) {
 	dir := testutil.NewRepo(t)
 	isolate(t)

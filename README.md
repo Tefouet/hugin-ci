@@ -321,8 +321,10 @@ scan:
 ```
 
 The `quality.*` thresholds and `quality.ignore` apply to `scan` as they do to
-the gate. `quality.duplication: 0` or `quality.deadcode: false` leaves that
-part out.
+the gate. `quality.complexity: 0`, `quality.duplication: 0` or
+`quality.deadcode: false` leaves that part out. With `quality.complexity: 0`
+no function is listed as too complex and "not run" says so; hotspots still
+use the measured complexity.
 
 ## Configuration
 

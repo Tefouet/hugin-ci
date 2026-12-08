@@ -337,8 +337,11 @@ scan:
 ```
 
 Les seuils `quality.*` et `quality.ignore` s'appliquent à `scan` comme à la
-barrière. `quality.duplication: 0` ou `quality.deadcode: false` laisse cette
-partie de côté.
+barrière. `quality.complexity: 0`, `quality.duplication: 0` ou
+`quality.deadcode: false` laisse cette partie de côté. Avec
+`quality.complexity: 0`, aucune fonction n'est listée comme trop complexe et
+« non exécuté » le signale ; les points chauds utilisent toujours la complexité
+mesurée.
 
 ## Configuration
 

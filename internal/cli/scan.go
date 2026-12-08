@@ -135,7 +135,10 @@ func writeScanSummary(w io.Writer, r scan.Result, threshold int, htmlPath string
 		}
 	}
 
-	fmt.Fprintln(w, i18n.T("scan.summary.complexity", len(r.Complex), threshold))
+	// With quality.complexity: 0 the rule is off; the not-run lines say so.
+	if threshold > 0 {
+		fmt.Fprintln(w, i18n.T("scan.summary.complexity", len(r.Complex), threshold))
+	}
 	fmt.Fprintln(w, i18n.T("scan.summary.duplication", len(r.Dups)))
 	fmt.Fprintln(w, i18n.T("scan.summary.deadcode", len(r.Unused)))
 	if r.CovTotal != nil {
