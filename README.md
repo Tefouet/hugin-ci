@@ -449,6 +449,28 @@ to stop.
   run. An unknown or ambiguous prefix or a removed log gives exit code 1.
   Use `--log` and `--once` separately.
 
+## Desktop app
+
+Live shows the checks in progress and the five most recent results. In History,
+filter by result or search by project or branch, then select a run to follow
+its log. In Projects, add a repository folder and choose **Run check** to start
+`hugin-ci verify`. The app can stop only checks it started. The Stop action is
+currently unavailable on Windows.
+
+The app stores repository roots in the `projects` array of `desktop.json` in
+the data directory. Set the optional `cli` field to an absolute path to the
+`hugin-ci` executable to override lookup on `PATH`.
+
+With Go, npm and the Wails v3.0.0 CLI installed, build from the repository root:
+
+```sh
+cd desktop
+wails3 build
+```
+
+On macOS the executable is `desktop/bin/hugin-ci-desktop`. Only the macOS build has
+been verified.
+
 ## Commands
 
 | Command | Role |

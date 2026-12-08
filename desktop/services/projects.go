@@ -1,0 +1,129 @@
+package services
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/Tefouet/hugin-ci/internal/i18n"
+)
+
+type Settings struct {
+	Projects []string `json:"projects"`
+	CLI      string   `json:"cli,omitempty"`
+}
+
+type Projects struct {
+	path string
+	mu   sync.Mutex
+}
+
+func NewProjects(dataDir string) *Projects {
+	return &Projects{path: filepath.Join(dataDir, "desktop.json")}
+}
+
+func (p *Projects) read() (Settings, error) {
+	s := &Settings{Projects: []string{}}
+	data, err := os.ReadFile(p.path)
+	if errors.Is(err, os.ErrNotExist) {
+		// A dangling symlink is an unreadable settings file, too.
+		if _, statErr := os.Lstat(p.path); errors.Is(statErr, os.ErrNotExist) {
+			return *s, nil
+		}
+	}
+	if err != nil || json.Unmarshal(data, &s) != nil || s == nil || s.Projects == nil {
+		return Settings{}, errors.New(i18n.T("app.err.settings"))
+	}
+	for _, root := range s.Projects {
+		if !filepath.IsAbs(root) {
+			return Settings{}, errors.New(i18n.T("app.err.settings"))
+		}
+	}
+	return *s, nil
+}
+
+func (p *Projects) List() ([]string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, err := p.read()
+	if err != nil {
+		return []string{}, err
+	}
+	return s.Projects, nil
+}
+
+func (p *Projects) CLI() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, _ := p.read()
+	return s.CLI
+}
+
+func (p *Projects) Add(dir string) (string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, err := p.read()
+	if err != nil {
+		return "", err
+	}
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "--show-toplevel").Output()
+	if err != nil || dir == "" {
+		return "", errors.New(i18n.T("app.err.notrepo"))
+	}
+	path := strings.TrimSuffix(strings.TrimSuffix(string(out), "\n"), "\r")
+	root, err := filepath.EvalSymlinks(filepath.FromSlash(path))
+	if err != nil {
+		return "", errors.New(i18n.T("app.err.notrepo"))
+	}
+	if !slices.Contains(s.Projects, root) {
+		s.Projects = append(s.Projects, root)
+		if err := p.save(s); err != nil {
+			return "", err
+		}
+	}
+	return root, nil
+}
+
+func (p *Projects) Remove(root string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, err := p.read()
+	if err != nil {
+		return err
+	}
+	i := slices.Index(s.Projects, root)
+	if i < 0 {
+		return nil
+	}
+	s.Projects = slices.Delete(s.Projects, i, i+1)
+	return p.save(s)
+}
+
+func (p *Projects) save(s Settings) error {
+	dir := filepath.Dir(p.path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return errors.New(i18n.T("app.err.savesettings", err))
+	}
+	f, err := os.CreateTemp(dir, ".desktop-*.json")
+	if err != nil {
+		return errors.New(i18n.T("app.err.savesettings", err))
+	}
+	defer os.Remove(f.Name())
+	err = json.NewEncoder(f).Encode(s)
+	closeErr := f.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), p.path)
+	}
+	if err != nil {
+		return errors.New(i18n.T("app.err.savesettings", err))
+	}
+	return nil
+}

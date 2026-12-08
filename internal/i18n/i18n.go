@@ -53,6 +53,19 @@ func T(key string, args ...any) string {
 	return fmt.Sprintf(msg, args...)
 }
 
+// Messages returns a copy of the active translations with the given key prefix.
+func Messages(prefix string) map[string]string {
+	mu.RLock()
+	defer mu.RUnlock()
+	selected := make(map[string]string)
+	for key, message := range messages {
+		if strings.HasPrefix(key, prefix) {
+			selected[key] = message
+		}
+	}
+	return selected
+}
+
 func detect(override string) string {
 	if override != "" {
 		return override

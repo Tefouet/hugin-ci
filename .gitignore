@@ -22,3 +22,8 @@ go.work.sum
 dist/
 .superpowers/
 .claude/
+/desktop/.task/
+/desktop/bin/
+/desktop/wails_windows_*.syso
+/desktop/frontend/node_modules/
+/desktop/frontend/dist/
