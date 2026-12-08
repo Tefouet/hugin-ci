@@ -1,6 +1,7 @@
 package quality
 
 import (
+	"context"
 	"go/parser"
 	"go/token"
 	"path"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Tefouet/hugin-ci/internal/config"
+	"github.com/Tefouet/hugin-ci/internal/gitx"
 )
 
 // MissingTools lists the optional measuring tools that apply to the
@@ -34,6 +36,23 @@ func MissingTools(root string, tracked []string, q config.Quality, lookPath func
 		}
 	}
 	return missing
+}
+
+// TrackedFiles lists the repository's tracked files (git ls-files, slash
+// paths). The gate and doctor both pass it to the main-package check so they
+// agree on whether deadcode applies.
+func TrackedFiles(ctx context.Context, r gitx.Repo) ([]string, error) {
+	listing, err := r.Git(ctx, "ls-files", "-z")
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, p := range strings.Split(string(listing), "\x00") {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 // hasLizardFile reports whether a gated file is in a language only lizard

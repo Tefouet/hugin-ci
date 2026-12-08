@@ -89,7 +89,7 @@ func Evaluate(ctx context.Context, in In) (Report, error) {
 		{q.Coverage > 0, func() error { return e.coverage(gated) }},
 		{q.Complexity > 0, func() error { return e.complexity(source) }},
 		{q.Duplication > 0, func() error { return e.duplication(source) }},
-		{q.DeadCode, func() error { e.deadcode(gated); return nil }},
+		{q.DeadCode, func() error { return e.deadcode(gated) }},
 		{true, e.budgets},
 	}
 	for _, s := range steps {
@@ -300,8 +300,12 @@ func (e *evaluation) duplication(changed map[string][]int) error {
 	return nil
 }
 
-func (e *evaluation) deadcode(changed map[string][]int) {
-	res, err := FindUnused(e.ctx, e.in.Repo.Root, e.lookPath, e.in.Env)
+func (e *evaluation) deadcode(changed map[string][]int) error {
+	tracked, err := TrackedFiles(e.ctx, e.in.Repo)
+	if err != nil {
+		return err
+	}
+	res, err := FindUnused(e.ctx, e.in.Repo.Root, tracked, e.lookPath, e.in.Env)
 	for _, tool := range res.Missing {
 		e.notRun = append(e.notRun, i18n.T("quality.notrun.deadcode.tool", tool))
 	}
@@ -318,7 +322,7 @@ func (e *evaluation) deadcode(changed map[string][]int) {
 	}
 	if err != nil {
 		e.notRun = append(e.notRun, i18n.T("quality.notrun.deadcode.err", err))
-		return
+		return nil
 	}
 	root := e.in.Repo.Root
 	items := GoSpans(res.Items, func(path string) ([]byte, bool) {
@@ -326,6 +330,7 @@ func (e *evaluation) deadcode(changed map[string][]int) {
 		return b, err == nil
 	})
 	e.all = append(e.all, NewUnused(items, changed)...)
+	return nil
 }
 
 func (e *evaluation) budgets() error {

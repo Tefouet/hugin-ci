@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"strings"
 
 	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/config"
@@ -165,14 +164,7 @@ func qualityToolItems(ctx context.Context, repo gitx.Repo, cfg config.Config) []
 	if cfg.Disabled["quality"] {
 		return nil
 	}
-	var tracked []string
-	if listing, err := repo.Git(ctx, "ls-files", "-z"); err == nil {
-		for _, p := range strings.Split(string(listing), "\x00") {
-			if p != "" {
-				tracked = append(tracked, p)
-			}
-		}
-	}
+	tracked, _ := quality.TrackedFiles(ctx, repo)
 	var out []Diagnosis
 	for _, tool := range quality.MissingTools(repo.Root, tracked, cfg.Quality, exec.LookPath) {
 		h := qualityToolHints[tool]

@@ -306,9 +306,14 @@ func TestEvaluateLizardMissingOnePerGroup(t *testing.T) {
 	}
 }
 
+// mainPkg is a tracked main package: deadcode applies to the module.
+var mainPkg = map[string]string{"cmd/app/main.go": "package main\n\nfunc main() {}\n"}
+
 func TestEvaluateDeadcodeMissingTool(t *testing.T) {
 	in := degraded(t)
 	testutil.Write(t, in.Repo.Root, map[string]string{"go.mod": "module example.com/a\n"})
+	testutil.Write(t, in.Repo.Root, mainPkg)
+	testutil.Git(t, in.Repo.Root, "add", "cmd/app/main.go")
 	in.Config.Quality = config.Quality{DeadCode: true}
 	rep := evaluate(t, in)
 	if len(rep.NotRun) != 1 || !strings.Contains(rep.NotRun[0], "deadcode") {
@@ -431,13 +436,52 @@ func TestEvaluateCoverageBadReportStillMeasuresTheOthers(t *testing.T) {
 	}
 }
 
+// In a Go library (no tracked main package) the gate agrees with doctor:
+// deadcode does not apply, whether or not it is installed. No "not run"
+// (which strict would turn into a block on every push), the rule is not
+// unmeasured (accept may drop stale dead-code exceptions), and the note says
+// why nothing is measured.
 func TestGateDeadcodeNotApplicableToLibrary(t *testing.T) {
+	i18n.Init("en")
+	in := degraded(t)
+	testutil.Write(t, in.Repo.Root, map[string]string{"go.mod": "module example.com/a\n"})
+	in.Config.Quality = config.Quality{DeadCode: true}
+	in.Config.Strict = true
+	check := func(name string) {
+		t.Helper()
+		var rep quality.Report
+		var out bytes.Buffer
+		o := quality.Gate(in, &rep).Run(ctx, &out)
+		if o.Status != checks.Passed || len(rep.NotRun) != 0 || len(rep.Unmeasured) != 0 {
+			t.Fatalf("%s: outcome = %+v, report = %+v\n%s", name, o, rep, &out)
+		}
+		if want := i18n.T("quality.na.deadcode"); !strings.Contains(out.String(), want) {
+			t.Errorf("%s: output lacks %q:\n%s", name, want, &out)
+		}
+	}
+	in.LookPath = noTool
+	check("deadcode not on PATH")
+	if runtime.GOOS == "windows" {
+		return
+	}
+	// Installed, the tool is not even run: it could only fail.
+	script := filepath.Join(t.TempDir(), "deadcode")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho 'deadcode: packages contain errors' >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	in.LookPath = func(string) (string, error) { return script, nil }
+	check("deadcode installed")
+}
+
+func TestGateDeadcodeNoMainFromTool(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script tool")
 	}
 	i18n.Init("en")
 	in := degraded(t)
 	testutil.Write(t, in.Repo.Root, map[string]string{"go.mod": "module example.com/a\n"})
+	testutil.Write(t, in.Repo.Root, mainPkg)
+	testutil.Git(t, in.Repo.Root, "add", "cmd/app/main.go")
 	in.Config.Quality = config.Quality{DeadCode: true}
 	script := filepath.Join(t.TempDir(), "deadcode")
 	if err := os.WriteFile(script, []byte("#!/bin/sh\necho 'deadcode: no main packages' >&2\nexit 1\n"), 0o755); err != nil {
@@ -641,7 +685,7 @@ func TestGateDeadcodeBodyChange(t *testing.T) {
 	in := degraded(t)
 	dir := in.Repo.Root
 	oldSrc := "package a\n\n// Dead is unused.\nfunc Dead() {\n\tx := 1\n\t_ = x\n}\n\nfunc Other() {\n\ty := 1\n\t_ = y\n}\n"
-	testutil.Commit(t, dir, map[string]string{"go.mod": "module example.com/a\n", "a.go": oldSrc, "b.go": "package a\n"})
+	testutil.Commit(t, dir, map[string]string{"go.mod": "module example.com/a\n", "a.go": oldSrc, "b.go": "package a\n", "cmd/app/main.go": mainPkg["cmd/app/main.go"]})
 	in.Target.Base = testutil.Git(t, dir, "rev-parse", "HEAD")
 	testutil.Write(t, dir, map[string]string{"a.go": strings.Replace(oldSrc, "\tx := 1\n", "\tx := 2\n", 1)})
 	in.Config.Quality = config.Quality{DeadCode: true}

@@ -97,8 +97,11 @@ func TestFindUnusedNoTools(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	fail := func(string) (string, error) { return "", errors.New("not found") }
-	res, err := FindUnused(context.Background(), root, fail, nil)
+	res, err := FindUnused(context.Background(), root, []string{"go.mod", "main.go", "a.py"}, fail, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,10 +113,42 @@ func TestFindUnusedNoTools(t *testing.T) {
 	}
 }
 
+// A Go library (no tracked main package) is not a missing deadcode: the
+// tool never applies there, installed or not, and is not looked up. The
+// same check as doctor: a main package only in a test file, in testdata or
+// untracked does not count.
+func TestFindUnusedGoLibraryNotApplicable(t *testing.T) {
+	root := t.TempDir()
+	for name, body := range map[string]string{
+		"go.mod":            "module x\n",
+		"lib.go":            "package x\n",
+		"main_test.go":      "package main\n",
+		"testdata/cmd/m.go": "package main\n",
+		"untracked/main.go": "package main\n",
+	} {
+		full := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	looked := false
+	look := func(string) (string, error) { looked = true; return "", errors.New("not found") }
+	res, err := FindUnused(context.Background(), root, []string{"go.mod", "lib.go", "main_test.go", "testdata/cmd/m.go"}, look, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if looked || len(res.Missing) != 0 || len(res.Ran) != 0 || !reflect.DeepEqual(res.NotApplicable, []string{"deadcode"}) {
+		t.Fatalf("looked=%v res=%+v", looked, res)
+	}
+}
+
 func TestFindUnusedNothingApplies(t *testing.T) {
 	root := t.TempDir()
 	fail := func(string) (string, error) { return "", errors.New("not found") }
-	res, err := FindUnused(context.Background(), root, fail, nil)
+	res, err := FindUnused(context.Background(), root, nil, fail, nil)
 	if err != nil || len(res.Ran) != 0 || len(res.Missing) != 0 {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
@@ -133,7 +168,7 @@ func TestFindUnusedKnipMissingAndIgnoredDirs(t *testing.T) {
 	}
 	must("package.json", "{}")
 	must("node_modules/pkg/x.py", "")
-	res, err := FindUnused(context.Background(), root,
+	res, err := FindUnused(context.Background(), root, []string{"package.json"},
 		func(string) (string, error) { return "", errors.New("nope") }, nil)
 	if err != nil || len(res.Ran) != 0 || !reflect.DeepEqual(res.Missing, []string{"knip"}) {
 		t.Fatalf("res=%+v err=%v", res, err)
@@ -151,7 +186,7 @@ func TestFindUnusedRunsFakeTool(t *testing.T) {
 		t.Fatal(err)
 	}
 	look := func(string) (string, error) { return script, nil }
-	res, err := FindUnused(context.Background(), root, look, os.Environ())
+	res, err := FindUnused(context.Background(), root, []string{"a.py"}, look, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,23 +198,29 @@ func TestFindUnusedRunsFakeTool(t *testing.T) {
 		if err := os.WriteFile(script, []byte("#!/bin/sh\necho \"a.py:1: unused variable 'x' (60% confidence)\"\nexit "+code+"\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := FindUnused(context.Background(), root, look, os.Environ()); err == nil ||
+		if _, err := FindUnused(context.Background(), root, []string{"a.py"}, look, os.Environ()); err == nil ||
 			!strings.Contains(err.Error(), "vulture") {
 			t.Fatalf("exit %s: err = %v", code, err)
 		}
 	}
 }
 
-// fakeDeadcode writes a go.mod into a new root and a deadcode script that
-// prints stdout and stderr, then exits with code.
+// mainTracked is the tracked list of a fakeDeadcode root: a module with a
+// main package, where deadcode applies.
+var mainTracked = []string{"go.mod", "main.go"}
+
+// fakeDeadcode writes a go.mod and a main package into a new root and a
+// deadcode script that prints stdout and stderr, then exits with code.
 func fakeDeadcode(t *testing.T, stdout, stderr, code string) (root string, look func(string) (string, error)) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script tool")
 	}
 	root = t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module x\n"), 0o644); err != nil {
-		t.Fatal(err)
+	for name, body := range map[string]string{"go.mod": "module x\n", "main.go": "package main\n"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	script := filepath.Join(t.TempDir(), "deadcode")
 	body := "#!/bin/sh\nprintf '%s' '" + stdout + "'\nprintf '%s' '" + stderr + "' >&2\nexit " + code + "\n"
@@ -191,7 +232,7 @@ func fakeDeadcode(t *testing.T, stdout, stderr, code string) (root string, look 
 
 func TestFindUnusedDeadcodeFindings(t *testing.T) {
 	root, look := fakeDeadcode(t, "m.go:3:6: unreachable func: Old\n", "", "0")
-	res, err := FindUnused(context.Background(), root, look, os.Environ())
+	res, err := FindUnused(context.Background(), root, mainTracked, look, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,11 +242,12 @@ func TestFindUnusedDeadcodeFindings(t *testing.T) {
 }
 
 func TestFindUnusedDeadcodeNoMainNotApplicable(t *testing.T) {
-	// A Go library: deadcode exits 1 with "no main packages". That is not
-	// zero findings (it measured nothing) and not an error (it never can
-	// apply): the tool is listed as not applicable.
+	// deadcode exits 1 with "no main packages" (e.g. the only main package
+	// is excluded by build tags). That is not zero findings (it measured
+	// nothing) and not an error (it never can apply): the tool is listed as
+	// not applicable.
 	root, look := fakeDeadcode(t, "", "deadcode: no main packages\n", "1")
-	res, err := FindUnused(context.Background(), root, look, os.Environ())
+	res, err := FindUnused(context.Background(), root, mainTracked, look, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +262,7 @@ func TestFindUnusedDeadcodeExitOneIsError(t *testing.T) {
 	// empty stdout: never read as zero findings.
 	for _, stderr := range []string{"deadcode: packages contain errors\n", "deadcode: Load: boom\n", ""} {
 		root, look := fakeDeadcode(t, "", stderr, "1")
-		res, err := FindUnused(context.Background(), root, look, os.Environ())
+		res, err := FindUnused(context.Background(), root, mainTracked, look, os.Environ())
 		if err == nil || !strings.Contains(err.Error(), "deadcode") {
 			t.Fatalf("stderr %q: err = %v, res = %+v", stderr, err, res)
 		}

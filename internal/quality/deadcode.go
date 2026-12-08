@@ -227,11 +227,18 @@ type UnusedRun struct {
 // FindUnused runs the dead-code tools that apply to root and are available:
 // deadcode (go.mod), knip (package.json + node_modules/.bin/knip) and vulture
 // (Python files). Accepted exit codes: deadcode 0 (1 is always an error),
-// knip 0 and 1 (findings), vulture 0 and 3 (findings). deadcode failing with
-// "no main packages" (a Go library) is listed in NotApplicable, not an error.
-func FindUnused(ctx context.Context, root string, lookPath func(string) (string, error), env []string) (res UnusedRun, err error) {
+// knip 0 and 1 (findings), vulture 0 and 3 (findings). tracked is the
+// repository's file list (slash paths). A Go module with no tracked main
+// package (a library; the check doctor uses, hasMainPackage) lists deadcode
+// in NotApplicable whether or not the tool is installed: deadcode measures
+// reachability from main functions and can never report there. deadcode
+// failing with "no main packages" is listed in NotApplicable too, not as an
+// error.
+func FindUnused(ctx context.Context, root string, tracked []string, lookPath func(string) (string, error), env []string) (res UnusedRun, err error) {
 	if exists(filepath.Join(root, "go.mod")) {
-		if bin, lerr := lookPath("deadcode"); lerr != nil {
+		if !hasMainPackage(root, tracked) {
+			res.NotApplicable = append(res.NotApplicable, "deadcode")
+		} else if bin, lerr := lookPath("deadcode"); lerr != nil {
 			res.Missing = append(res.Missing, "deadcode")
 		} else {
 			out, rerr := runTool(ctx, "deadcode", bin, []int{0}, []string{"./..."}, root, env)
