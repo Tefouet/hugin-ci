@@ -10,6 +10,9 @@ votre machine, sans configurer chaque projet ni attendre la CI distante.
   le contenu indexé.
 - **Avant chaque push :** l'analyse des workflows GitHub Actions (Actionlint,
   intégré), puis les contrôles des langages détectés : Node, Rust, Go, Python.
+- **Barrière qualité** au push : couverture, complexité, duplication, code
+  mort et budgets, mesurés sur ce que le push change. Voir
+  [Barrière qualité](#barrière-qualité).
 - Un historique local avec les journaux, une notification système avec le
   résultat, et un cache qui saute un arbre déjà validé.
 
@@ -90,6 +93,97 @@ pas contrôlés.
 - **Délai :** chaque contrôle est arrêté après 15 minutes par défaut.
 - **Ctrl-C** arrête les contrôles en cours et bloque le push.
 
+## Barrière qualité
+
+Avant chaque push, une barrière qualité mesure **ce que le push change**, et
+non tout le projet. C'est le dernier contrôle de `git push` et de
+`hugin-ci verify`. La dette déjà présente ne bloque jamais : une fonction
+déjà trop complexe qui n'empire pas passe, et un bloc déjà dupliqué aussi.
+
+| Règle | Bloque quand | Défaut | Outil |
+|---|---|---|---|
+| Couverture | les lignes modifiées sont couvertes sous le seuil | 80 % | Go : intégré (hugin-ci ajoute `-coverprofile` à `go test`, dans un dossier temporaire hors du dépôt). Autres langages : un rapport existant, `coverage/lcov.info`, `lcov.info`, `coverage.xml`, `cobertura.xml` ou `coverage/cobertura-coverage.xml`, ou les fichiers de `quality.coverage_reports`. Un rapport plus ancien que l'exécution est ignoré. |
+| Complexité | une fonction modifiée dépasse la complexité cyclomatique | 12 | Go : intégré. Autres langages : [lizard](https://github.com/terryyin/lizard) |
+| Duplication | un bloc de code modifié en duplique un autre | 50 jetons | intégré |
+| Code mort | un nouvel élément inutilisé est déclaré sur une ligne modifiée | activé | Go : `deadcode`. JS/TS : `knip`, en dépendance de développement du projet. Python : `vulture` |
+| Budgets | un budget de fichiers ou de durée des tests est dépassé | aucun | intégré |
+
+Un échec indique `fichier:ligne`, le symbole, la valeur mesurée et le seuil,
+puis comment corriger ou lancer `hugin-ci accept`.
+
+**Ce que « modifié » veut dire.** Le diff va d'une base à l'**arbre de
+travail**. La base est la première de ces valeurs :
+
+1. le sha que le dépôt distant possède déjà pour la branche poussée, si ce
+   commit existe en local ;
+2. le merge-base de `HEAD` avec `origin/HEAD`, puis `origin/main`, puis
+   `origin/master` (le premier qui existe) ;
+3. aucune base : les seuils absolus s'appliquent alors à tout le code.
+
+La barrière ne s'applique qu'à la référence poussée qui correspond à `HEAD`.
+Toute autre référence poussée affiche « barrière qualité non exécutée :
+branche non extraite » et n'est jamais bloquée, même avec `strict: true`. Les
+fichiers qui correspondent à `quality.ignore` sont écartés (par défaut :
+`vendor/**`, `node_modules/**`, `**/testdata/**`, `**/*.min.js`).
+
+**Outils facultatifs.** hugin-ci n'installe rien. `hugin-ci doctor` suggère
+les outils qui s'appliquent au dépôt : `pipx install lizard`,
+`go install golang.org/x/tools/cmd/deadcode@latest`,
+`npm install --save-dev knip`, `pipx install vulture`.
+
+**« Non exécuté » et `strict`.** Un outil ou un rapport absent (pas de lizard
+pour un fichier Python, pas de rapport de couverture, un glob de budget qui ne
+correspond à rien) met cette mesure en *non exécuté*, avec la raison. Cela ne
+bloque pas, sauf avec `strict: true`. Les dégradations, elles, bloquent
+toujours. Si la barrière elle-même échoue (fichier d'exceptions corrompu,
+erreur Git, ou `timeout` atteint), le push est bloqué.
+
+### Accepter une dégradation
+
+Quand une dégradation est voulue, enregistrez-la :
+
+```sh
+hugin-ci accept
+git add .hugin-ci/accepted.json
+git commit -m "accepte la complexité de Classify"
+```
+
+`accept` lance les contrôles et écrit `.hugin-ci/accepted.json` ; **commitez-le
+vous-même**, hugin-ci ne commite jamais. Chaque entrée contient une règle, une
+clé et la valeur acceptée :
+
+- complexité et code mort : `fichier#symbole` ;
+- duplication : l'empreinte du bloc ;
+- couverture et budgets : le contenu poussé (un hachage de l'arbre sans
+  `accepted.json`), donc l'exception ne vaut que pour ce contenu exact.
+
+Une exception cesse de s'appliquer dès que la valeur mesurée est pire que la
+valeur acceptée. `accept` retire les entrées qui ne s'appliquent plus, mais
+garde celles d'une règle que cette machine n'a pas pu mesurer (un outil
+absent). Il refuse d'écrire si un autre contrôle échoue.
+
+### Configuration
+
+```yaml
+quality:
+  coverage: 80          # % des lignes modifiées ; 0 désactive la règle
+  complexity: 12        # 0 désactive la règle
+  duplication: 50       # taille minimale d'un bloc en jetons ; 0 désactive la règle
+  deadcode: true        # false désactive la règle
+  coverage_reports:     # chemins relatifs au dépôt ; défaut : les emplacements usuels
+    - build/reports/lcov.info
+  ignore:               # globs écartés de la barrière (remplace la liste par défaut)
+    - generated/**
+budgets:
+  tests: 5m             # durée totale des contrôles de langage
+  files:                # taille cumulée des fichiers correspondant à un glob
+    - path: dist/*.js
+      max: 500KB        # un entier, suivi éventuellement de B, KB ou MB
+```
+
+`disable: [quality]` désactive toute la barrière, et `HUGIN_CI_SKIP=1` la saute
+avec les autres contrôles (voir Contournement).
+
 ## Configuration
 
 Tout fonctionne sans configuration. Un fichier `.hugin-ci.yml` facultatif à
@@ -106,7 +200,7 @@ timeout: 15m            # délai par contrôle
 push:
   mode: worktree        # le seul mode pour l'instant
 disable:                # contrôles à sauter
-  - actionlint          # gitleaks, actionlint, node, rust, go, python
+  - actionlint          # gitleaks, actionlint, node, rust, go, python, quality
 commands:               # remplacer les commandes détectées d'un langage
   node:
     - npm run lint
@@ -150,8 +244,9 @@ seul un avertissement s'affiche.
 |---|---|
 | `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback]` | Installer les hooks |
 | `uninstall [--repo]` | Retirer les hooks |
-| `doctor` | Vérifier Git, les hooks installés, les conflits de `core.hooksPath` et les outils de chaque langage ; dire quoi corriger |
-| `verify` | Lancer les contrôles du push sans pousser |
+| `doctor` | Vérifier Git, les hooks installés, les conflits de `core.hooksPath`, les outils de chaque langage et les outils de qualité facultatifs ; dire quoi corriger |
+| `verify` | Lancer les contrôles du push, barrière qualité comprise, sans pousser |
+| `accept` | Enregistrer les dégradations de qualité actuelles dans `.hugin-ci/accepted.json` (vous le commitez) |
 | `history [--limit N]`, `logs <id>` | Consulter l'historique et un journal |
 | `version` | Afficher la version |
 

@@ -47,6 +47,8 @@ func doctorMark(l doctor.Level) string {
 		return "✓"
 	case doctor.Warn:
 		return "!"
+	case doctor.Info:
+		return "i"
 	default:
 		return "✗"
 	}
