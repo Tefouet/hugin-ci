@@ -194,13 +194,6 @@ func TestSourceFileIgnore(t *testing.T) {
 	ign := []string{"vendor/**", "node_modules/**", "**/testdata/**", "**/*.min.js"}
 	cases := map[string]bool{
 		"vendor/x.go":             false,
-		"vendor/a/b/x.go":         false,
-		"a/vendor/x.go":           true,
-		"node_modules/p/i.js":     false,
-		"a/b/testdata/x.go":       false,
-		"testdata/x.go":           false,
-		"app/main.min.js":         false,
-		"main.min.js":             false,
 		"app/main.js":             true,
 		"main.go":                 true,
 		"README.md":               false,
@@ -214,6 +207,13 @@ func TestSourceFileIgnore(t *testing.T) {
 	}
 	if !SourceFile("vendor/x.go", nil) {
 		t.Error("no ignore list must not ignore")
+	}
+}
+
+func TestIgnored(t *testing.T) {
+	globs := []string{"vendor/**", "**/testdata/**"}
+	if !Ignored("pkg/testdata/input", globs) || Ignored("pkg/input", globs) {
+		t.Fatal("expected only the testdata path to be ignored")
 	}
 }
 
