@@ -160,6 +160,10 @@ accepted one. `accept` removes entries that no longer apply, but keeps those
 of a rule this machine could not measure (a missing tool). It refuses to
 write when another check fails.
 
+The test-time budget has a 10 % margin: a test time up to 10 % above the
+accepted value stays waived, so normal timing jitter does not block the push
+again.
+
 ### Configuration
 
 ```yaml

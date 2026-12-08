@@ -166,6 +166,10 @@ valeur acceptée. `accept` retire les entrées qui ne s'appliquent plus, mais
 garde celles d'une règle que cette machine n'a pas pu mesurer (un outil
 absent). Il refuse d'écrire si un autre contrôle échoue.
 
+Le budget de temps des tests a une marge de 10 % : un temps jusqu'à 10 % au-dessus
+de la valeur acceptée reste accepté, pour que la variation normale du temps ne
+bloque pas à nouveau le push.
+
 ### Configuration
 
 ```yaml
