@@ -1,15 +1,15 @@
 //go:build windows
 
-package cli
+package record
 
 import "golang.org/x/sys/windows"
 
 // stillActive is the exit code GetExitCodeProcess reports for a running process.
 const stillActive = 259
 
-// pidAlive reports whether a process with this PID is running. A process we
+// PIDAlive reports whether a process with this PID is running. A process we
 // may not query (access denied) counts as alive. A reused PID reads as alive.
-func pidAlive(pid int) bool {
+func PIDAlive(pid int) bool {
 	if pid <= 0 {
 		return false
 	}

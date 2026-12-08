@@ -67,7 +67,7 @@ func writeHistory(out io.Writer, runs []record.RunInfo, now time.Time) {
 		if len(id) > 8 {
 			id = id[:8]
 		}
-		status := runStatus(ri, pidAlive)
+		status := ri.State(record.PIDAlive)
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			id, ri.Started.Local().Format("2006-01-02 15:04"), dash(ri.Project), dash(ri.Branch),
 			ri.Kind, i18n.T("history.status."+status), runDuration(ri, status, now))
@@ -80,23 +80,6 @@ func dash(s string) string {
 		return "-"
 	}
 	return s
-}
-
-// runStatus is passed, failed or skipped (HUGIN_CI_SKIP=1) for a finished
-// run, and running or interrupted for an unfinished one, depending on its PID.
-func runStatus(ri record.RunInfo, alive func(int) bool) string {
-	switch {
-	case ri.Code != nil && *ri.Code == 0 && ri.Skipped:
-		return "skipped"
-	case ri.Code != nil && *ri.Code == 0:
-		return "passed"
-	case ri.Code != nil:
-		return "failed"
-	case alive(ri.PID):
-		return "running"
-	default:
-		return "interrupted"
-	}
 }
 
 func runDuration(ri record.RunInfo, status string, now time.Time) string {
