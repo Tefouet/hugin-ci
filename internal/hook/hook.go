@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +27,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/notify"
 	"github.com/Tefouet/hugin-ci/internal/quality"
 	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/workflows"
 )
 
 // Env is everything a hook run reads from or writes to the outside world.
@@ -120,9 +123,7 @@ func Act(ctx context.Context, e Env, file, event string) int {
 	if !ok {
 		return code
 	}
-	switch event {
-	case "push", "pull_request", "workflow_dispatch":
-	default:
+	if !slices.Contains(workflows.ActEvents, event) {
 		fmt.Fprintln(e.Stderr, i18n.T("act.err.event", event))
 		return 2
 	}
@@ -133,6 +134,16 @@ func Act(ctx context.Context, e Env, file, event string) int {
 	}
 	if w.ParseError != "" || len(w.Jobs) == 0 {
 		fmt.Fprintln(e.Stderr, i18n.T("act.err.nojobs", file))
+		return 2
+	}
+	// act exits with "Could not find any stages to run" for an event the
+	// workflow does not declare; refuse it here, before anything is recorded.
+	if runnable := workflows.RunnableEvents(w.File); !slices.Contains(runnable, event) {
+		if len(runnable) == 0 {
+			fmt.Fprintln(e.Stderr, i18n.T("act.err.notrigger", file, strings.Join(w.Events, ", ")))
+		} else {
+			fmt.Fprintln(e.Stderr, i18n.T("act.err.trigger", file, event, strings.Join(runnable, ", ")))
+		}
 		return 2
 	}
 	source := e.Source

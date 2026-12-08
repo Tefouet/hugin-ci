@@ -2,6 +2,7 @@ import * as App from "../bindings/github.com/Tefouet/hugin-ci/desktop/app";
 import type { ProjectView } from "../bindings/github.com/Tefouet/hugin-ci/desktop/models";
 import type { FileView, LiveState } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
 import type { Issue, Job } from "../bindings/github.com/Tefouet/hugin-ci/internal/workflows/models";
+import { runnableEvents } from "./events";
 import { layoutBoxes } from "./graph";
 import { exitText, launchLabel, t } from "./i18n";
 import { status } from "./live";
@@ -126,7 +127,6 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
   const check = iconButton("refresh", t("app.workflow.check"), () => void load());
   const event = el("select");
   event.setAttribute("aria-label", t("app.workflow.event"));
-  for (const name of ["push", "pull_request", "workflow_dispatch"]) event.add(new Option(name, name));
   const run = iconButton("play", t("app.workflow.run"), () => void launch(false), "primary");
   const stop = button(t("app.project.stop"), () => void launch(true));
   toolbar.append(check, event, run, stop);
@@ -150,13 +150,17 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     toolbar.hidden = !project;
     picker.disabled = saving || !projects.length;
     check.disabled = loading;
-    event.disabled = !file;
-    run.disabled = busy || !project?.CLIFound || !!active?.Active || !file || !!file.File.ParseError;
+    event.disabled = !file || !event.options.length;
+    run.disabled = busy || !project?.CLIFound || !!active?.Active || !file || !!file.File.ParseError
+      || !event.value;
     stop.hidden = !(canStop && active?.Active && active.Kind === "act");
     stop.disabled = busy || !!active?.Stopping;
     stop.textContent = t(active?.Stopping ? "app.project.stopping" : "app.project.stop");
     launchInfo.replaceChildren();
     if (project && !project.CLIFound) launchInfo.append(notice(t("app.err.nocli")));
+    if (file && !file.File.ParseError && !event.options.length) {
+      launchInfo.append(notice(t("app.workflow.noevent", (file.File.Events ?? []).join(", "))));
+    }
     if (active?.Active) {
       launchInfo.append(notice(t("app.project.active", launchLabel(active.Kind, active.File))));
     } else if (active?.Kind === "act" && active.File === file?.File.Name) {
@@ -224,6 +228,11 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
 
   function showFile(view: FileView) {
     file = view;
+    // Keep the chosen event when the new file declares it too.
+    const previous = event.value;
+    const events = runnableEvents(view.File.Events);
+    event.replaceChildren(...events.map(name => new Option(name, name)));
+    if (events.includes(previous)) event.value = previous;
     const info = el("section", "workflow-file");
     info.append(el("h2", "", view.File.Title || view.File.Name),
       el("p", "meta", (view.File.Events ?? []).join(", ")));
