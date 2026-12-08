@@ -258,3 +258,45 @@ func TestRunComplexityOff(t *testing.T) {
 		t.Fatalf("hotspots = %+v", res.Hotspots)
 	}
 }
+
+// Outside release, the analysis tools (deadcode, which loads packages with
+// go list) run with the network off: GOPROXY=off and GOTOOLCHAIN=local.
+// release keeps the caller's env.
+func TestRunDeadcodeOffline(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script tool")
+	}
+	i18n.Init("en")
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{"go.mod": runGoMod, "main.go": "package main\n\nfunc main() {}\n"})
+	tools := t.TempDir()
+	for _, profile := range []string{"quick", "full", "release"} {
+		envFile := filepath.Join(tools, profile+".env")
+		script := filepath.Join(tools, "deadcode-"+profile)
+		if err := os.WriteFile(script, []byte("#!/bin/sh\nenv > '"+envFile+"'\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		look := func(name string) (string, error) {
+			if name == "deadcode" {
+				return script, nil
+			}
+			return noTools(name)
+		}
+		cfg := loadConfig(t, dir)
+		cfg.Commands["go"] = []string{"true"}
+		o := Options{Profile: profile, Out: t.TempDir(), LookPath: look, Env: []string{"PATH=" + os.Getenv("PATH"), "GOPROXY=https://proxy.example"}}
+		if _, _, err := Run(context.Background(), openRepo(t, dir), cfg, nil, "", o); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(envFile)
+		if err != nil {
+			t.Fatalf("%s: deadcode did not run: %v", profile, err)
+		}
+		env := strings.Split(strings.TrimSpace(string(b)), "\n")
+		offline := slices.Contains(env, "GOPROXY=off") && slices.Contains(env, "GOTOOLCHAIN=local") &&
+			!slices.Contains(env, "GOPROXY=https://proxy.example")
+		if offline != (profile != "release") {
+			t.Fatalf("%s: deadcode env = %q", profile, env)
+		}
+	}
+}

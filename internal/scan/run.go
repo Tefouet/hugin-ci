@@ -42,7 +42,7 @@ type Options struct {
 	Out      string                       // when set, write report.html/json here instead of the data dir
 	Now      time.Time                    // scan time; zero means time.Now()
 	LookPath func(string) (string, error) // nil means exec.LookPath
-	Env      []string                     // environment of the analysis tools
+	Env      []string                     // environment of the analysis tools (offline outside release)
 	Log      io.Writer                    // network notice and the project checks' output; nil discards
 }
 
@@ -90,7 +90,13 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 		res.Steps, extra = steps, reports
 		res.NotRun = append(res.NotRun, notRun...)
 	}
-	m, err := Measure(ctx, repo, cfg, extra, now, lookPath, o.Env)
+	// Only release may use the network: elsewhere the analysis tools run
+	// offline, so deadcode (go list) cannot fetch modules or a toolchain.
+	measureEnv := o.Env
+	if !release {
+		measureEnv = offlineEnv(o.Env)
+	}
+	m, err := Measure(ctx, repo, cfg, extra, now, lookPath, measureEnv)
 	if err != nil {
 		return Result{}, "", err
 	}
@@ -137,6 +143,25 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 		}
 	}
 	return res, htmlPath, nil
+}
+
+// offlineEnv returns env with the Go toolchain kept off the network:
+// GOPROXY=off, GOTOOLCHAIN=local and GOSUMDB=off replace any value env has.
+func offlineEnv(env []string) []string {
+	set := []string{"GOPROXY=off", "GOTOOLCHAIN=local", "GOSUMDB=off"}
+	out := make([]string, 0, len(env)+len(set))
+	for _, kv := range env {
+		keep := true
+		for _, s := range set {
+			if name, _, _ := strings.Cut(s, "="); strings.HasPrefix(kv, name+"=") {
+				keep = false
+			}
+		}
+		if keep {
+			out = append(out, kv)
+		}
+	}
+	return append(out, set...)
 }
 
 // commitTime returns the committer time of HEAD, zero when unknown.
