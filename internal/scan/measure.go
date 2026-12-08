@@ -174,8 +174,11 @@ func (m *Measures) measureDeadCode(ctx context.Context, root string, tracked []s
 	for _, tool := range res.Ran {
 		m.DeadRan[deadTools[tool]] = true
 	}
+	// A tool that does not apply (deadcode in a Go library) leaves its part
+	// unmeasured: say why, with the gate's note.
 	for _, tool := range res.NotApplicable {
 		m.DeadRan[deadTools[tool]] = false
+		m.NotRun = append(m.NotRun, i18n.T("quality.na."+tool))
 	}
 	for _, tool := range res.Missing {
 		m.NotRun = append(m.NotRun, i18n.T("scan.notrun.deadcode", deadTools[tool], tool))

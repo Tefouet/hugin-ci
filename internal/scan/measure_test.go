@@ -62,11 +62,12 @@ func TestMeasureGoProject(t *testing.T) {
 	if len(m.Reports) != 1 || m.Reports[0].Path != "cover.out" {
 		t.Fatalf("Reports = %+v", m.Reports)
 	}
-	// A Go library: deadcode does not apply, says nothing and did not run.
+	// A Go library: deadcode does not apply and did not run; the not-run
+	// lines say why the dead-code part is missing, as the gate's note does.
 	if ran, set := m.DeadRan["go"]; ran || !set {
 		t.Fatalf("DeadRan = %v", m.DeadRan)
 	}
-	if len(m.NotRun) != 0 {
+	if !slices.Equal(m.NotRun, []string{i18n.T("quality.na.deadcode")}) {
 		t.Fatalf("NotRun = %q", m.NotRun)
 	}
 }
