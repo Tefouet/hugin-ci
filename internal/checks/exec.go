@@ -44,7 +44,7 @@ func runCmd(ctx context.Context, dir string, out io.Writer, timeout time.Duratio
 // sh -c on unix, cmd /S /C on windows (see shellCommand).
 func runShell(ctx context.Context, dir string, out io.Writer, timeout time.Duration, entry string) Outcome {
 	name, args, prepare := shellCommand(entry)
-	o, _ := executeWith(ctx, dir, out, timeout, entry, prepare, name, args...)
+	o, _ := executeWith(ctx, dir, out, timeout, entry, prepare, nil, name, args...)
 	return o
 }
 
@@ -171,21 +171,30 @@ func (t *tailWriter) String() string {
 }
 
 func execute(ctx context.Context, dir string, out io.Writer, timeout time.Duration, display, name string, args ...string) Outcome {
-	o, _ := executeWith(ctx, dir, out, timeout, display, nil, name, args...)
+	o, _ := executeWith(ctx, dir, out, timeout, display, nil, nil, name, args...)
 	return o
 }
 
 // executeWith runs the command; prepare, if not nil, adjusts it before start.
+// refine, if not nil, may reinterpret the outcome from the exit code; the
+// step is reported with the refined outcome.
 // It also returns the exit code of a process that exited on its own with a
 // non-zero code, and -1 otherwise.
-func executeWith(ctx context.Context, dir string, out io.Writer, timeout time.Duration, display string, prepare func(*exec.Cmd), name string, args ...string) (Outcome, int) {
+func executeWith(ctx context.Context, dir string, out io.Writer, timeout time.Duration, display string, prepare func(*exec.Cmd), refine func(Outcome, int) Outcome, name string, args ...string) (Outcome, int) {
 	report := stepReporter(ctx)
 	if report == nil {
-		return executeStep(ctx, dir, out, timeout, display, prepare, name, args...)
+		o, code := executeStep(ctx, dir, out, out, timeout, display, prepare, name, args...)
+		if refine != nil {
+			o = refine(o, code)
+		}
+		return o, code
 	}
 	tail := &tailWriter{w: out, n: tailLines}
 	start := time.Now()
-	o, code := executeStep(ctx, dir, tail, timeout, display, prepare, name, args...)
+	o, code := executeStep(ctx, dir, out, tail, timeout, display, prepare, name, args...)
+	if refine != nil {
+		o = refine(o, code)
+	}
 	r := StepResult{Check: checkID(ctx), Step: display, Status: o.Status, Reason: o.Reason, Duration: max(time.Since(start), time.Nanosecond)}
 	if o.Status == Failed {
 		r.Tail = tail.String()
@@ -194,7 +203,7 @@ func executeWith(ctx context.Context, dir string, out io.Writer, timeout time.Du
 	return o, code
 }
 
-func executeStep(ctx context.Context, dir string, out io.Writer, timeout time.Duration, display string, prepare func(*exec.Cmd), name string, args ...string) (Outcome, int) {
+func executeStep(ctx context.Context, dir string, echo, out io.Writer, timeout time.Duration, display string, prepare func(*exec.Cmd), name string, args ...string) (Outcome, int) {
 	path, err := exec.LookPath(name)
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
@@ -208,7 +217,7 @@ func executeStep(ctx context.Context, dir string, out io.Writer, timeout time.Du
 		ctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
-	fmt.Fprintf(out, "$ %s\n", display)
+	fmt.Fprintf(echo, "$ %s\n", display)
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Dir = dir
 	cmd.Env = checkEnv(os.Environ())

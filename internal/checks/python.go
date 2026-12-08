@@ -94,9 +94,11 @@ const pytestNoTests = 5
 // failure: a project may configure pytest before writing its first test.
 func runPytest(ctx context.Context, root string, out io.Writer) Outcome {
 	bin := pythonBinary(root, "pytest")
-	o, code := executeWith(ctx, root, out, 0, bin, nil, bin)
-	if o.Status == Failed && code == pytestNoTests {
-		return Outcome{Passed, i18n.T("checks.python.nocollected")}
-	}
+	o, _ := executeWith(ctx, root, out, 0, bin, nil, func(o Outcome, code int) Outcome {
+		if o.Status == Failed && code == pytestNoTests {
+			return Outcome{Passed, i18n.T("checks.python.nocollected")}
+		}
+		return o
+	}, bin)
 	return o
 }

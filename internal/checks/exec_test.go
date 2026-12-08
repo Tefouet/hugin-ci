@@ -245,6 +245,9 @@ func TestExecuteReportsStep(t *testing.T) {
 	if r.Step != "sh -c seq 1 30; exit 1" || r.Status != Failed || r.Duration <= 0 || r.Reason == "" {
 		t.Fatalf("result = %+v", r)
 	}
+	if strings.Contains(r.Tail, "$ ") {
+		t.Fatalf("tail holds the echo line: %q", r.Tail)
+	}
 	lines := strings.Split(r.Tail, "\n")
 	if len(lines) != 20 || lines[0] != "11" || lines[19] != "30" {
 		t.Fatalf("tail = %q, want lines 11..30", r.Tail)
@@ -294,5 +297,23 @@ func TestAllStepsMissingTool(t *testing.T) {
 	runCmd(ctx, t.TempDir(), &buf, 0, "hugin-ci-no-such-binary-xyz", "a")
 	if len(got) != 1 || got[0].Status != NotRun || got[0].Step != "hugin-ci-no-such-binary-xyz a" || got[0].Reason == "" {
 		t.Fatalf("results = %+v, want one NotRun", got)
+	}
+}
+
+func TestAllStepsPytestNoTestsReportsPassed(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake pytest is a shell script")
+	}
+	root := t.TempDir()
+	fakePytest(t, root, 5)
+	var got []StepResult
+	ctx := WithAllSteps(t.Context(), func(r StepResult) { got = append(got, r) })
+	var buf syncBuf
+	o := runPython(ctx, root, &buf)
+	if o.Status != Passed || len(got) != 1 {
+		t.Fatalf("outcome %+v, results %+v", o, got)
+	}
+	if got[0].Status != Passed || got[0].Reason != "no tests collected" || got[0].Tail != "" {
+		t.Fatalf("result = %+v, want Passed, no tests collected, no tail", got[0])
 	}
 }
