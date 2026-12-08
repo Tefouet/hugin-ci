@@ -85,9 +85,10 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 
 	var extra []string
 	if ranChecks {
-		steps, reports, cleanup := RunChecks(ctx, repo, cfg, log)
+		steps, notRun, reports, cleanup := RunChecks(ctx, repo, cfg, log)
 		defer cleanup()
 		res.Steps, extra = steps, reports
+		res.NotRun = append(res.NotRun, notRun...)
 	}
 	m, err := Measure(ctx, repo, cfg, extra, now, lookPath, o.Env)
 	if err != nil {
