@@ -116,7 +116,7 @@ func TestWithPrunes(t *testing.T) {
 		{Rule: "complexity", Key: "a.go#Gone", Value: 20},
 		{Rule: "complexity", Key: "a.go#F", Value: 20},
 	}}
-	got := a.With([]quality.Violation{{Rule: "complexity", Key: "a.go#F", Measured: 15}})
+	got := a.With([]quality.Violation{{Rule: "complexity", Key: "a.go#F", Measured: 15}}, nil)
 	want := []quality.Entry{{Rule: "complexity", Key: "a.go#F", Value: 15}}
 	if got.Version != 1 || !reflect.DeepEqual(got.Entries, want) {
 		t.Fatalf("got %+v, want entries %+v", got, want)
@@ -129,12 +129,37 @@ func TestWithKeepsWorstOfSameKey(t *testing.T) {
 		{Rule: "duplication", Key: "f", Measured: 80},
 		{Rule: "coverage", Key: "c", Measured: 70},
 		{Rule: "coverage", Key: "c", Measured: 50},
-	})
+	}, nil)
 	want := []quality.Entry{
 		{Rule: "coverage", Key: "c", Value: 50},
 		{Rule: "duplication", Key: "f", Value: 80},
 	}
 	if !reflect.DeepEqual(got.Entries, want) {
 		t.Fatalf("got %+v, want %+v", got.Entries, want)
+	}
+}
+
+func TestWithKeepsUnmeasured(t *testing.T) {
+	a := quality.Accepted{Version: 1, Entries: []quality.Entry{
+		{Rule: "deadcode", Key: "x.go#Old", Value: 1},       // whole rule not measured: kept
+		{Rule: "complexity", Key: "b.go#Broken", Value: 30}, // its file not measured: kept
+		{Rule: "complexity", Key: "a.go#Gone", Value: 20},   // measured, gone: pruned
+		{Rule: "complexity", Key: "b.go#F", Value: 20},      // re-recorded with the current value
+		{Rule: "duplication", Key: "fp", Value: 60},         // measured, gone: pruned
+	}}
+	unmeasured := []quality.Scope{{Rule: "deadcode"}, {Rule: "complexity", File: "b.go"}}
+	got := a.With([]quality.Violation{{Rule: "complexity", Key: "b.go#F", Measured: 15}}, unmeasured)
+	want := []quality.Entry{
+		{Rule: "complexity", Key: "b.go#Broken", Value: 30},
+		{Rule: "complexity", Key: "b.go#F", Value: 15},
+		{Rule: "deadcode", Key: "x.go#Old", Value: 1},
+	}
+	if !reflect.DeepEqual(got.Entries, want) {
+		t.Fatalf("got %+v, want %+v", got.Entries, want)
+	}
+	if !(quality.Scope{Rule: "complexity", File: "b.go"}).Covers(quality.Entry{Rule: "complexity", Key: "b.go#G"}) ||
+		(quality.Scope{Rule: "complexity", File: "b.go"}).Covers(quality.Entry{Rule: "complexity", Key: "b.gox#G"}) ||
+		(quality.Scope{Rule: "deadcode"}).Covers(quality.Entry{Rule: "complexity", Key: "b.go#G"}) {
+		t.Error("Scope.Covers: wrong rule or file match")
 	}
 }

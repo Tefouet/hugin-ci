@@ -1088,3 +1088,65 @@ func TestAcceptRefusesOnGateTimeout(t *testing.T) {
 		t.Errorf("stderr lacks the refusal:\n%s", h.stderr)
 	}
 }
+
+func TestAcceptKeepsUnmeasuredEntries(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// PATH holds git only: the deadcode tool is missing on this machine, so
+	// the dead-code exception a teammate accepted must survive this accept,
+	// while the complexity rule, measured, still prunes its stale entry.
+	bin := t.TempDir()
+	if err := os.Symlink(git, filepath.Join(bin, "git")); err != nil {
+		t.Fatal(err)
+	}
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{
+		"go.mod":        "module example.com/m\n\ngo 1.26\n",
+		".hugin-ci.yml": "disable: [go]\nquality:\n  coverage: 0\n  deadcode: true\n",
+		"busy.go":       complexGo(),
+	})
+	old := quality.Accepted{Entries: []quality.Entry{
+		{Rule: "complexity", Key: "gone.go#Gone", Value: 20},
+		{Rule: "deadcode", Key: "busy.go#helper", Value: 1},
+	}}
+	if err := old.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Git(t, dir, "add", "-A")
+	testutil.Git(t, dir, "commit", "-q", "-m", "exceptions")
+	t.Setenv("PATH", bin)
+
+	h := newHarness(t, dir)
+	h.env.Stdin = nil
+	if code := Accept(context.Background(), h.env); code != 0 {
+		t.Fatalf("accept = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	want := []quality.Entry{
+		{Rule: "complexity", Key: "busy.go#Busy", Value: 16},
+		{Rule: "deadcode", Key: "busy.go#helper", Value: 1},
+	}
+	if got := readAccepted(t, dir).Entries; !slices.Equal(got, want) {
+		t.Fatalf("entries = %+v, want %+v", got, want)
+	}
+	out := h.stdout.String()
+	for _, line := range []string{
+		i18n.T("accept.notrun", i18n.T("quality.notrun.deadcode.tool", "deadcode")),
+		i18n.T("accept.kept", "deadcode", "busy.go#helper", "1"),
+		i18n.T("accept.recorded", "complexity", "busy.go#Busy", "16"),
+		i18n.T("accept.pruned", "complexity", "gone.go#Gone", "20"),
+	} {
+		if !strings.Contains(out, line) {
+			t.Errorf("stdout lacks %q:\n%s", line, out)
+		}
+	}
+	for _, bad := range []string{
+		i18n.T("accept.pruned", "deadcode", "busy.go#helper", "1"),
+		i18n.T("accept.recorded", "deadcode", "busy.go#helper", "1"),
+	} {
+		if strings.Contains(out, bad) {
+			t.Errorf("stdout has %q:\n%s", bad, out)
+		}
+	}
+}

@@ -112,6 +112,7 @@
   "accept.notrun": "non mesuré, donc non accepté : %s",
   "accept.none": "Aucune dégradation à accepter : rien n'a été écrit.",
   "accept.recorded": "  enregistré : %s %s (valeur %s)",
+  "accept.kept": "  conservé, non mesuré ici : %s %s (valeur %s)",
   "accept.pruned": "  retiré, ne s'applique plus : %s %s (valeur %s)",
   "accept.commit": "Committez %s pour que les exceptions s'appliquent à votre push (hugin-ci ne le committe pas à votre place).",
   "install.short": "Installer les hooks Git globaux",

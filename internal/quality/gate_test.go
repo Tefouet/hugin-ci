@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -276,12 +277,16 @@ func TestEvaluateCoverageViolation(t *testing.T) {
 }
 
 func TestEvaluateMeasurerErrorNotRun(t *testing.T) {
+	i18n.Init("en")
 	in := degraded(t)
 	in.Config.Quality.Duplication = 0
 	testutil.Write(t, in.Repo.Root, map[string]string{"a.go": baseA + "func Broken( {\n"})
 	rep := evaluate(t, in)
 	if len(rep.Violations) != 0 || len(rep.NotRun) != 1 || !strings.Contains(rep.NotRun[0], "a.go") {
 		t.Fatalf("report = %+v", rep)
+	}
+	if want := []quality.Scope{{Rule: "complexity", File: "a.go"}}; !reflect.DeepEqual(rep.Unmeasured, want) {
+		t.Errorf("Unmeasured = %+v, want %+v", rep.Unmeasured, want)
 	}
 }
 
@@ -295,6 +300,9 @@ func TestEvaluateLizardMissingOnePerGroup(t *testing.T) {
 	if len(rep.NotRun) != 1 || !strings.Contains(rep.NotRun[0], ".py") || !strings.Contains(rep.NotRun[0], "lizard") {
 		t.Fatalf("NotRun = %q", rep.NotRun)
 	}
+	if want := []quality.Scope{{Rule: "complexity", File: "x.py"}, {Rule: "complexity", File: "y.py"}}; !reflect.DeepEqual(rep.Unmeasured, want) {
+		t.Errorf("Unmeasured = %+v, want %+v", rep.Unmeasured, want)
+	}
 }
 
 func TestEvaluateDeadcodeMissingTool(t *testing.T) {
@@ -304,6 +312,9 @@ func TestEvaluateDeadcodeMissingTool(t *testing.T) {
 	rep := evaluate(t, in)
 	if len(rep.NotRun) != 1 || !strings.Contains(rep.NotRun[0], "deadcode") {
 		t.Fatalf("NotRun = %q", rep.NotRun)
+	}
+	if want := []quality.Scope{{Rule: "deadcode"}}; !reflect.DeepEqual(rep.Unmeasured, want) {
+		t.Errorf("Unmeasured = %+v, want %+v", rep.Unmeasured, want)
 	}
 }
 
@@ -386,7 +397,7 @@ func TestCoverageWaiverSurvivesRegeneratedReport(t *testing.T) {
 			if got := rules(first.Violations); len(got) != 2 || got[0] != "coverage" || got[1] != "budget" {
 				t.Fatalf("first run violations = %+v, NotRun = %q", first.Violations, first.NotRun)
 			}
-			writeAccepted(t, in.Repo.Root, quality.Accepted{}.With(first.All))
+			writeAccepted(t, in.Repo.Root, quality.Accepted{}.With(first.All, first.Unmeasured))
 
 			write("1700000999")
 			in.Started = time.Now().Add(-time.Minute)

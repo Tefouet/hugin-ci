@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 )
@@ -108,12 +109,41 @@ func (a Accepted) Save(root string) error {
 	return nil
 }
 
+// Scope is a part of the gate that a run did not measure: a whole rule (File
+// "") or one file of a rule (complexity of a file that could not be read or
+// measured).
+type Scope struct{ Rule, File string }
+
+// Covers reports whether e lies in s: same rule and, for a file scope, a key
+// "file#symbol" of that file.
+func (s Scope) Covers(e Entry) bool {
+	if e.Rule != s.Rule {
+		return false
+	}
+	if s.File == "" {
+		return true
+	}
+	file, _, ok := strings.Cut(e.Key, "#")
+	return ok && file == s.File
+}
+
+// covered reports whether any scope covers e.
+func covered(scopes []Scope, e Entry) bool {
+	for _, s := range scopes {
+		if s.Covers(e) {
+			return true
+		}
+	}
+	return false
+}
+
 // With returns the store that accepts exactly the current violations: one
 // entry per Rule+Key (the worst measured value when several share it),
-// replacing the old value. Entries with no current violation are dropped:
-// the degradation is gone, back under its threshold, or keyed on content that
-// is no longer the current one. a's entries are otherwise not consulted.
-func (a Accepted) With(current []Violation) Accepted {
+// replacing the old value. Entries of a with no current violation are
+// dropped (the degradation is gone, back under its threshold, or keyed on
+// content that is no longer the current one), except inside an unmeasured
+// scope: nothing shows those no longer apply, so they are kept as they are.
+func (a Accepted) With(current []Violation, unmeasured []Scope) Accepted {
 	type id struct{ rule, key string }
 	worst := map[id]float64{}
 	for _, v := range current {
@@ -129,6 +159,11 @@ func (a Accepted) With(current []Violation) Accepted {
 	out := Accepted{Version: acceptedVersion, Entries: []Entry{}}
 	for k, val := range worst {
 		out.Entries = append(out.Entries, Entry{Rule: k.rule, Key: k.key, Value: val})
+	}
+	for _, e := range a.Entries {
+		if _, current := worst[id{e.Rule, e.Key}]; !current && covered(unmeasured, e) {
+			out.Entries = append(out.Entries, e)
+		}
 	}
 	sortEntries(out.Entries)
 	return out

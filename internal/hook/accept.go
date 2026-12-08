@@ -66,7 +66,7 @@ func concludeAccept(c conclusion) int {
 		fmt.Fprintln(c.errOut, err)
 		return 1
 	}
-	next := old.With(c.gate.All)
+	next := old.With(c.gate.All, c.gate.Unmeasured)
 
 	fmt.Fprintln(c.out)
 	for _, r := range c.gate.NotRun {
@@ -81,10 +81,19 @@ func concludeAccept(c conclusion) int {
 		fmt.Fprintln(c.errOut, err)
 		return 1
 	}
+	current := map[[2]string]bool{}
+	for _, v := range c.gate.All {
+		current[[2]string{v.Rule, v.Key}] = true
+	}
 	kept := map[[2]string]bool{}
 	for _, en := range next.Entries {
-		kept[[2]string{en.Rule, en.Key}] = true
-		fmt.Fprintln(c.out, i18n.T("accept.recorded", en.Rule, en.Key, formatValue(en.Value)))
+		id := [2]string{en.Rule, en.Key}
+		kept[id] = true
+		msg := "accept.recorded"
+		if !current[id] { // only With's unmeasured entries have no violation
+			msg = "accept.kept"
+		}
+		fmt.Fprintln(c.out, i18n.T(msg, en.Rule, en.Key, formatValue(en.Value)))
 	}
 	for _, en := range old.Entries {
 		if !kept[[2]string{en.Rule, en.Key}] {

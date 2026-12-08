@@ -38,6 +38,7 @@ type Report struct {
 	Waived     []Violation
 	All        []Violation // before waivers (accept uses this)
 	NotRun     []string    // translated reasons of the measures not run
+	Unmeasured []Scope     // the rules or files those reasons leave unmeasured
 
 	accepted Accepted // the exceptions applied, for display
 }
@@ -49,6 +50,7 @@ type evaluation struct {
 	lookPath func(string) (string, error)
 	all      []Violation
 	notRun   []string
+	unmeas   []Scope
 	key      string // content key, computed on first use
 }
 
@@ -101,7 +103,7 @@ func Evaluate(ctx context.Context, in In) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	rep := Report{All: e.all, NotRun: e.notRun, accepted: acc}
+	rep := Report{All: e.all, NotRun: e.notRun, Unmeasured: e.unmeas, accepted: acc}
 	for _, v := range e.all {
 		if acc.Waives(v) {
 			rep.Waived = append(rep.Waived, v)
@@ -154,6 +156,14 @@ func (e *evaluation) contentKey() (string, error) {
 	return e.key, nil
 }
 
+// unmeasured records that rule (on file, or entirely when file is "") was
+// not measured, once.
+func (e *evaluation) unmeasured(rule, file string) {
+	if s := (Scope{Rule: rule, File: file}); !slices.Contains(e.unmeas, s) {
+		e.unmeas = append(e.unmeas, s)
+	}
+}
+
 func (e *evaluation) path(rel string) string {
 	return filepath.Join(e.in.Repo.Root, filepath.FromSlash(rel))
 }
@@ -163,6 +173,7 @@ func (e *evaluation) coverage(changed map[string][]int) error {
 	hits, ok, reason := LoadCoverage(e.in.Repo.Root, e.in.Artifacts, q.CoverageReports, e.in.Started)
 	if !ok {
 		e.notRun = append(e.notRun, i18n.T("quality.notrun.coverage", reason))
+		e.unmeas = append(e.unmeas, Scope{Rule: "coverage"})
 		return nil
 	}
 	res := ChangedCoverage(changed, hits)
@@ -188,15 +199,18 @@ func (e *evaluation) complexity(changed map[string][]int) error {
 		src, err := os.ReadFile(e.path(f))
 		if err != nil {
 			e.notRun = append(e.notRun, i18n.T("quality.notrun.complexity.file", f, err))
+			e.unmeasured("complexity", f)
 			continue
 		}
 		cur, ok, err := measure(e.ctx, f, src)
 		if !ok {
 			missing[strings.ToLower(filepath.Ext(f))] = true
+			e.unmeasured("complexity", f)
 			continue
 		}
 		if err != nil {
 			e.notRun = append(e.notRun, i18n.T("quality.notrun.complexity.file", f, err))
+			e.unmeasured("complexity", f)
 			continue
 		}
 		var base []Func
@@ -208,6 +222,7 @@ func (e *evaluation) complexity(changed map[string][]int) error {
 			if found {
 				if base, _, err = measure(e.ctx, f, old); err != nil {
 					e.notRun = append(e.notRun, i18n.T("quality.notrun.complexity.file", f, err))
+					e.unmeasured("complexity", f)
 					continue
 				}
 			}
@@ -261,6 +276,11 @@ func (e *evaluation) deadcode(changed map[string][]int) {
 	items, _, missing, err := FindUnused(e.ctx, e.in.Repo.Root, e.lookPath, e.in.Env)
 	for _, tool := range missing {
 		e.notRun = append(e.notRun, i18n.T("quality.notrun.deadcode.tool", tool))
+	}
+	// Items carry no tool, so any tool missing or failing leaves the whole
+	// rule unmeasured: keeping too much beats deleting a valid exception.
+	if len(missing) > 0 || err != nil {
+		e.unmeasured("deadcode", "")
 	}
 	if err != nil {
 		e.notRun = append(e.notRun, i18n.T("quality.notrun.deadcode.err", err))

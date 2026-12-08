@@ -111,9 +111,11 @@ func Verify(ctx context.Context, e Env) int {
 
 // Accept runs the same checks as Verify (no cache read). If a non-gate
 // check failed it prints why and returns 1 without writing. Otherwise it
-// writes LoadAccepted(root).With(report.All) to .hugin-ci/accepted.json,
-// prints each recorded entry and each pruned entry, reminds the user to
-// commit the file, and returns 0. It never runs git add/commit.
+// writes LoadAccepted(root).With(report.All, report.Unmeasured) to
+// .hugin-ci/accepted.json (entries of rules or files not measured on this
+// machine are kept, not pruned), prints each recorded, kept and pruned
+// entry, reminds the user to commit the file, and returns 0. It never runs
+// git add/commit.
 //
 // It also refuses, writing nothing, when the gate is disabled or did not
 // complete (error, timeout, unresolvable HEAD). Measures not run (a missing

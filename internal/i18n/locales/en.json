@@ -112,6 +112,7 @@
   "accept.notrun": "not measured, so not accepted: %s",
   "accept.none": "No degradation to accept: nothing written.",
   "accept.recorded": "  recorded: %s %s (value %s)",
+  "accept.kept": "  kept, not measured here: %s %s (value %s)",
   "accept.pruned": "  removed, no longer applies: %s %s (value %s)",
   "accept.commit": "Commit %s so that the exceptions apply to your push (hugin-ci does not commit it for you).",
   "install.short": "Install the global Git hooks",
