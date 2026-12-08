@@ -189,6 +189,17 @@ func (e *evaluation) coverage(changed map[string][]int) error {
 	if !ok {
 		return nil
 	}
+	// A changed source file that no report mentions was never measured
+	// because no test touches it: its code lines count as uncovered.
+	read := func(rel string) ([]byte, bool) {
+		b, err := os.ReadFile(e.path(rel))
+		return b, err == nil
+	}
+	for f, lines := range UntestedLines(changed, hits, read, q.Ignore) {
+		for _, l := range lines {
+			hits.mark(f, l, false)
+		}
+	}
 	res := ChangedCoverage(changed, hits)
 	if res.Total == 0 || res.Percent >= q.Coverage {
 		return nil

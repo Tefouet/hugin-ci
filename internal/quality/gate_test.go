@@ -525,3 +525,24 @@ func TestCoverageWaiverSurvivesTestOutputs(t *testing.T) {
 		t.Fatalf("after test outputs: violations = %+v, waived = %+v", second.Violations, second.Waived)
 	}
 }
+
+func TestGateUntestedJSFileBlocks(t *testing.T) {
+	i18n.Init("en")
+	in := degraded(t)
+	in.Config.Quality = config.Quality{Coverage: 80, CoverageReports: []string{"coverage/lcov.info"}}
+	testutil.Write(t, in.Repo.Root, map[string]string{
+		"a.js":               "let a = 1\nlet b = 2\n",
+		"b.js":               "let c = 3\nlet d = 4\nlet e = 5\n",
+		"coverage/lcov.info": "SF:a.js\nDA:1,1\nDA:2,1\nend_of_record\n",
+	})
+	testutil.Git(t, in.Repo.Root, "add", "a.js", "b.js")
+	var out bytes.Buffer
+	var rep quality.Report
+	o := quality.Gate(in, &rep).Run(ctx, &out)
+	if o.Status != checks.Failed || len(rep.Violations) != 1 || rep.Violations[0].Rule != "coverage" {
+		t.Fatalf("outcome = %+v, violations = %+v, output:\n%s", o, rep.Violations, out.String())
+	}
+	if !strings.Contains(out.String(), "b.js:1-3") {
+		t.Errorf("output does not list b.js:\n%s", out.String())
+	}
+}

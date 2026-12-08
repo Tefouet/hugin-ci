@@ -111,6 +111,16 @@ déjà trop complexe qui n'empire pas passe, et un bloc déjà dupliqué aussi.
 Un échec indique `fichier:ligne`, le symbole, la valeur mesurée et le seuil,
 puis comment corriger ou lancer `hugin-ci accept`.
 
+**Nouveaux fichiers sans test.** Un fichier source modifié qu'aucun rapport de
+couverture chargé ne mentionne n'a jamais été mesuré : ses lignes de code
+comptent comme non couvertes au lieu d'être ignorées par la barrière qualité.
+Cela ne vaut que pour un langage qui a au moins un fichier dans un rapport
+chargé (un rapport Go seul ne rend jamais un nouveau fichier `.py` non
+couvert), et jamais pour les fichiers de test (`_test.go`, `*.test.*`,
+`*.spec.*`, `test_*.py`, `*_test.py`, ou un dossier `test`, `tests` ou
+`__tests__`) ni pour les chemins de `quality.ignore`. Listez dans
+`quality.ignore` les fichiers qu'un outil de couverture exclut volontairement.
+
 **Ce que « modifié » veut dire.** Le diff va d'une base à l'**arbre de
 travail**. La base est la première de ces valeurs :
 

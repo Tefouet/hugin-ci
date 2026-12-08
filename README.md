@@ -105,6 +105,15 @@ duplicated.
 A failure shows `file:line`, the symbol, the measured value and the
 threshold, then how to fix it or run `hugin-ci accept`.
 
+**New files with no test.** A changed source file that no loaded coverage
+report mentions was never measured, so its lines that hold code count as
+uncovered rather than being ignored. This applies only to a language that has
+at least one file in a loaded report (a Go-only report never makes a new
+`.py` file uncovered), and never to test files (`_test.go`, `*.test.*`,
+`*.spec.*`, `test_*.py`, `*_test.py`, or a `test`, `tests` or `__tests__`
+directory) or to paths matched by `quality.ignore`. List in `quality.ignore`
+the files a coverage tool leaves out on purpose.
+
 **What "changed" means.** The diff goes from a base to the **working tree**.
 The base is the first of:
 
