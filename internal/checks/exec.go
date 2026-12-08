@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Tefouet/hugin-ci/internal/i18n"
@@ -89,6 +90,86 @@ func isRepoSelectionVar(name string) bool {
 	return false
 }
 
+// StepResult is the result of one step of a check, reported under
+// WithAllSteps. Step is the display command. Tail is at most the last
+// tailLines lines of the step's own output, set only when Status is Failed.
+type StepResult struct {
+	Check    string
+	Step     string
+	Status   Status
+	Reason   string
+	Duration time.Duration
+	Tail     string
+}
+
+const tailLines = 20
+
+type (
+	allStepsKey struct{}
+	checkIDKey  struct{}
+)
+
+// WithAllSteps returns a context under which runSteps runs every step, even
+// after a failure, and every step run through executeWith calls report once.
+func WithAllSteps(ctx context.Context, report func(StepResult)) context.Context {
+	return context.WithValue(ctx, allStepsKey{}, report)
+}
+
+func stepReporter(ctx context.Context) func(StepResult) {
+	r, _ := ctx.Value(allStepsKey{}).(func(StepResult))
+	return r
+}
+
+// withCheckID records the id of the check whose steps run under ctx.
+func withCheckID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, checkIDKey{}, id)
+}
+
+func checkID(ctx context.Context) string {
+	id, _ := ctx.Value(checkIDKey{}).(string)
+	return id
+}
+
+// tailWriter forwards to w and keeps the last n lines written.
+type tailWriter struct {
+	w     io.Writer
+	n     int
+	mu    sync.Mutex
+	lines []string
+	part  string
+}
+
+func (t *tailWriter) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	t.part += string(p)
+	for {
+		i := strings.IndexByte(t.part, '\n')
+		if i < 0 {
+			break
+		}
+		t.lines = append(t.lines, t.part[:i])
+		t.part = t.part[i+1:]
+		if len(t.lines) > t.n {
+			t.lines = t.lines[1:]
+		}
+	}
+	t.mu.Unlock()
+	return t.w.Write(p)
+}
+
+func (t *tailWriter) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	lines := t.lines
+	if t.part != "" {
+		lines = append(append([]string(nil), lines...), t.part)
+		if len(lines) > t.n {
+			lines = lines[len(lines)-t.n:]
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 func execute(ctx context.Context, dir string, out io.Writer, timeout time.Duration, display, name string, args ...string) Outcome {
 	o, _ := executeWith(ctx, dir, out, timeout, display, nil, name, args...)
 	return o
@@ -98,6 +179,22 @@ func execute(ctx context.Context, dir string, out io.Writer, timeout time.Durati
 // It also returns the exit code of a process that exited on its own with a
 // non-zero code, and -1 otherwise.
 func executeWith(ctx context.Context, dir string, out io.Writer, timeout time.Duration, display string, prepare func(*exec.Cmd), name string, args ...string) (Outcome, int) {
+	report := stepReporter(ctx)
+	if report == nil {
+		return executeStep(ctx, dir, out, timeout, display, prepare, name, args...)
+	}
+	tail := &tailWriter{w: out, n: tailLines}
+	start := time.Now()
+	o, code := executeStep(ctx, dir, tail, timeout, display, prepare, name, args...)
+	r := StepResult{Check: checkID(ctx), Step: display, Status: o.Status, Reason: o.Reason, Duration: max(time.Since(start), time.Nanosecond)}
+	if o.Status == Failed {
+		r.Tail = tail.String()
+	}
+	report(r)
+	return o, code
+}
+
+func executeStep(ctx context.Context, dir string, out io.Writer, timeout time.Duration, display string, prepare func(*exec.Cmd), name string, args ...string) (Outcome, int) {
 	path, err := exec.LookPath(name)
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
@@ -149,13 +246,18 @@ func executeWith(ctx context.Context, dir string, out io.Writer, timeout time.Du
 // something failed the whole check is NotRun with the first such reason.
 // A pass keeps the first reason given by a passing step.
 func runSteps(ctx context.Context, steps []func(context.Context) Outcome) Outcome {
-	var notRun *Outcome
+	var notRun, firstFail *Outcome
 	passed := Outcome{Status: Passed}
 	for _, step := range steps {
 		o := step(ctx)
 		switch o.Status {
 		case Failed:
-			return o
+			if stepReporter(ctx) == nil {
+				return o
+			}
+			if firstFail == nil {
+				firstFail = &o
+			}
 		case NotRun:
 			if notRun == nil {
 				notRun = &o
@@ -165,6 +267,9 @@ func runSteps(ctx context.Context, steps []func(context.Context) Outcome) Outcom
 				passed.Reason = o.Reason
 			}
 		}
+	}
+	if firstFail != nil {
+		return *firstFail
 	}
 	if notRun != nil {
 		return *notRun
