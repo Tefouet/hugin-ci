@@ -52,24 +52,46 @@ export function Log(id: string, offset: number): $CancellablePromise<services$0.
     });
 }
 
+/**
+ * LogTail returns the last lines of a run's log, for a failure summary.
+ */
+export function LogTail(id: string): $CancellablePromise<string[]> {
+    return $Call.ByID(29025271, id).then(($result: any) => {
+        return $$createType4($result);
+    });
+}
+
 export function OpenReport(id: string): $CancellablePromise<void> {
     return $Call.ByID(802670751, id);
 }
 
+export function Preferences(): $CancellablePromise<{ [_ in string]?: string }> {
+    return $Call.ByID(3579928677).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
 export function Projects(): $CancellablePromise<$models.ProjectView[]> {
     return $Call.ByID(2386848479).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
 export function Quality(root: string): $CancellablePromise<services$0.QualityView> {
     return $Call.ByID(2813411086, root).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType8($result);
     });
 }
 
 export function RemoveProject(root: string): $CancellablePromise<void> {
     return $Call.ByID(66093214, root);
+}
+
+/**
+ * RevealProject opens a registered project's folder in the file manager.
+ */
+export function RevealProject(root: string): $CancellablePromise<void> {
+    return $Call.ByID(1933687101, root);
 }
 
 export function RunCheck(root: string): $CancellablePromise<void> {
@@ -88,13 +110,22 @@ export function SetLastProject(root: string): $CancellablePromise<void> {
     return $Call.ByID(408447224, root);
 }
 
+/**
+ * SetPreference saves a display choice and returns the strings of the active language.
+ */
+export function SetPreference(key: string, value: string): $CancellablePromise<{ [_ in string]?: string }> {
+    return $Call.ByID(3639510670, key, value).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
 export function StopCheck(root: string): $CancellablePromise<void> {
     return $Call.ByID(982986351, root);
 }
 
 export function Strings(): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(44296233).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType5($result);
     });
 }
 
@@ -104,7 +135,7 @@ export function WorkflowRun(root: string, file: string): $CancellablePromise<str
 
 export function Workflows(root: string): $CancellablePromise<services$0.WorkflowsView> {
     return $Call.ByID(1215623801, root).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -113,8 +144,9 @@ const $$createType0 = services$0.RunDetail.createFrom;
 const $$createType1 = services$0.HistoryPage.createFrom;
 const $$createType2 = services$0.LiveState.createFrom;
 const $$createType3 = services$0.LogChunk.createFrom;
-const $$createType4 = $models.ProjectView.createFrom;
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = services$0.QualityView.createFrom;
-const $$createType7 = $Create.Map($Create.Any, $Create.Any);
-const $$createType8 = services$0.WorkflowsView.createFrom;
+const $$createType4 = $Create.Array($Create.Any);
+const $$createType5 = $Create.Map($Create.Any, $Create.Any);
+const $$createType6 = $models.ProjectView.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = services$0.QualityView.createFrom;
+const $$createType9 = services$0.WorkflowsView.createFrom;

@@ -30,6 +30,9 @@ func main() {
 	}
 
 	service := newApp(dataDir)
+	if lang := service.projects.Prefs()["lang"]; lang != "" {
+		i18n.Init(lang)
+	}
 	name := i18n.T("app.name")
 	app := application.New(application.Options{
 		Name:       name,
@@ -106,6 +109,12 @@ func (a *App) poll(t *tray) {
 		}
 		views, _ := a.Projects()
 		snap := a.Live()
-		application.InvokeSync(func() { t.refresh(snap, views) })
+		relabel := a.relabel.Swap(false)
+		application.InvokeSync(func() {
+			if relabel {
+				t.entries = nil
+			}
+			t.refresh(snap, views)
+		})
 	}
 }

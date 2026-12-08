@@ -2,6 +2,8 @@
 export function lineKind(line: string): "bad" | "good" | "head" | "" {
   const text = line.trimStart();
   if (/^(✗|✘|FAIL\b|--- FAIL|panic:|error\b|Error\b)/.test(text)) return "bad";
+  // Logrus-style entries from tools such as act, in text or JSON form.
+  if (/\blevel=(fatal|error)\b|"level":\s*"(fatal|error)"/.test(text)) return "bad";
   if (/^(✓|✔|ok\s|PASS\b|--- PASS)/.test(text)) return "good";
   if (/^(▶|──|==>)/.test(text)) return "head";
   return "";

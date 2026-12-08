@@ -3,10 +3,12 @@ package services
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -177,5 +179,30 @@ func TestDetailCompletionDuringPIDProbe(t *testing.T) {
 	if err != nil || d.Row.Code == nil || *d.Row.Code != 0 || d.Row.State != "passed" ||
 		len(d.Checks) != 1 || d.Checks[0].Status != record.StatusPassed {
 		t.Fatalf("completion during probe: %+v, %v", d, err)
+	}
+}
+
+func TestLogTailKeepsTheLastReadableLines(t *testing.T) {
+	dir := t.TempDir()
+	store := openWriter(t, dir)
+	r := begin(t, store, record.Meta{})
+	h := NewHistory(dir, record.PIDAlive)
+	var raw strings.Builder
+	for i := range 4000 {
+		fmt.Fprintf(&raw, "line %d\n", i)
+	}
+	raw.WriteString("\x1b7\x1b[?25l? Please choose\r\x1b[2Kfinal answer\n\n")
+	raw.WriteString("\x1b[31mact stopped: EOF\x1b[0m\n")
+	io.WriteString(r.Output(), raw.String())
+	finish(t, r, 1)
+	lines, err := h.LogTail(r.ID, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"line 3999", "final answer", "act stopped: EOF"}; !slices.Equal(lines, want) {
+		t.Fatalf("tail = %q", lines)
+	}
+	if lines, err := h.LogTail("missing", 3); err != nil || len(lines) != 0 {
+		t.Fatalf("missing run: %q, %v", lines, err)
 	}
 }

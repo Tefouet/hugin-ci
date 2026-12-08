@@ -6,12 +6,34 @@ import { checks, status } from "./live";
 import { SelectedRun } from "./selected-run";
 import { historyRowState } from "./history-row";
 import { logWriter } from "./log";
-import { button, clock, duration, el, empty, errorText, notice, pageHead, segmented } from "./ui";
+import { button, clock, duration, el, empty, errorText, iconButton, notice, pageHead, segmented, toast } from "./ui";
 
-function detailHeader({ Row: row, Checks }: RunDetail) {
+// A finished check or scan can be launched again on the same project.
+function rerunButton(row: RunRow, onError: (message: string) => void) {
+  const launch = row.Kind === "verify" ? App.RunCheck : row.Kind === "scan" ? App.RunScan : undefined;
+  if (!launch || row.State === "running") return undefined;
+  const control = iconButton("refresh", t("app.history.rerun"), async () => {
+    control.disabled = true;
+    try {
+      const projects = await App.Projects();
+      const project = projects.find(item => item.Name === row.Project);
+      if (!project) throw new Error(t("app.history.rerunmissing"));
+      await launch(project.Root);
+      toast(t(row.Kind === "scan" ? "app.toast.scan" : "app.toast.verify", row.Project));
+    } catch (error) {
+      onError(errorText(error));
+    } finally {
+      control.disabled = false;
+    }
+  }, "rerun");
+  return control;
+}
+
+function detailHeader({ Row: row, Checks }: RunDetail, rerun?: HTMLElement) {
   const header = el("header");
   const top = el("div", "row");
   top.append(el("h2", "project-name", row.Project), status(row.State));
+  if (rerun) top.append(rerun);
   const fields = el("dl", "fields");
   function field(key: string, value: string | HTMLElement) {
     const entry = el("dd");
@@ -137,7 +159,10 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
       detail: () => App.Detail(id),
       log: offset => App.Log(id, offset),
       show: detail => {
-        header.replaceChildren(detailHeader(detail));
+        header.replaceChildren(detailHeader(detail, rerunButton(detail.Row, text => {
+          detailError.textContent = text;
+          toast(text, "bad");
+        })));
         detailError.textContent = "";
       },
       append: text => {
