@@ -139,6 +139,7 @@
   "app.quality.profile.chosen": "Profil %s choisi : il servira à la prochaine analyse",
   "app.nav.security": "Sécurité",
   "app.security.switch": "Inclure l'analyse de sécurité",
+  "app.security.switch.sub": "Pour chaque analyse de ce projet",
   "app.security.switch.hint": "Ajoute --security aux analyses lancées depuis cette fenêtre. Trivy et osv-scanner peuvent télécharger leur base de vulnérabilités ; le code du projet n'est jamais envoyé.",
   "app.security.switch.on": "Les prochaines analyses de %s incluent la partie sécurité",
   "app.security.switch.off": "Les prochaines analyses de %s suivent la configuration du projet pour la partie sécurité",

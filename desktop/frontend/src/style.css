@@ -319,13 +319,18 @@ button.run-head:focus-visible { outline-offset: -2px; }
 .file-link:hover { text-decoration: underline; }
 
 /* Security */
-.switch { display: inline-flex; align-items: center; gap: 8px; font-weight: 520; cursor: pointer; }
-.switch input { appearance: none; position: relative; width: 30px; height: 18px; min-height: 0; padding: 0; margin: 0; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface-2); cursor: pointer; transition: background-color .15s ease-out, border-color .15s ease-out; }
-.switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); transition: transform .15s ease-out, background-color .15s ease-out; }
-.switch input:checked { background: var(--accent); border-color: var(--accent); }
-.switch input:checked::after { transform: translateX(12px); background: var(--on-accent); }
-.switch input:disabled, .switch input:disabled + span { opacity: .5; cursor: default; }
-@media (prefers-reduced-motion: reduce) { .switch input, .switch input::after { transition: none; } }
+/* A switch: the checkbox is drawn as a track with a knob. [type] beats the
+   generic ".toolbar input { flex: 1 }" so the track keeps its size. */
+.switch { display: inline-flex; align-items: center; gap: 10px; font-weight: 520; cursor: pointer; user-select: none; }
+.switch input[type="checkbox"] { appearance: none; flex: none; position: relative; width: 34px; height: 20px; min-width: 0; min-height: 0; padding: 0; margin: 0; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface-2); cursor: pointer; transition: background-color .15s ease-out, border-color .15s ease-out; }
+.switch input[type="checkbox"]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: transform .15s ease-out, background-color .15s ease-out; }
+.switch input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+.switch input[type="checkbox"]:checked::after { transform: translateX(14px); background: var(--on-accent); }
+.switch input[type="checkbox"]:focus-visible { box-shadow: 0 0 0 3px var(--tint); }
+.switch input[type="checkbox"]:disabled, .switch input[type="checkbox"]:disabled + span { opacity: .5; cursor: default; }
+.switch .meta { display: block; font-weight: 400; }
+.toolbar .switch { margin-left: auto; }
+@media (prefers-reduced-motion: reduce) { .switch input[type="checkbox"], .switch input[type="checkbox"]::after { transition: none; } }
 .severity-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .severity { --tone: var(--muted); display: inline-block; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 13%, transparent); color: var(--tone); font-size: 12px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .severity-chips .severity { padding: 3px 11px; font-size: 13px; }

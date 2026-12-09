@@ -259,10 +259,13 @@ export function securityView(panel: HTMLElement) {
   input.type = "checkbox";
   input.setAttribute("role", "switch");
   toggle.title = t("app.security.switch.hint");
-  toggle.append(input, el("span", "", t("app.security.switch")));
+  const label = el("span");
+  label.append(el("span", "", t("app.security.switch")), el("span", "meta", t("app.security.switch.sub")));
+  toggle.append(input, label);
   const run = iconButton("play", t("app.quality.run"), () => void runScan(), "primary");
   const open = iconButton("external", t("app.quality.open"), () => void openReport());
-  actions.append(toggle, run, open);
+  // Actions first, the per-project setting apart on the right.
+  actions.append(run, open, toggle);
   const message = notice("");
   const launchInfo = el("div");
   const content = el("div");

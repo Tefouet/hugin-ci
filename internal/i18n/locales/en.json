@@ -139,6 +139,7 @@
   "app.quality.profile.chosen": "Profile %s chosen: the next scan uses it",
   "app.nav.security": "Security",
   "app.security.switch": "Include the security scan",
+  "app.security.switch.sub": "Every scan of this project",
   "app.security.switch.hint": "Adds --security to the scans started from this window. Trivy and osv-scanner may download their vulnerability database; the project's code is never sent.",
   "app.security.switch.on": "The next scans of %s include the security part",
   "app.security.switch.off": "The next scans of %s follow the project's configuration for the security part",
