@@ -88,8 +88,9 @@ type Finding struct {
 	Fixed       string   `json:"fixed"`
 	Redacted    string   `json:"redacted"`
 	Fingerprint string   `json:"fingerprint"`
-	Confidence  string   `json:"confidence"` // verified or reported
-	Status      string   `json:"status"`     // "", false_positive or accepted_risk
+	Confidence  string   `json:"confidence"`       // verified or reported
+	Status      string   `json:"status"`           // "", false_positive or accepted_risk
+	Reason      string   `json:"reason,omitempty"` // why it was accepted, from security.accept
 	New         bool     `json:"new"`
 }
 
@@ -120,6 +121,7 @@ type Options struct {
 	Env          []string                     // environment of the tools; nil inherits
 	Log          io.Writer                    // progress; nil discards
 	ReportDir    string                       // where the SBOM goes; empty means no SBOM
+	Accept       []Accept                     // triaged findings, by fingerprint
 
 	root string // repository root, set by Run: the tools' working directory
 }
@@ -192,6 +194,10 @@ func Run(ctx context.Context, repo gitx.Repo, o Options) Result {
 			res.SBOM = out.SBOM
 		}
 	}
+	for i := range res.Findings {
+		res.Findings[i].Fingerprint = Fingerprint(res.Findings[i])
+	}
+	applyAccept(res.Findings, o.Accept)
 	SortFindings(res.Findings)
 	res.Count()
 	return res

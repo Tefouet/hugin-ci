@@ -664,6 +664,8 @@
   "scan.summary.security.severity": "Sécurité, %s : %d",
   "scan.summary.security.none": "Sécurité : aucun résultat dans ce qui a été examiné",
   "scan.summary.security.new": "Sécurité, nouveaux depuis le dernier scan : %d",
+  "scan.summary.security.fixed": "Sécurité, corrigés depuis le dernier scan : %d",
+  "scan.summary.security.unchecked": "Sécurité, non revérifiés depuis le dernier scan (leur outil n'a pas tourné) : %d",
   "security.category.secrets": "Secrets dans l'historique",
   "security.category.deps": "Dépendances vulnérables",
   "security.category.sast": "Code (analyse statique)",

@@ -664,6 +664,8 @@
   "scan.summary.security.severity": "Security, %s: %d",
   "scan.summary.security.none": "Security: no finding in what was examined",
   "scan.summary.security.new": "Security, new since the last scan: %d",
+  "scan.summary.security.fixed": "Security, fixed since the last scan: %d",
+  "scan.summary.security.unchecked": "Security, not re-checked since the last scan (their tool did not run): %d",
   "security.category.secrets": "Secrets in the history",
   "security.category.deps": "Vulnerable dependencies",
   "security.category.sast": "Code (static analysis)",

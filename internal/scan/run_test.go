@@ -11,8 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tefouet/hugin-ci/internal/config"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/security"
 	"github.com/Tefouet/hugin-ci/internal/testutil"
 )
 
@@ -506,6 +508,130 @@ func TestRunSecuritySBOMNextToReports(t *testing.T) {
 		mustExist(t, c.want)
 		if status := testutil.Git(t, dir, "status", "--porcelain", "--ignored"); strings.TrimSpace(status) != "" {
 			t.Fatalf("the scan wrote into the repository:\n%s", status)
+		}
+	}
+}
+
+// Two scans of the same project: the second marks what the first did not
+// have as new and counts what it no longer finds as fixed; a line shift is
+// neither. A third scan without the tool leaves the findings unchecked.
+func TestRunSecurityNewAndFixed(t *testing.T) {
+	i18n.Init("en")
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{
+		"go.mod": runGoMod, "a.go": goBody,
+		"Dockerfile": "FROM alpine:latest\nRUN apt-get install curl\n",
+	})
+	out := filepath.Join(t.TempDir(), "hadolint.json")
+	look := fakeTools(t, map[string]string{
+		"hadolint": `case "$1" in --version) echo "Haskell Dockerfile Linter 2.12.0";; *) cat '` + out + `'; exit 1;; esac`,
+	})
+	hadolint := func(js string) {
+		t.Helper()
+		if err := os.WriteFile(out, []byte(js), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dataDir := t.TempDir()
+	store := openStoreAt(t, dataDir)
+	at := time.Now().Add(-time.Hour)
+	scanOnce := func(look func(string) (string, error)) Result {
+		t.Helper()
+		at = at.Add(time.Minute)
+		o := quickOptions(&bytes.Buffer{})
+		o.LookPath, o.Security, o.Now = look, true, at
+		res, _, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), store, dataDir, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Security == nil {
+			t.Fatal("no security part")
+		}
+		return res
+	}
+	newRules := func(r Result) []string {
+		var rules []string
+		for _, f := range r.Security.Findings {
+			if f.New {
+				rules = append(rules, f.Rule)
+			}
+		}
+		return rules
+	}
+
+	hadolint(`[{"code":"DL3007","file":"Dockerfile","level":"warning","line":1,"message":"Using latest"},
+		{"code":"DL3008","file":"Dockerfile","level":"warning","line":2,"message":"Pin versions"}]`)
+	first := scanOnce(look)
+	if s := first.Security; s.New != 0 || s.Fixed != 0 || s.Unchecked != 0 || len(newRules(first)) != 0 {
+		t.Fatalf("first scan: %+v", s)
+	}
+
+	// DL3007 moves down, DL3008 is gone, DL3009 appears.
+	hadolint(`[{"code":"DL3007","file":"Dockerfile","level":"warning","line":5,"message":"Using latest"},
+		{"code":"DL3009","file":"Dockerfile","level":"info","line":2,"message":"Delete the apt lists"}]`)
+	second := scanOnce(look)
+	if s := second.Security; s.New != 1 || s.Fixed != 1 || s.Unchecked != 0 {
+		t.Fatalf("second scan: new %d fixed %d unchecked %d", s.New, s.Fixed, s.Unchecked)
+	}
+	if got := newRules(second); !slices.Equal(got, []string{"DL3009"}) {
+		t.Fatalf("new findings = %v", got)
+	}
+	latest, err := os.ReadFile(filepath.Join(dataDir, "scans", record.ProjectID(openRepo(t, dir).Root), "latest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(latest), `"new": 1`) || !strings.Contains(string(latest), `"fixed": 1`) {
+		t.Fatalf("json lacks the counts:\n%s", latest)
+	}
+
+	// A scan without the security part in between is skipped.
+	if _, _, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), store, dataDir,
+		Options{Profile: "quick", Now: at.Add(30 * time.Second), LookPath: noTools, Env: os.Environ(), Log: &bytes.Buffer{}}); err != nil {
+		t.Fatal(err)
+	}
+	third := scanOnce(noTools)
+	if s := third.Security; s.New != 0 || s.Fixed != 0 || s.Unchecked != 2 {
+		t.Fatalf("third scan: new %d fixed %d unchecked %d", s.New, s.Fixed, s.Unchecked)
+	}
+}
+
+// security.accept greys a finding: listed with its status and reason, out
+// of the counts and never new.
+func TestRunSecurityAccept(t *testing.T) {
+	i18n.Init("en")
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{"go.mod": runGoMod, "a.go": goBody, "Dockerfile": "FROM alpine:latest\n"})
+	look := fakeTools(t, map[string]string{
+		"hadolint": `case "$1" in --version) echo 2.12.0;; *) echo '[{"code":"DL3007","file":"Dockerfile","level":"error","line":1,"message":"Using latest"}]'; exit 1;; esac`,
+	})
+	fp := security.Fingerprint(security.Finding{Category: security.CategoryIaC, Tool: "hadolint", Rule: "DL3007", File: "Dockerfile", Title: "Using latest"})
+	cfg := loadConfig(t, dir)
+	cfg.Security.Accept = []config.Accept{{Fingerprint: fp[:12], Status: "false_positive", Reason: "pinned <elsewhere>"}}
+	o := quickOptions(&bytes.Buffer{})
+	o.LookPath, o.Security, o.Out = look, true, t.TempDir()
+	res, _, err := Run(context.Background(), openRepo(t, dir), cfg, nil, "", o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *security.Finding
+	for i, f := range res.Security.Findings {
+		if f.Rule == "DL3007" {
+			got = &res.Security.Findings[i]
+		}
+	}
+	if got == nil || got.Status != "false_positive" || got.Reason != "pinned <elsewhere>" || got.New {
+		t.Fatalf("accepted finding = %+v", got)
+	}
+	if res.Security.Counts[security.Medium] != 0 || res.Security.ByCategory[security.CategoryIaC] != 0 {
+		t.Fatalf("counts = %v %v", res.Security.Counts, res.Security.ByCategory)
+	}
+	h, err := os.ReadFile(filepath.Join(o.Out, "report.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"false positive", "pinned &lt;elsewhere&gt;", fp[:12]} {
+		if !strings.Contains(string(h), want) {
+			t.Errorf("html lacks %q", want)
 		}
 	}
 }

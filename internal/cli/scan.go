@@ -215,7 +215,8 @@ func writeScanSummary(w io.Writer, r scan.Result, threshold int, htmlPath string
 }
 
 // writeSecuritySummary prints one line per severity that has findings, or
-// one line saying there is none, then the count of new findings.
+// one line saying there is none, then the counts of new and fixed findings
+// and, when there are some, of those not re-checked.
 func writeSecuritySummary(w io.Writer, s *security.Result) {
 	found := false
 	for _, sev := range security.Severities {
@@ -228,4 +229,8 @@ func writeSecuritySummary(w io.Writer, s *security.Result) {
 		fmt.Fprintln(w, i18n.T("scan.summary.security.none"))
 	}
 	fmt.Fprintln(w, i18n.T("scan.summary.security.new", s.New))
+	fmt.Fprintln(w, i18n.T("scan.summary.security.fixed", s.Fixed))
+	if s.Unchecked > 0 {
+		fmt.Fprintln(w, i18n.T("scan.summary.security.unchecked", s.Unchecked))
+	}
 }

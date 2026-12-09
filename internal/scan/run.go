@@ -87,6 +87,9 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 			DenyLicenses: cfg.Security.Licenses.Deny,
 			LookPath:     lookPath, Env: o.Env, Log: log,
 		}
+		for _, a := range cfg.Security.Accept {
+			secOpts.Accept = append(secOpts.Accept, security.Accept{Fingerprint: a.Fingerprint, Status: a.Status, Reason: a.Reason})
+		}
 		if tools := security.NetworkTools(secOpts); len(tools) > 0 {
 			fmt.Fprintln(log, i18n.T("scan.security.network", strings.Join(tools, ", ")))
 		}
@@ -151,6 +154,7 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 	if withSecurity {
 		secOpts.ReportDir = reportDir(res.Project, dataDir, o.Out)
 		sec := security.Run(ctx, repo, secOpts)
+		sec.New, sec.Fixed, sec.Unchecked = security.Compare(previousSecurity(store, res.Project), &sec)
 		res.Security = &sec
 	}
 
@@ -200,6 +204,40 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 	}
 	return res, htmlPath, nil
 }
+
+// previousSecurity returns the security part of the newest stored scan of
+// the project that has one, nil when there is none. Scans without a JSON
+// report, unreadable ones and those without a security part are skipped.
+func previousSecurity(store *record.Store, project string) *security.Result {
+	if store == nil {
+		return nil
+	}
+	rows, err := store.Scans(project, keepScans)
+	if err != nil {
+		return nil
+	}
+	for _, row := range rows {
+		if row.JSONPath == "" {
+			continue
+		}
+		b, err := os.ReadFile(row.JSONPath)
+		if err != nil {
+			continue
+		}
+		var doc struct {
+			Security *security.Result `json:"security"`
+		}
+		if json.Unmarshal(b, &doc) != nil || doc.Security == nil {
+			continue
+		}
+		return doc.Security
+	}
+	return nil
+}
+
+// keepScans bounds how far back previousSecurity looks: the store keeps the
+// last 100 scans of a project.
+const keepScans = 100
 
 func readFlakyHistory(res *Result, store *record.Store, since time.Time) error {
 	var err error

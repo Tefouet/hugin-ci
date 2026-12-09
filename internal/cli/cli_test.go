@@ -678,13 +678,15 @@ func TestScanCmdSecurity(t *testing.T) {
 func TestScanSummarySecurity(t *testing.T) {
 	i18n.Init("en")
 	var out bytes.Buffer
-	sec := &security.Result{Counts: map[security.Severity]int{security.Critical: 2, security.High: 0, security.Low: 1}, New: 1}
+	sec := &security.Result{Counts: map[security.Severity]int{security.Critical: 2, security.High: 0, security.Low: 1}, New: 1, Fixed: 3, Unchecked: 2}
 	writeScanSummary(&out, scan.Result{Profile: "quick", Security: sec}, 10, "report.html")
 	s := out.String()
 	for _, want := range []string{
 		i18n.T("scan.summary.security.severity", i18n.T("security.severity.critical"), 2),
 		i18n.T("scan.summary.security.severity", i18n.T("security.severity.low"), 1),
 		i18n.T("scan.summary.security.new", 1),
+		i18n.T("scan.summary.security.fixed", 3),
+		i18n.T("scan.summary.security.unchecked", 2),
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("summary lacks %q:\n%s", want, s)
@@ -692,5 +694,10 @@ func TestScanSummarySecurity(t *testing.T) {
 	}
 	if strings.Contains(s, i18n.T("security.severity.high")+":") {
 		t.Errorf("summary lists a zero severity:\n%s", s)
+	}
+	out.Reset()
+	writeScanSummary(&out, scan.Result{Profile: "quick", Security: &security.Result{Counts: map[security.Severity]int{}}}, 10, "report.html")
+	if strings.Contains(out.String(), i18n.T("scan.summary.security.unchecked", 0)) {
+		t.Errorf("summary lists zero unchecked findings:\n%s", out.String())
 	}
 }
