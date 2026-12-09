@@ -6,6 +6,17 @@ import (
 	"testing"
 )
 
+func TestHostPort(t *testing.T) {
+	for mapping, want := range map[string]string{
+		"5432:5432": "5432", "127.0.0.1:8080:80/tcp": "8080", "5432:5432/udp": "5432", " 6379:6379 ": "6379",
+		"5432": "", "${{ env.PORT }}:5432": "", "": "",
+	} {
+		if got := HostPort(mapping); got != want {
+			t.Errorf("HostPort(%q) = %q, want %q", mapping, got, want)
+		}
+	}
+}
+
 func TestDescribeJobs(t *testing.T) {
 	const workflow = `name: Checks
 on: [push, pull_request]

@@ -156,11 +156,16 @@ blocked, even with `strict: true`. Files matching `quality.ignore` are left
 out (default: `vendor/**`, `node_modules/**`, `**/testdata/**`,
 `**/*.min.js`).
 
-**Optional tools.** hugin-ci installs nothing. `hugin-ci doctor` suggests the
-tools that apply to the repository: `pipx install lizard`,
+**Optional tools.** hugin-ci installs them only when asked. `hugin-ci doctor`
+suggests the tools that apply to the repository: `pipx install lizard`,
 `go install golang.org/x/tools/cmd/deadcode@latest` (only for a Go module with
 a `package main`),
 `npm install --save-dev knip`, `pipx install vulture`.
+`hugin-ci install --tools` installs the hooks, then lizard, deadcode and
+vulture if they are missing from PATH (with pipx, or uv when only uv is
+installed; deadcode only when Go is). knip belongs to each project: the
+command prints the line to add it with the project's package manager. In the
+app, the Quality screen has an Install button next to each missing tool.
 
 **"Not run" and `strict`.** A missing tool or report (no lizard for a Python
 file, no coverage report, a budget glob that matches nothing) sets that
@@ -503,7 +508,7 @@ been verified.
 
 | Command | Role |
 |---|---|
-| `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback]` | Install the hooks |
+| `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback] [--tools]` | Install the hooks; `--tools` also installs the missing quality tools |
 | `uninstall [--repo]` | Remove the hooks |
 | `doctor` | Check Git, the installed hooks, `core.hooksPath` conflicts, the tools each language needs and the optional quality tools; say what to fix |
 | `act <file> [--event EVENT]` | Run a local workflow and record its jobs |

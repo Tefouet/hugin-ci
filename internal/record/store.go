@@ -137,9 +137,10 @@ func (s *Store) Close() error { return s.db.Close() }
 func (s *Store) logFile(id string) string { return filepath.Join(s.dir, "logs", id+".log") }
 
 type Run struct {
-	ID  string
-	s   *Store
-	log *cappedLog
+	ID    string
+	s     *Store
+	log   *cappedLog
+	steps *stepsLog
 }
 
 func newID() (string, error) {
@@ -167,7 +168,7 @@ func (s *Store) Begin(m Meta) (*Run, error) {
 		os.Remove(s.logFile(id))
 		return nil, err
 	}
-	return &Run{ID: id, s: s, log: &cappedLog{f: f}}, nil
+	return &Run{ID: id, s: s, log: &cappedLog{f: f}, steps: &stepsLog{path: s.stepsFile(id)}}, nil
 }
 
 // Output returns the run's log writer: capped at 1 MiB, never failing.
@@ -183,6 +184,7 @@ func (r *Run) Event(check string, st Status, reason string) {
 // failure is not reported: only the write of the result is.
 func (r *Run) Finish(code int) error {
 	r.log.close()
+	r.steps.close()
 	_, err := r.s.db.Exec(`UPDATE runs SET ended=?, code=? WHERE id=?`, unix(time.Now()), code, r.ID)
 	if err != nil {
 		return err
@@ -220,6 +222,7 @@ func (s *Store) prune(now time.Time) error {
 			return err
 		}
 		os.Remove(s.logFile(id))
+		os.Remove(s.stepsFile(id))
 	}
 	_, err = s.db.Exec(`DELETE FROM cache WHERE at < ?`, unix(now.Add(-keepCacheAge)))
 	return err

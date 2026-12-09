@@ -270,6 +270,59 @@ exit 1
 	}
 }
 
+// The host runner adds --runner host; Docker, the default, adds nothing.
+func TestLauncherActHostRunner(t *testing.T) {
+	l, root, _, changes := fakeLauncher(t, `
+[ "$#" -eq 11 ] && [ "$6 $7" = '--runner host' ] && [ "${11}" = ci.yml ] || exit 2
+echo host-id > "$9"
+`)
+	if err := l.Start(root, "act", "ci.yml", "push", "host"); err != nil {
+		t.Fatal(err)
+	}
+	awaitChanges(t, changes, 2, 3*time.Second)
+	awaitLaunchExit(t, l, root)
+	if s := l.State(root); s.RunID != "host-id" || s.ExitCode == nil || *s.ExitCode != 0 {
+		t.Fatalf("state %+v", s)
+	}
+	if err := l.Start(root, "act", "ci.yml", "push", "host", "extra"); err == nil {
+		t.Fatal("accepted four act arguments")
+	}
+}
+
+func TestLauncherScanProfile(t *testing.T) {
+	l, root, _, changes := fakeLauncher(t, `
+[ "$#" -eq 5 ] && [ "$1 $2 $3 $4" = 'scan --profile full --id-file' ] || exit 2
+echo full-id > "$5"
+`)
+	if err := l.Start(root, "scan", "full"); err != nil {
+		t.Fatal(err)
+	}
+	awaitChanges(t, changes, 2, 3*time.Second)
+	awaitLaunchExit(t, l, root)
+	if s := l.State(root); s.ScanID != "full-id" || s.ExitCode == nil || *s.ExitCode != 0 {
+		t.Fatalf("state %+v", s)
+	}
+	if err := l.Start(root, "scan", "full", "extra"); err == nil {
+		t.Fatal("accepted two scan arguments")
+	}
+}
+
+func TestLauncherPassesWindowLanguage(t *testing.T) {
+	l, root, _, changes := fakeLauncher(t, `
+[ "${HUGIN_CI_LANG:-}" = fr ] || exit 2
+echo fr-id > "$3"
+`)
+	i18n.Init("fr")
+	if err := l.Start(root, "scan"); err != nil {
+		t.Fatal(err)
+	}
+	awaitChanges(t, changes, 2, 3*time.Second)
+	awaitLaunchExit(t, l, root)
+	if s := l.State(root); s.ScanID != "fr-id" || s.ExitCode == nil || *s.ExitCode != 0 {
+		t.Fatalf("the CLI should get the window's language: state %+v", s)
+	}
+}
+
 func TestLauncherScanNotifiesScore(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

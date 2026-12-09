@@ -19,6 +19,39 @@ type Part struct {
 	Langs  []string `json:"langs"`
 }
 
+// Criterion is one part the score can count, with its weight; the weights
+// sum to 100.
+type Criterion struct {
+	Name   string
+	Weight float64
+}
+
+// Criteria lists every part of the score, in the report's order.
+var Criteria = []Criterion{
+	{"coverage", 30}, {"complexity", 20}, {"duplication", 15},
+	{"deadcode", 10}, {"checks", 15}, {"todo", 10},
+}
+
+func weightOf(name string) float64 {
+	for _, c := range Criteria {
+		if c.Name == name {
+			return c.Weight
+		}
+	}
+	return 0
+}
+
+// Gap says why a part of the score, or one language of it, was not measured.
+// Kind is "tool" (Tool is not installed), "na" (Tool does not apply here),
+// "noreport" (no coverage report), "off" (turned off in the config) or
+// "profile" (the scan profile does not run the project checks).
+type Gap struct {
+	Part string `json:"part"`
+	Lang string `json:"lang"`
+	Kind string `json:"kind"`
+	Tool string `json:"tool"`
+}
+
 // Score computes the 0-100 score and the parts that counted. A part with no
 // denominator is left out; the score is the weighted mean of the kept parts,
 // nil when none is kept. ranChecks says the project checks ran; dupRan says
@@ -27,9 +60,9 @@ type Part struct {
 // off, as in the gate: that part is left out.
 func Score(m Measures, steps []checks.StepResult, threshold int, ranChecks, dupRan bool) (*float64, []Part) {
 	var parts []Part
-	add := func(name string, w, v float64, langs []string) {
+	add := func(name string, v float64, langs []string) {
 		sort.Strings(langs)
-		parts = append(parts, Part{Name: name, Weight: w, Value: v, Langs: langs})
+		parts = append(parts, Part{Name: name, Weight: weightOf(name), Value: v, Langs: langs})
 	}
 	codeLines := 0
 	var codeLangs []string
@@ -51,7 +84,7 @@ func Score(m Measures, steps []checks.StepResult, threshold int, ranChecks, dupR
 		}
 	}
 	if tot > 0 {
-		add("coverage", 30, 100*float64(cov)/float64(tot), keys(covLangs))
+		add("coverage", 100*float64(cov)/float64(tot), keys(covLangs))
 	}
 
 	// complexity
@@ -66,12 +99,12 @@ func Score(m Measures, steps []checks.StepResult, threshold int, ranChecks, dupR
 		}
 	}
 	if n > 0 {
-		add("complexity", 20, 100*float64(ok)/float64(n), keys(m.measuredLangs()))
+		add("complexity", 100*float64(ok)/float64(n), keys(m.measuredLangs()))
 	}
 
 	// duplication
 	if dupRan && codeLines > 0 {
-		add("duplication", 15, max(0, 100-5*100*float64(m.DupLines)/float64(codeLines)), append([]string(nil), codeLangs...))
+		add("duplication", max(0, 100-5*100*float64(m.DupLines)/float64(codeLines)), append([]string(nil), codeLangs...))
 	}
 
 	// dead code
@@ -89,7 +122,7 @@ func Score(m Measures, steps []checks.StepResult, threshold int, ranChecks, dupR
 				unused++
 			}
 		}
-		add("deadcode", 10, max(0, perK(unused, deadLines)), keys(deadLangs))
+		add("deadcode", max(0, perK(unused, deadLines)), keys(deadLangs))
 	}
 
 	// checks
@@ -108,7 +141,7 @@ func Score(m Measures, steps []checks.StepResult, threshold int, ranChecks, dupR
 			ids[s.Check] = true
 		}
 		if passed+failed > 0 {
-			add("checks", 15, 100*float64(passed)/float64(passed+failed), keys(ids))
+			add("checks", 100*float64(passed)/float64(passed+failed), keys(ids))
 		}
 	}
 
@@ -118,7 +151,7 @@ func Score(m Measures, steps []checks.StepResult, threshold int, ranChecks, dupR
 		for _, c := range m.Todos {
 			t += c
 		}
-		add("todo", 10, max(0, perK(t, codeLines)), append([]string(nil), codeLangs...))
+		add("todo", max(0, perK(t, codeLines)), append([]string(nil), codeLangs...))
 	}
 
 	if len(parts) == 0 {

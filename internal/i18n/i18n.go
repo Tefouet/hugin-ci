@@ -20,8 +20,12 @@ var (
 	messages = map[string]string{}
 )
 
+// EnvVar names the variable that chooses the language of hugin-ci alone; the
+// desktop app sets it so the CLI it runs speaks the window's language.
+const EnvVar = "HUGIN_CI_LANG"
+
 // Init selects the language and loads its catalog. Detection order:
-// override, LC_ALL, LC_MESSAGES, LANG, then the OS preference.
+// override, HUGIN_CI_LANG, LC_ALL, LC_MESSAGES, LANG, then the OS preference.
 // Any value starting with "fr" selects French, everything else English.
 func Init(override string) {
 	l := normalize(detect(override))
@@ -70,7 +74,7 @@ func detect(override string) string {
 	if override != "" {
 		return override
 	}
-	for _, name := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+	for _, name := range []string{EnvVar, "LC_ALL", "LC_MESSAGES", "LANG"} {
 		if v := os.Getenv(name); v != "" {
 			return v
 		}

@@ -105,6 +105,11 @@ export class Job {
     "RunsOn": string[];
     "Needs": string[];
     "Uses": string;
+
+    /**
+     * host ports its services and container publish ("5432")
+     */
+    "HostPorts": string[];
     "Matrix": boolean;
     "MatrixKeys": string[];
     "Steps": Step[];
@@ -127,6 +132,9 @@ export class Job {
         }
         if (!("Uses" in $$source)) {
             this["Uses"] = "";
+        }
+        if (!("HostPorts" in $$source)) {
+            this["HostPorts"] = [];
         }
         if (!("Matrix" in $$source)) {
             this["Matrix"] = false;
@@ -153,8 +161,9 @@ export class Job {
     static createFrom($$source: any = {}): Job {
         const $$createField1_0 = $$createType0;
         const $$createField1_1 = $$createType0;
-        const $$createField4_0 = $$createType0;
-        const $$createField5_0 = $$createType4;
+        const $$createField3_0 = $$createType0;
+        const $$createField5_0 = $$createType0;
+        const $$createField6_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("RunsOn" in $$parsedSource) {
             $$parsedSource["RunsOn"] = $$createField1_0($$parsedSource["RunsOn"]);
@@ -162,11 +171,14 @@ export class Job {
         if ("Needs" in $$parsedSource) {
             $$parsedSource["Needs"] = $$createField1_1($$parsedSource["Needs"]);
         }
+        if ("HostPorts" in $$parsedSource) {
+            $$parsedSource["HostPorts"] = $$createField3_0($$parsedSource["HostPorts"]);
+        }
         if ("MatrixKeys" in $$parsedSource) {
-            $$parsedSource["MatrixKeys"] = $$createField4_0($$parsedSource["MatrixKeys"]);
+            $$parsedSource["MatrixKeys"] = $$createField5_0($$parsedSource["MatrixKeys"]);
         }
         if ("Steps" in $$parsedSource) {
-            $$parsedSource["Steps"] = $$createField5_0($$parsedSource["Steps"]);
+            $$parsedSource["Steps"] = $$createField6_0($$parsedSource["Steps"]);
         }
         return new Job($$parsedSource as Partial<Job>);
     }

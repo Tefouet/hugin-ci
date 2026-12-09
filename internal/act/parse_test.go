@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/workflows"
 )
 
 func TestParseLine(t *testing.T) {
@@ -56,6 +57,40 @@ func TestTrackerMatrixSuccessNeedsEveryVariantAndCleanExit(t *testing.T) {
 		tr.Feed(variant("linux", tc.result))
 		wantChanges(t, tr.Finish(tc.code), tc.want)
 	}
+}
+
+// The jobs of a called workflow settle the job that calls it, even one that
+// reuses the caller's ID ("quality" in optistore's release.yml).
+func TestTrackerCalledWorkflow(t *testing.T) {
+	line := func(id, display, result string) Line {
+		return ParseLine([]byte(`{"jobID":"` + id + `","job":"` + display + `","jobResult":"` + result + `","msg":"m"}`))
+	}
+	calls := []workflows.Job{{ID: "quality", Name: "OptiStore quality", Uses: "./.github/workflows/quality.yml"}, {ID: "publish"}}
+	newTracker := func() *Tracker {
+		tr := NewTracker([]string{"quality", "publish"})
+		tr.callers = callersOf(calls)
+		return tr
+	}
+
+	tr := newTracker()
+	wantChanges(t, tr.Feed(line("quality", "Gate/OptiStore quality/quality", "")), Change{"quality", record.StatusStarted, ""})
+	wantChanges(t, tr.Feed(line("quality", "Gate/OptiStore quality/quality", "success")))
+	wantChanges(t, tr.Feed(line("cargo-check", "Gate/OptiStore quality/cargo-check", "")))
+	wantChanges(t, tr.Feed(line("pr-traceability", "Gate/OptiStore quality/pr-traceability", "skipped")))
+	wantChanges(t, tr.Feed(line("quality", "Release/OptiStore quality", "success"))) // the caller's own line
+	wantChanges(t, tr.Feed(line("cargo-check", "Gate/OptiStore quality/cargo-check", "success")))
+	wantChanges(t, tr.Feed(line("publish", "Release/publish", "success")),
+		Change{"publish", record.StatusStarted, ""}, Change{"publish", record.StatusPassed, ""})
+	wantChanges(t, tr.Finish(0), Change{"quality", record.StatusPassed, ""})
+
+	tr = newTracker()
+	tr.Feed(line("quality", "Gate/OptiStore quality/quality", "success"))
+	wantChanges(t, tr.Feed(line("e2e-web", "Gate/OptiStore quality/e2e-web", "failure")), Change{"quality", record.StatusFailed, ""})
+
+	tr = newTracker()
+	tr.Feed(line("cargo-check", "Gate/OptiStore quality/cargo-check", ""))
+	wantChanges(t, tr.Finish(1, "act.reason.stopped"), Change{"quality", record.StatusNotRun, "act.reason.stopped"},
+		Change{"publish", record.StatusNotRun, "act.reason.stopped"})
 }
 
 func TestTrackerNoResult(t *testing.T) {

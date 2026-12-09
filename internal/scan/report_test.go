@@ -25,7 +25,7 @@ func TestWriteJSONShape(t *testing.T) {
 	}
 	for _, k := range []string{"schema", "project", "profile", "commit", "at", "score", "parts", "trend", "hotspots",
 		"complexity", "duplication", "deadcode", "coverage", "coverage_total", "coverage_reports", "todos",
-		"todo_total", "checks", "outdated", "not_run"} {
+		"todo_total", "checks", "outdated", "not_run", "gaps"} {
 		if _, ok := m[k]; !ok {
 			t.Errorf("missing key %q", k)
 		}
@@ -34,7 +34,7 @@ func TestWriteJSONShape(t *testing.T) {
 		t.Errorf("schema = %v", m["schema"])
 	}
 	for _, k := range []string{"parts", "hotspots", "complexity", "duplication", "deadcode", "coverage",
-		"coverage_reports", "todos", "checks", "outdated", "flaky", "flaky_checks", "not_run"} {
+		"coverage_reports", "todos", "checks", "outdated", "flaky", "flaky_checks", "not_run", "gaps"} {
 		if a, ok := m[k].([]any); !ok || len(a) != 0 {
 			t.Errorf("%s = %#v, want []", k, m[k])
 		}

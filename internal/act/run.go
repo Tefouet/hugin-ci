@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +22,38 @@ import (
 type Workflow struct {
 	workflows.File
 	root string
+	// Steps receives one StepLine per act line about a step (JSON lines).
+	// Nil writes nothing.
+	Steps io.Writer
+	// Host runs the Linux and macOS jobs on this machine instead of in
+	// Docker containers: faster, needs no Docker, but less faithful.
+	Host bool
+
+	files []workflows.File // the repository's workflows, for local calls
+}
+
+// SharedPorts lists the host ports that two jobs of the run would publish
+// at once: GitHub gives each job its own machine, but act runs them side by
+// side on one Docker. A matrix job counts once per variant, and the jobs of
+// a locally called workflow count too.
+func (w Workflow) SharedPorts() []string {
+	owners := map[string]int{}
+	for _, job := range w.jobsWithCalls() {
+		for _, port := range slices.Compact(slices.Sorted(slices.Values(job.HostPorts))) {
+			owners[port]++
+			if job.Matrix {
+				owners[port]++
+			}
+		}
+	}
+	var shared []string
+	for port, n := range owners {
+		if n > 1 {
+			shared = append(shared, port)
+		}
+	}
+	slices.Sort(shared)
+	return shared
 }
 
 func LoadWorkflow(root, file string) (Workflow, error) {
@@ -33,7 +66,7 @@ func LoadWorkflow(root, file string) (Workflow, error) {
 	}
 	for _, f := range files {
 		if f.Name == file {
-			return Workflow{File: f, root: root}, nil
+			return Workflow{File: f, root: root, files: files}, nil
 		}
 	}
 	return Workflow{}, errors.New(i18n.T("act.err.file", file))
@@ -66,10 +99,12 @@ func (w Workflow) Run(ctx context.Context, event string, out io.Writer, onChange
 		ids = append(ids, job.ID)
 	}
 	tracker := NewTracker(ids)
+	tracker.callers = callersOf(w.Jobs)
 	started, lastError := false, ""
 	for _, job := range w.Jobs {
 		tracker.jobs[job.ID].matrix = job.Matrix
 	}
+	steps := newStepSink(w.Steps, w.Jobs)
 	stream := &lineStream{emit: func(b []byte) {
 		l := ParseLine(b)
 		if l.JobID != "" {
@@ -87,14 +122,29 @@ func (w Workflow) Run(ctx context.Context, event string, out io.Writer, onChange
 		default:
 			fmt.Fprintf(out, "[%s] %s\n", l.JobID, l.Msg)
 		}
+		if s, ok := l.stepLine(); ok {
+			steps.write(s)
+		}
 		for _, c := range tracker.Feed(l) {
 			onChange(c)
 		}
 	}}
-	args := []string{event, "-W", ".github/workflows/" + w.Name, "--json"}
+	// An action already downloaded is reused instead of cloned again on each
+	// run: fewer network failures, a faster start. A new ref still downloads.
+	args := []string{event, "-W", ".github/workflows/" + w.Name, "--json", "--action-offline-mode"}
 	home, _ := os.UserHomeDir()
 	configDir, _ := os.UserConfigDir()
-	args = append(args, platformArgs(w.root, home, configDir, os.Getenv("XDG_CONFIG_HOME"), fileExists)...)
+	if w.Host {
+		args = append(args, hostArgs(w.Jobs)...)
+	} else {
+		args = append(args, platformArgs(w.root, home, configDir, os.Getenv("XDG_CONFIG_HOME"), fileExists)...)
+		args = append(args, pullArgs(w.root, home, configDir, os.Getenv("XDG_CONFIG_HOME"), os.ReadFile)...)
+		// Jobs that publish the same host port cannot run side by side.
+		if ports := w.SharedPorts(); len(ports) > 0 {
+			fmt.Fprintln(out, i18n.T("act.serial", strings.Join(ports, ", ")))
+			args = append(args, "--concurrent-jobs", "1")
+		}
+	}
 	cmd := exec.Command("act", args...)
 	cmd.Dir = w.root
 	cmd.Env = checks.CleanEnv(os.Environ())
@@ -155,16 +205,7 @@ var defaultPlatforms = []string{
 // Without one act asks interactively and, with no terminal to answer, exits
 // before running any job. An existing actrc keeps the user's own choice.
 func platformArgs(root, home, configDir, xdg string, exists func(string) bool) []string {
-	candidates := []string{filepath.Join(root, ".actrc")}
-	for _, dir := range []string{xdg, configDir} {
-		if dir != "" {
-			candidates = append(candidates, filepath.Join(dir, "act", "actrc"))
-		}
-	}
-	if home != "" {
-		candidates = append(candidates, filepath.Join(home, ".actrc"), filepath.Join(home, ".config", "act", "actrc"))
-	}
-	for _, path := range candidates {
+	for _, path := range actrcPaths(root, home, configDir, xdg) {
 		if exists(path) {
 			return nil
 		}
@@ -174,6 +215,66 @@ func platformArgs(root, home, configDir, xdg string, exists func(string) bool) [
 		args = append(args, "-P", platform)
 	}
 	return args
+}
+
+// hostArgs maps the runner labels to this machine ("-self-hosted" in act).
+// Command-line platforms come after the actrc ones, so they win. Windows
+// labels stay unmapped, as in Docker mode: a Windows job cannot run here.
+// A label from an expression (a matrix "os") cannot be known in advance;
+// the usual GitHub labels cover it.
+func hostArgs(jobs []workflows.Job) []string {
+	labels := []string{"ubuntu-latest", "ubuntu-24.04", "ubuntu-22.04", "ubuntu-20.04", "macos-latest"}
+	for _, job := range jobs {
+		for _, label := range job.RunsOn {
+			if label != "" && !strings.Contains(label, "${{") && !slices.Contains(labels, label) {
+				labels = append(labels, label)
+			}
+		}
+	}
+	var args []string
+	for _, label := range labels {
+		if !strings.HasPrefix(strings.ToLower(label), "windows") {
+			args = append(args, "-P", label+"=-self-hosted")
+		}
+	}
+	return args
+}
+
+// actrcPaths lists where act reads its configuration, project first.
+func actrcPaths(root, home, configDir, xdg string) []string {
+	paths := []string{filepath.Join(root, ".actrc")}
+	for _, dir := range []string{xdg, configDir} {
+		if dir != "" {
+			paths = append(paths, filepath.Join(dir, "act", "actrc"))
+		}
+	}
+	if home != "" {
+		paths = append(paths, filepath.Join(home, ".actrc"), filepath.Join(home, ".config", "act", "actrc"))
+	}
+	return paths
+}
+
+// pullArgs keeps act on the local images. By default act pulls every image
+// again on each run, which costs minutes with a large runner image; with
+// --pull=false it still pulls an image that is missing. An actrc that sets
+// the pull flag keeps the user's choice.
+func pullArgs(root, home, configDir, xdg string, read func(string) ([]byte, error)) []string {
+	for _, path := range actrcPaths(root, home, configDir, xdg) {
+		b, err := read(path)
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			fields := strings.Fields(line)
+			if len(fields) == 0 {
+				continue
+			}
+			if name, _, _ := strings.Cut(fields[0], "="); name == "--pull" || name == "-p" {
+				return nil
+			}
+		}
+	}
+	return []string{"--pull=false"}
 }
 
 func fileExists(path string) bool {

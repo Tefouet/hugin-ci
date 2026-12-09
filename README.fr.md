@@ -165,11 +165,17 @@ branche non extraite » et n'est jamais bloquée, même avec `strict: true`. Les
 fichiers qui correspondent à `quality.ignore` sont écartés (par défaut :
 `vendor/**`, `node_modules/**`, `**/testdata/**`, `**/*.min.js`).
 
-**Outils facultatifs.** hugin-ci n'installe rien. `hugin-ci doctor` suggère
-les outils qui s'appliquent au dépôt : `pipx install lizard`,
+**Outils facultatifs.** hugin-ci ne les installe que sur demande.
+`hugin-ci doctor` suggère les outils qui s'appliquent au dépôt :
+`pipx install lizard`,
 `go install golang.org/x/tools/cmd/deadcode@latest` (seulement pour un module
 Go qui a un `package main`),
 `npm install --save-dev knip`, `pipx install vulture`.
+`hugin-ci install --tools` installe les hooks, puis lizard, deadcode et
+vulture s'ils sont absents du PATH (avec pipx, ou uv si seul uv est installé ;
+deadcode seulement si Go l'est). knip appartient à chaque projet : la commande
+affiche la ligne qui l'ajoute avec le gestionnaire de paquets du projet. Dans
+l'app, l'écran Qualité a un bouton Installer à côté de chaque outil manquant.
 
 **« Non exécuté » et `strict`.** Un outil ou un rapport absent (pas de lizard
 pour un fichier Python, pas de rapport de couverture, un glob de budget qui ne
@@ -534,7 +540,7 @@ compilation sur macOS a été vérifiée.
 
 | Commande | Rôle |
 |---|---|
-| `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback]` | Installer les hooks |
+| `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback] [--tools]` | Installer les hooks ; `--tools` installe aussi les outils de qualité manquants |
 | `uninstall [--repo]` | Retirer les hooks |
 | `doctor` | Vérifier Git, les hooks installés, les conflits de `core.hooksPath`, les outils de chaque langage et les outils de qualité facultatifs ; dire quoi corriger |
 | `act <fichier> [--event ÉVÉNEMENT]` | Exécuter un workflow en local et enregistrer ses jobs |

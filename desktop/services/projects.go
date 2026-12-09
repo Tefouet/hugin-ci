@@ -19,7 +19,19 @@ type Settings struct {
 	Last     string   `json:"last,omitempty"`
 	// Prefs holds the window's display choices, such as language and theme.
 	Prefs map[string]string `json:"prefs,omitempty"`
+	// Runners holds, per project root, where its workflows run: only "host"
+	// is stored; no entry means Docker.
+	Runners map[string]string `json:"runners,omitempty"`
+	// Profiles holds, per project root, the scan profile the window runs;
+	// no entry keeps the project's scan.profile.
+	Profiles map[string]string `json:"profiles,omitempty"`
 }
+
+// ScanProfiles are the profiles a scan accepts; "" keeps scan.profile.
+var ScanProfiles = []string{"", "quick", "full", "release"}
+
+// RunnerHost runs a project's workflows on this machine, without Docker.
+const RunnerHost = "host"
 
 // prefChoices lists the accepted values of each preference; "" restores the default.
 var prefChoices = map[string][]string{
@@ -177,6 +189,83 @@ func (p *Projects) Remove(root string) error {
 	s.Projects = slices.Delete(s.Projects, i, i+1)
 	if s.Last == root {
 		s.Last = ""
+	}
+	delete(s.Runners, root)
+	delete(s.Profiles, root)
+	return p.save(s)
+}
+
+// ScanProfile returns the scan profile chosen for a project, "" for none.
+func (p *Projects) ScanProfile(root string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, _ := p.read()
+	return s.Profiles[root]
+}
+
+// SetScanProfile chooses the scan profile of a known project; "" forgets it.
+func (p *Projects) SetScanProfile(root, profile string) error {
+	if !slices.Contains(ScanProfiles, profile) {
+		return errors.New(i18n.T("app.err.profile"))
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, err := p.read()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(s.Projects, root) {
+		return errors.New(i18n.T("app.err.unknownproject"))
+	}
+	if s.Profiles[root] == profile {
+		return nil
+	}
+	if profile == "" {
+		delete(s.Profiles, root)
+	} else {
+		if s.Profiles == nil {
+			s.Profiles = map[string]string{}
+		}
+		s.Profiles[root] = profile
+	}
+	return p.save(s)
+}
+
+// Runner returns where a project's workflows run: "docker" or "host".
+func (p *Projects) Runner(root string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, _ := p.read()
+	if s.Runners[root] == RunnerHost {
+		return RunnerHost
+	}
+	return "docker"
+}
+
+// SetRunner chooses where a known project's workflows run.
+func (p *Projects) SetRunner(root, runner string) error {
+	if runner != "docker" && runner != RunnerHost {
+		return errors.New(i18n.T("app.err.runner"))
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, err := p.read()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(s.Projects, root) {
+		return errors.New(i18n.T("app.err.unknownproject"))
+	}
+	if (s.Runners[root] == RunnerHost) == (runner == RunnerHost) {
+		return nil
+	}
+	if runner == RunnerHost {
+		if s.Runners == nil {
+			s.Runners = map[string]string{}
+		}
+		s.Runners[root] = RunnerHost
+	} else {
+		delete(s.Runners, root)
 	}
 	return p.save(s)
 }

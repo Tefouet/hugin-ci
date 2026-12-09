@@ -2,6 +2,7 @@ import * as App from "../bindings/github.com/Tefouet/hugin-ci/desktop/app";
 import type { ProjectView } from "../bindings/github.com/Tefouet/hugin-ci/desktop/models";
 import type { FileView, LiveState } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
 import type { Issue, Job } from "../bindings/github.com/Tefouet/hugin-ci/internal/workflows/models";
+import { commandRow } from "./copy";
 import { runnableEvents } from "./events";
 import { layoutBoxes } from "./graph";
 import { exitText, launchLabel, t } from "./i18n";
@@ -127,13 +128,58 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
   const check = iconButton("refresh", t("app.workflow.check"), () => void load());
   const event = el("select");
   event.setAttribute("aria-label", t("app.workflow.event"));
+  // Where the project's workflows run, saved per project by the app.
+  const runner = el("select");
+  runner.setAttribute("aria-label", t("app.workflow.runnerchoice"));
+  for (const [value, label] of [["docker", t("app.workflow.runner.docker")], ["host", t("app.workflow.runner.host")]]) {
+    const option = el("option", "", label);
+    option.value = value;
+    runner.append(option);
+  }
   const run = iconButton("play", t("app.workflow.run"), () => void launch(false), "primary");
   const stop = button(t("app.project.stop"), () => void launch(true));
-  toolbar.append(check, event, run, stop);
+  toolbar.append(check, event, runner, run, stop);
   const message = notice("");
   const launchInfo = el("div");
+  const portsInfo = el("div");
   const content = el("div", "workflow-split");
-  panel.replaceChildren(heading, toolbar, message, launchInfo, content);
+  panel.replaceChildren(heading, toolbar, message, launchInfo, portsInfo, content);
+  let portsVersion = 0;
+
+  // A port the workflow publishes that something on this Mac already holds
+  // makes its jobs fail: say who holds it and how to free it, before the run.
+  // During a launch our own containers hold the ports: no check then.
+  async function checkPorts() {
+    const version = ++portsVersion;
+    if (!project || !file || project.Launch?.Active) {
+      portsInfo.replaceChildren();
+      return;
+    }
+    const { Root: root } = project, name = file.File.Name;
+    try {
+      const uses = await App.BusyPorts(root, name);
+      if (version !== portsVersion) return;
+      portsInfo.replaceChildren(...(uses.length ? [portAlert(uses)] : []));
+    } catch {
+      if (version === portsVersion) portsInfo.replaceChildren();
+    }
+  }
+
+  function portAlert(uses: Awaited<ReturnType<typeof App.BusyPorts>>) {
+    const box = el("section", "card port-alert");
+    box.setAttribute("role", "alert");
+    for (const use of uses) {
+      const owner = use.Docker ? `Docker (${use.Command})`
+        : use.Command && use.PID ? `${use.Command} (PID ${use.PID})`
+        : use.PID ? `PID ${use.PID}` : t("app.workflow.portunknown");
+      box.append(el("p", "port-busy", t("app.workflow.portbusy", use.Port, owner)));
+      if (use.Stop) box.append(commandRow(t("app.workflow.portstop"), use.Stop));
+      box.append(commandRow(t("app.workflow.portinspect"), use.Inspect));
+      if (use.Stop && !use.Docker) box.append(el("p", "meta", t("app.workflow.portservice")));
+    }
+    box.append(button(t("app.workflow.recheck"), () => void checkPorts(), "quiet"));
+    return box;
+  }
 
   let projects: ProjectView[] = [];
   let project: ProjectView | undefined;
@@ -151,6 +197,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     picker.disabled = saving || !projects.length;
     check.disabled = loading;
     event.disabled = !file || !event.options.length;
+    runner.disabled = !project || !!active?.Active;
     run.disabled = busy || !project?.CLIFound || !!active?.Active || !file || !!file.File.ParseError
       || !event.value;
     stop.hidden = !(canStop && active?.Active && active.Kind === "act");
@@ -158,6 +205,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     stop.textContent = t(active?.Stopping ? "app.project.stopping" : "app.project.stop");
     launchInfo.replaceChildren();
     if (project && !project.CLIFound) launchInfo.append(notice(t("app.err.nocli")));
+    if (project && runner.value === "host") launchInfo.append(el("p", "meta runner-note", t("app.workflow.runner.note")));
     if (file && !file.File.ParseError && !event.options.length) {
       launchInfo.append(notice(t("app.workflow.noevent", (file.File.Events ?? []).join(", "))));
     }
@@ -200,7 +248,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     runSlot.replaceChildren();
     if (!id) return;
     const card = el("section", "card workflow-run");
-    const full = iconButton("history", t("app.workflow.fulllog"), () => openRun?.(id), "quiet");
+    const full = iconButton("history", t("app.workflow.details"), () => openRun?.(id), "quiet");
     const head = cardHead(t("app.workflow.lastrun"), "history", full);
     const summary = el("p", "row workflow-run-state");
     summary.append(status(state), when(started));
@@ -272,6 +320,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     content.replaceChildren(list, info);
     controls();
     void match();
+    void checkPorts();
   }
 
   async function load() {
@@ -311,11 +360,36 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       slots.clear();
       message.textContent = "";
       content.replaceChildren();
-      if (next) void load();
-      else content.append(empty(t("app.project.empty"), "projects"));
-    } else void match();
+      runner.value = "docker";
+      if (next) {
+        void load();
+        const root = next.Root;
+        void App.ActRunner(root).then(value => {
+          if (project?.Root === root) { runner.value = value; controls(); void checkPorts(); }
+        }).catch(error => { message.textContent = errorText(error); });
+      } else content.append(empty(t("app.project.empty"), "projects"));
+      portsInfo.replaceChildren();
+    } else {
+      // The same project: its launch state may have changed (a run ended).
+      void match();
+      void checkPorts();
+    }
     controls();
   }
+
+  runner.addEventListener("change", async () => {
+    if (!project) return;
+    const root = project.Root, value = runner.value;
+    controls();
+    try {
+      await App.SetActRunner(root, value);
+      void checkPorts();
+    } catch (error) {
+      message.textContent = errorText(error);
+      if (project?.Root === root) runner.value = await App.ActRunner(root).catch(() => "docker");
+      controls();
+    }
+  });
 
   picker.addEventListener("change", async () => {
     const root = picker.value;
@@ -366,5 +440,5 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
   controls();
   void refresh();
   return { refresh, live(state: LiveState) { snapshot = state; void match(); },
-    close() { ++projectVersion; ++loadVersion; ++matchVersion; } };
+    close() { ++projectVersion; ++loadVersion; ++matchVersion; ++portsVersion; } };
 }

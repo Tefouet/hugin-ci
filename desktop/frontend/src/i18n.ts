@@ -14,7 +14,11 @@ export function exitText(code: number): string {
   return code === -1 ? t("app.project.stopped") : t("app.project.exit", code);
 }
 
-export function t(key: string, value?: string | number): string {
+// Each %s or %d takes the next value, in order. An undefined value is no
+// value: the message stays as written.
+export function t(key: string, ...given: (string | number | undefined)[]): string {
   const message = messages[key] ?? key;
-  return value === undefined ? message : message.replace(/%[ds]/, () => String(value));
+  const values = given.filter(value => value !== undefined);
+  let next = 0;
+  return values.length ? message.replace(/%[ds]/g, match => next < values.length ? String(values[next++]) : match) : message;
 }

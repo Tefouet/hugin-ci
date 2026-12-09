@@ -23,6 +23,7 @@ type Job struct {
 	ID, Name      string
 	RunsOn, Needs []string
 	Uses          string
+	HostPorts     []string // host ports its services and container publish ("5432")
 	Matrix        bool
 	MatrixKeys    []string
 	Steps         []Step
@@ -113,6 +114,29 @@ func describeJob(node *actionlint.Job) Job {
 	if node.WorkflowCall != nil {
 		job.Uses = node.WorkflowCall.Uses.Value
 	}
+	containers := []*actionlint.Container{node.Container}
+	if node.Services != nil {
+		ids := make([]string, 0, len(node.Services.Value))
+		for id := range node.Services.Value {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		for _, id := range ids {
+			containers = append(containers, node.Services.Value[id].Container)
+		}
+	}
+	for _, c := range containers {
+		if c == nil {
+			continue
+		}
+		for _, p := range c.Ports {
+			if p != nil {
+				if port := HostPort(p.Value); port != "" {
+					job.HostPorts = append(job.HostPorts, port)
+				}
+			}
+		}
+	}
 	if node.Strategy != nil && node.Strategy.Matrix != nil {
 		job.Matrix = true
 		for _, row := range node.Strategy.Matrix.Rows {
@@ -131,6 +155,23 @@ func describeJob(node *actionlint.Job) Job {
 		job.Steps = append(job.Steps, step)
 	}
 	return job
+}
+
+// HostPort returns the host side of a published port mapping: "5432" for
+// "5432:5432", "127.0.0.1:8080:80/tcp" or "5432:5432/udp". A container port
+// alone ("5432") gets a random host port, and an expression is unknown:
+// both return "".
+func HostPort(mapping string) string {
+	mapping = strings.TrimSpace(mapping)
+	if mapping == "" || strings.Contains(mapping, "${{") {
+		return ""
+	}
+	mapping, _, _ = strings.Cut(mapping, "/")
+	parts := strings.Split(mapping, ":")
+	if len(parts) < 2 {
+		return ""
+	}
+	return strings.TrimSpace(parts[len(parts)-2])
 }
 
 // Layout groups jobs by dependency depth, preserving source order in each

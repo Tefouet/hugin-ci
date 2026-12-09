@@ -17,6 +17,7 @@ import (
 
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/testutil"
+	"github.com/Tefouet/hugin-ci/internal/workflows"
 )
 
 func fakeAct(t *testing.T, body string) string {
@@ -130,6 +131,115 @@ func TestPlatformArgsOnlyWithoutConfig(t *testing.T) {
 		if got := platformArgs("/repo", "/home/u", "/home/u/Library/Application Support", "/xdg", only); got != nil {
 			t.Errorf("with %s: %v", config, got)
 		}
+	}
+}
+
+func TestPullArgsKeepLocalImagesUnlessConfigured(t *testing.T) {
+	files := map[string]string{}
+	read := func(path string) ([]byte, error) {
+		if s, ok := files[path]; ok {
+			return []byte(s), nil
+		}
+		return nil, os.ErrNotExist
+	}
+	pull := func() []string { return pullArgs("/repo", "/home/u", "/cfg", "", read) }
+	if got := pull(); len(got) != 1 || got[0] != "--pull=false" {
+		t.Fatalf("no config: %v", got)
+	}
+	files["/home/u/.actrc"] = "-P ubuntu-latest=img\n--container-architecture=linux/amd64\n"
+	if got := pull(); len(got) != 1 {
+		t.Fatalf("config without pull: %v", got)
+	}
+	for _, line := range []string{"--pull=true", "--pull", "  -p false", "-p=true"} {
+		files["/repo/.actrc"] = "-P x=y\n" + line + "\n"
+		if got := pull(); got != nil {
+			t.Errorf("%q: %v", line, got)
+		}
+	}
+}
+
+// optistore's case: release.yml calls quality.yml, whose jobs each publish
+// Postgres on 5432. Run side by side on one Docker, all but one fail.
+func TestSharedPortsFollowCalledWorkflows(t *testing.T) {
+	root := t.TempDir()
+	testutil.Write(t, root, map[string]string{
+		".github/workflows/release.yml": `on: push
+jobs:
+  quality:
+    uses: ./.github/workflows/quality.yml
+  publish:
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+`,
+		".github/workflows/quality.yml": `on: [push, workflow_call]
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        ports: ["5432:5432", "6379"]
+    steps:
+      - run: echo
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16
+        ports: ["127.0.0.1:5432:5432/tcp"]
+    steps:
+      - run: echo
+  web:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        browser: [a, b]
+    container:
+      image: node
+      ports: ["3000:3000"]
+    steps:
+      - run: echo
+`,
+		".github/workflows/lone.yml": `on: push
+jobs:
+  only:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16
+        ports: ["5432:5432"]
+    steps:
+      - run: echo
+`,
+	})
+	for file, want := range map[string]string{"release.yml": "3000 5432", "quality.yml": "3000 5432", "lone.yml": ""} {
+		w, err := LoadWorkflow(root, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(w.SharedPorts(), " "); got != want {
+			t.Errorf("%s: shared ports %q, want %q", file, got, want)
+		}
+	}
+}
+
+func TestHostArgsMapRunnersToThisMachine(t *testing.T) {
+	args := hostArgs([]workflows.Job{
+		{RunsOn: []string{"ubuntu-latest"}},
+		{RunsOn: []string{"self-hosted", "linux"}},
+		{RunsOn: []string{"windows-latest"}},
+		{RunsOn: []string{"${{ matrix.os }}"}},
+	})
+	joined := strings.Join(args, " ")
+	for _, want := range []string{"-P ubuntu-latest=-self-hosted", "-P macos-latest=-self-hosted", "-P self-hosted=-self-hosted", "-P linux=-self-hosted"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q in %s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "windows") || strings.Contains(joined, "matrix") || strings.Count(joined, "ubuntu-latest") != 1 {
+		t.Fatalf("args %s", joined)
 	}
 }
 

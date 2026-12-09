@@ -10,30 +10,75 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as services$0 from "./services/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as act$0 from "../internal/act/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as record$0 from "../internal/record/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
+/**
+ * ActRunner tells where a project's workflows run: "docker" or "host".
+ */
+export function ActRunner(root: string): $CancellablePromise<string> {
+    return $Call.ByID(1352053577, root);
+}
+
 export function AddProject(): $CancellablePromise<string> {
     return $Call.ByID(1121292353);
+}
+
+/**
+ * BusyPorts lists the host ports a workflow publishes that something on this
+ * machine already holds, with who holds them and how to free them. On the
+ * host runner no container publishes a port: the list is empty.
+ */
+export function BusyPorts(root: string, file: string): $CancellablePromise<act$0.PortUse[]> {
+    return $Call.ByID(816584752, root, file).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 export function CanStop(): $CancellablePromise<boolean> {
     return $Call.ByID(3867604061);
 }
 
+/**
+ * CopyText puts text on the clipboard; false when the system refused it.
+ */
+export function CopyText(text: string): $CancellablePromise<boolean> {
+    return $Call.ByID(2798394763, text);
+}
+
 export function Detail(id: string): $CancellablePromise<services$0.RunDetail> {
     return $Call.ByID(2904989532, id).then(($result: any) => {
-        return $$createType0($result);
+        return $$createType2($result);
     });
+}
+
+/**
+ * ExportLog asks where to save a run's full log and writes it there. It
+ * returns the saved path, or "" when the user cancelled.
+ */
+export function ExportLog(id: string): $CancellablePromise<string> {
+    return $Call.ByID(2714574763, id);
 }
 
 export function HistoryPage(result: string, search: string, after: record$0.Cursor | null): $CancellablePromise<services$0.HistoryPage> {
     return $Call.ByID(619971676, result, search, after).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType3($result);
     });
+}
+
+/**
+ * InstallTool installs an optional quality tool a scan said was missing, for a
+ * known project: lizard, deadcode or vulture for the user, knip in the
+ * project. It returns when the installer ends; the next scan measures it.
+ */
+export function InstallTool(root: string, tool: string): $CancellablePromise<void> {
+    return $Call.ByID(3138812162, root, tool);
 }
 
 export function LastProject(): $CancellablePromise<string> {
@@ -42,13 +87,13 @@ export function LastProject(): $CancellablePromise<string> {
 
 export function Live(): $CancellablePromise<services$0.LiveState> {
     return $Call.ByID(402895479).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
     });
 }
 
 export function Log(id: string, offset: number): $CancellablePromise<services$0.LogChunk> {
     return $Call.ByID(3928828201, id, offset).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType5($result);
     });
 }
 
@@ -57,7 +102,7 @@ export function Log(id: string, offset: number): $CancellablePromise<services$0.
  */
 export function LogTail(id: string): $CancellablePromise<string[]> {
     return $Call.ByID(29025271, id).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
@@ -65,21 +110,29 @@ export function OpenReport(id: string): $CancellablePromise<void> {
     return $Call.ByID(802670751, id);
 }
 
+/**
+ * OpenSource opens a file a scan reported, relative to a known project, with
+ * the system's default application for it.
+ */
+export function OpenSource(root: string, file: string): $CancellablePromise<void> {
+    return $Call.ByID(3190475820, root, file);
+}
+
 export function Preferences(): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(3579928677).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
 export function Projects(): $CancellablePromise<$models.ProjectView[]> {
     return $Call.ByID(2386848479).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType9($result);
     });
 }
 
 export function Quality(root: string): $CancellablePromise<services$0.QualityView> {
     return $Call.ByID(2813411086, root).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType10($result);
     });
 }
 
@@ -98,12 +151,30 @@ export function RunCheck(root: string): $CancellablePromise<void> {
     return $Call.ByID(2821331122, root);
 }
 
+/**
+ * RunScan scans a project with the profile chosen for it, if any.
+ */
 export function RunScan(root: string): $CancellablePromise<void> {
     return $Call.ByID(3716986839, root);
 }
 
 export function RunWorkflow(root: string, file: string, event: string): $CancellablePromise<void> {
     return $Call.ByID(3889876595, root, file, event);
+}
+
+/**
+ * ScanProfile tells the scan profile chosen for a project: "" keeps its
+ * scan.profile, otherwise "quick", "full" or "release".
+ */
+export function ScanProfile(root: string): $CancellablePromise<string> {
+    return $Call.ByID(2414392421, root);
+}
+
+/**
+ * SetActRunner chooses where a project's workflows run: "docker" or "host".
+ */
+export function SetActRunner(root: string, runner: string): $CancellablePromise<void> {
+    return $Call.ByID(4223314735, root, runner);
 }
 
 export function SetLastProject(root: string): $CancellablePromise<void> {
@@ -115,7 +186,23 @@ export function SetLastProject(root: string): $CancellablePromise<void> {
  */
 export function SetPreference(key: string, value: string): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(3639510670, key, value).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
+    });
+}
+
+/**
+ * SetScanProfile chooses the scan profile of a project; "" forgets it.
+ */
+export function SetScanProfile(root: string, profile: string): $CancellablePromise<void> {
+    return $Call.ByID(3427191719, root, profile);
+}
+
+/**
+ * Steps returns the step tree of a workflow run, for the step-by-step view.
+ */
+export function Steps(id: string): $CancellablePromise<services$0.StepsView> {
+    return $Call.ByID(140294732, id).then(($result: any) => {
+        return $$createType11($result);
     });
 }
 
@@ -125,7 +212,7 @@ export function StopCheck(root: string): $CancellablePromise<void> {
 
 export function Strings(): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(44296233).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
@@ -135,18 +222,21 @@ export function WorkflowRun(root: string, file: string): $CancellablePromise<str
 
 export function Workflows(root: string): $CancellablePromise<services$0.WorkflowsView> {
     return $Call.ByID(1215623801, root).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType12($result);
     });
 }
 
 // Private type creation functions
-const $$createType0 = services$0.RunDetail.createFrom;
-const $$createType1 = services$0.HistoryPage.createFrom;
-const $$createType2 = services$0.LiveState.createFrom;
-const $$createType3 = services$0.LogChunk.createFrom;
-const $$createType4 = $Create.Array($Create.Any);
-const $$createType5 = $Create.Map($Create.Any, $Create.Any);
-const $$createType6 = $models.ProjectView.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = services$0.QualityView.createFrom;
-const $$createType9 = services$0.WorkflowsView.createFrom;
+const $$createType0 = act$0.PortUse.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = services$0.RunDetail.createFrom;
+const $$createType3 = services$0.HistoryPage.createFrom;
+const $$createType4 = services$0.LiveState.createFrom;
+const $$createType5 = services$0.LogChunk.createFrom;
+const $$createType6 = $Create.Array($Create.Any);
+const $$createType7 = $Create.Map($Create.Any, $Create.Any);
+const $$createType8 = $models.ProjectView.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = services$0.QualityView.createFrom;
+const $$createType11 = services$0.StepsView.createFrom;
+const $$createType12 = services$0.WorkflowsView.createFrom;

@@ -21,7 +21,7 @@ var isTerminal = func() bool {
 }
 
 func newInstallCmd() *cobra.Command {
-	var repo, replace, keep, fallback bool
+	var repo, replace, keep, fallback, tools bool
 	c := &cobra.Command{
 		Use:   "install",
 		Short: i18n.T("install.short"),
@@ -69,10 +69,14 @@ func newInstallCmd() *cobra.Command {
 				fmt.Fprintln(out, i18n.T("install.done", string(st.Mode)))
 			}
 			fmt.Fprintln(out, i18n.T("install.exe", o.Exe))
+			if tools {
+				return installTools(cmd.Context(), out)
+			}
 			return nil
 		},
 	}
 	f := c.Flags()
+	f.BoolVar(&tools, "tools", false, i18n.T("install.flag.tools"))
 	f.BoolVar(&repo, "repo", false, i18n.T("install.flag.repo"))
 	f.BoolVar(&replace, "replace-legacy", false, i18n.T("install.flag.replace"))
 	f.BoolVar(&keep, "keep-legacy", false, i18n.T("install.flag.keep"))
