@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -618,9 +619,25 @@ func TestScanCmdSecurityFlagsExclusive(t *testing.T) {
 	}
 }
 
+// hideSecurityTools keeps the real security tools of the machine out of a
+// CLI test: they would download databases or scan for real.
+func hideSecurityTools(t *testing.T) {
+	t.Helper()
+	old := scanLookPath
+	scanLookPath = func(name string) (string, error) {
+		switch name {
+		case "osv-scanner", "trivy", "gosec", "bandit", "semgrep", "opengrep", "hadolint", "zizmor":
+			return "", exec.ErrNotFound
+		}
+		return old(name)
+	}
+	t.Cleanup(func() { scanLookPath = old })
+}
+
 func TestScanCmdSecurity(t *testing.T) {
 	dir := testutil.NewRepo(t)
 	isolate(t)
+	hideSecurityTools(t)
 	testutil.Commit(t, dir, map[string]string{"go.mod": "module example.com/a\n\ngo 1.22\n", "a.go": "package a\n"})
 	chdir(t, dir)
 	out := t.TempDir()

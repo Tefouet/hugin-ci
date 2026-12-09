@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -107,4 +108,41 @@ func toolJSON(ctx context.Context, o Options, category, name string, v any, args
 // notRun is the not-run line of a tool.
 func notRun(category, tool string, err error) string {
 	return i18n.T("security.notrun.tool", CategoryLabel(category), tool, err)
+}
+
+// hasTool reports whether name is found with o.LookPath.
+func hasTool(o Options, name string) bool {
+	look := o.LookPath
+	if look == nil {
+		look = exec.LookPath
+	}
+	_, err := look(name)
+	return err == nil
+}
+
+// relFile makes a path reported by a tool relative to the repository root,
+// with slashes. A relative path is kept as it is, without a leading "./".
+func relFile(root, p string) string {
+	if p == "" {
+		return ""
+	}
+	if filepath.IsAbs(p) || strings.HasPrefix(p, "/") {
+		for _, r := range rootForms(root) {
+			if rel, err := filepath.Rel(r, filepath.FromSlash(p)); err == nil && !strings.HasPrefix(rel, "..") {
+				return filepath.ToSlash(rel)
+			}
+		}
+		return filepath.ToSlash(p)
+	}
+	return strings.TrimPrefix(filepath.ToSlash(filepath.Clean(p)), "./")
+}
+
+// rootForms is root and, when it differs, root with its symlinks resolved
+// (on macOS a temp dir under /var is reported as /private/var).
+func rootForms(root string) []string {
+	forms := []string{root}
+	if r, err := filepath.EvalSymlinks(root); err == nil && r != root {
+		forms = append(forms, r)
+	}
+	return forms
 }

@@ -718,5 +718,6 @@
   "security.html.mapping.hadolint": "Hadolint: error is medium, warning low, info and style info.",
   "security.html.mapping.zizmor": "zizmor: its own severity, informational being info.",
   "security.html.mapping.secrets": "Secrets: critical when still in the working tree, high when only in the history (rotate it anyway).",
-  "security.html.mapping.licenses": "Licenses: info, or medium when listed in security.licenses.deny."
+  "security.html.mapping.licenses": "Licenses: info, or medium when listed in security.licenses.deny.",
+  "security.notrun.deps.notools": "%s: not examined: neither osv-scanner nor Trivy is installed; install one of them"
 }

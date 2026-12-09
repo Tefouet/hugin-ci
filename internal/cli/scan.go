@@ -51,6 +51,10 @@ func newScanCmd() *cobra.Command {
 	return c
 }
 
+// scanLookPath finds the scan's tools; tests hide the security tools with it
+// so that none runs for real.
+var scanLookPath = exec.LookPath
+
 // securityFlag is --security (on) or --no-security (off) when set.
 type securityFlag struct{ set, on bool }
 
@@ -103,7 +107,7 @@ func runScan(cmd *cobra.Command, profile string, profileSet bool, out, idFile st
 		}
 	}
 	res, htmlPath, err := scan.Run(ctx, repo, cfg, store, dataDir, scan.Options{
-		Profile: profile, Out: out, IDFile: idFile, LookPath: exec.LookPath,
+		Profile: profile, Out: out, IDFile: idFile, LookPath: scanLookPath,
 		Env: checks.CleanEnv(os.Environ()), Log: stdout, Security: withSecurity,
 	})
 	if err != nil {
