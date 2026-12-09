@@ -11,6 +11,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -445,5 +447,37 @@ func TestBuildNoRetryOn404(t *testing.T) {
 	}
 	if log.Len() != 0 {
 		t.Errorf("unexpected retry log %q", log.String())
+	}
+}
+
+// A 404 on a shared checksum file (no {asset} in its URL) is a typo or a
+// moved release: it aborts instead of silently dropping the tool.
+func TestBuildSharedChecksumNotFoundIsFatal(t *testing.T) {
+	arc := tarGz(t, "tool", []byte("bin"))
+	url, c := serveFiles(t, map[string][]byte{"/a.tar.gz": arc}) // no checksums.txt
+	pins, _, err := build(context.Background(), c, oneAsset(url))
+	if err == nil || pins != nil || !strings.Contains(err.Error(), "checksums") {
+		t.Fatalf("want a checksums error and nil pins, got %v %+v", err, pins)
+	}
+}
+
+// An empty result while pins.yaml lists tools is refused, and the existing
+// file is left alone.
+func TestWritePinsRefusesEmpty(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "pins.json")
+	if err := os.WriteFile(out, []byte("[old]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePins(out, nil, 2); err == nil {
+		t.Fatal("an empty result for 2 listed tools must be refused")
+	}
+	if b, _ := os.ReadFile(out); string(b) != "[old]\n" {
+		t.Fatalf("file changed: %q", b)
+	}
+	if err := writePins(out, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(out); string(b) != "[]\n" {
+		t.Fatalf("empty list for no tools: %q", b)
 	}
 }

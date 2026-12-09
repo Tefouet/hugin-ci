@@ -75,8 +75,8 @@ func parseChecksums(data []byte) map[string]string {
 }
 
 // build downloads and checks every asset of src. An asset with no published
-// checksum is left out with a warning; a checksum mismatch or any other
-// failure aborts with no pins.
+// checksum is left out with a warning; a checksum mismatch, a missing shared
+// checksum file or any other failure aborts with no pins.
 func build(ctx context.Context, c *http.Client, src []source) ([]toolget.Pin, []string, error) {
 	var pins []toolget.Pin
 	var warnings []string
@@ -94,8 +94,10 @@ func build(ctx context.Context, c *http.Client, src []source) ([]toolget.Pin, []
 			sums, ok := sumFiles[sumURL]
 			if !ok {
 				data, err := get(ctx, c, s.Tool+" "+plat+" checksums", sumURL)
+				perAsset := strings.Contains(s.Checksums, "{asset}")
 				switch {
-				case errors.Is(err, errNotFound):
+				case errors.Is(err, errNotFound) && perAsset:
+					// This asset has no checksum file: it is left out below.
 					sums = map[string]string{}
 				case err != nil:
 					return nil, nil, fmt.Errorf("%s: checksums: %w", s.Tool, err)
@@ -339,6 +341,20 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if err := writePins(outputFile, pins, len(src)); err != nil {
+		return err
+	}
+	fmt.Printf("wrote %s: %d tools\n", outputFile, len(pins))
+	return nil
+}
+
+// writePins writes pins as JSON to path. It refuses an empty result when
+// listed tools were asked for, leaving the file as it was: every tool being
+// dropped is a mistake, not a release.
+func writePins(path string, pins []toolget.Pin, listed int) error {
+	if len(pins) == 0 && listed > 0 {
+		return fmt.Errorf("every one of the %d tools listed in %s was left out: %s not written", listed, sourceFile, path)
+	}
 	if pins == nil {
 		pins = []toolget.Pin{}
 	}
@@ -346,12 +362,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	out = append(out, '\n')
-	if err := os.WriteFile(outputFile, out, 0o644); err != nil {
-		return err
-	}
-	fmt.Printf("wrote %s: %d tools\n", outputFile, len(pins))
-	return nil
+	return os.WriteFile(path, append(out, '\n'), 0o644)
 }
 
 func main() {
