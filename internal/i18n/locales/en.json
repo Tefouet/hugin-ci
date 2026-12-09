@@ -720,5 +720,6 @@
   "security.html.mapping.secrets": "Secrets: critical when still in the working tree, high when only in the history (rotate it anyway).",
   "security.html.mapping.licenses": "Licenses: info, or medium when listed in security.licenses.deny.",
   "security.notrun.deps.notools": "%s: not examined: neither osv-scanner nor Trivy is installed; install one of them",
-  "security.notrun.semgrep.norules": "%s: %s not run: the project has no rules of its own (.semgrep.yml, .semgrep.yaml or a .semgrep folder), and registry rules need the network"
+  "security.notrun.semgrep.norules": "%s: %s not run: the project has no rules of its own (.semgrep.yml, .semgrep.yaml or a .semgrep folder), and registry rules need the network",
+  "security.notrun.missing": "%s: %s not run: it is not installed, see %s"
 }
