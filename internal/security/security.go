@@ -125,6 +125,7 @@ type Options struct {
 	ReportDir    string                       // where the SBOM goes; empty means no SBOM
 	Accept       []Accept                     // triaged findings, by fingerprint
 	Progress     func(Step)                   // told when each category starts and ends; nil is silent
+	FetchErrors  map[string]error             // tools whose download failed, with why
 
 	root string // repository root, set by Run: the tools' working directory
 }

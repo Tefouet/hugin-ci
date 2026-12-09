@@ -27,6 +27,9 @@ func runDeps(ctx context.Context, _ gitx.Repo, o Options) Output {
 	case hasTool(o, "trivy"):
 		return runTrivyVuln(ctx, o)
 	}
+	if line, ok := fetchFailed(o, CategoryDeps, "trivy"); ok {
+		return Output{NotRun: []string{line}}
+	}
 	return Output{NotRun: []string{i18n.T("security.notrun.deps.notools", CategoryLabel(CategoryDeps))}}
 }
 

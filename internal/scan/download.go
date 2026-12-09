@@ -15,18 +15,11 @@ import (
 // pinFor is the pin lookup; tests replace it.
 var pinFor = toolget.PinFor
 
-// toolCategory is the category a downloaded tool serves, for its not-run line.
-var toolCategory = map[string]string{
-	"trivy":    security.CategoryDeps,
-	"gosec":    security.CategorySAST,
-	"hadolint": security.CategoryIaC,
-	"zizmor":   security.CategoryWorkflows,
-}
-
 // fetchNeeded downloads the pinned tools the security part would use and
 // cannot find. It announces them in log first. A tool that cannot be fetched
-// becomes a not-run line: the scan goes on without it.
-func fetchNeeded(ctx context.Context, repo gitx.Repo, o security.Options, fetch func(context.Context, string, io.Writer) (string, error), log io.Writer) (notRun []string) {
+// is returned with its error: the scan goes on without it, and the security
+// part reports it once, in each category it serves.
+func fetchNeeded(ctx context.Context, repo gitx.Repo, o security.Options, fetch func(context.Context, string, io.Writer) (string, error), log io.Writer) map[string]error {
 	var tools, labels []string
 	for _, tool := range security.Needs(ctx, repo, o) {
 		pin, asset, ok := pinFor(tool)
@@ -40,10 +33,11 @@ func fetchNeeded(ctx context.Context, repo gitx.Repo, o security.Options, fetch 
 		return nil
 	}
 	fmt.Fprintln(log, i18n.T("scan.download.plan", strings.Join(labels, ", ")))
+	failed := map[string]error{}
 	for _, tool := range tools {
 		if _, err := fetch(ctx, tool, log); err != nil {
-			notRun = append(notRun, i18n.T("security.notrun.tool", security.CategoryLabel(toolCategory[tool]), tool, err))
+			failed[tool] = err
 		}
 	}
-	return notRun
+	return failed
 }

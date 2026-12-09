@@ -2,9 +2,11 @@ package security
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -314,6 +316,28 @@ func TestIaCMissingTools(t *testing.T) {
 	}
 	if len(out.Findings) != 0 || len(out.Tools) != 0 {
 		t.Fatalf("out = %+v", out)
+	}
+}
+
+// A tool whose download failed is reported once, with the download error
+// instead of how to install it.
+func TestIaCFetchFailed(t *testing.T) {
+	i18n.Init("en")
+	dir := iacRepo(t)
+	look, _ := fakeBin(t, map[string]string{})
+	repo := gitx.Repo{Root: dir}
+	cut := errors.New("proxy cut the connection")
+	o := Options{LookPath: look, root: dir, FetchErrors: map[string]error{"hadolint": cut, "zizmor": cut}}
+	out := runIaC(context.Background(), repo, o)
+	w := runWorkflows(context.Background(), repo, o)
+	got := append(out.NotRun, w.NotRun...)
+	want := []string{
+		i18n.T("security.notrun.fetch", CategoryLabel(CategoryIaC), "hadolint", cut),
+		missingTool(Options{}, CategoryIaC, "trivy"),
+		i18n.T("security.notrun.fetch", CategoryLabel(CategoryWorkflows), "zizmor", cut),
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("not run = %q\nwant %q", got, want)
 	}
 }
 

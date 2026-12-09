@@ -93,6 +93,11 @@ func tail(b []byte) string {
 func toolJSON(ctx context.Context, o Options, category, name string, v any, args ...string) (string, bool) {
 	out, err := runTool(ctx, o, name, args...)
 	var te *ToolError
+	if errors.As(err, &te) && errors.Is(te.Err, errNotFound) {
+		if line, ok := fetchFailed(o, category, name); ok {
+			return line, false
+		}
+	}
 	if errors.As(err, &te) && (te.Timeout || errors.Is(te.Err, errNotFound)) {
 		return notRun(category, name, err), false
 	}
@@ -108,6 +113,16 @@ func toolJSON(ctx context.Context, o Options, category, name string, v any, args
 // notRun is the not-run line of a tool.
 func notRun(category, tool string, err error) string {
 	return i18n.T("security.notrun.tool", CategoryLabel(category), tool, err)
+}
+
+// fetchFailed is the not-run line of a tool whose download failed, and
+// whether it failed.
+func fetchFailed(o Options, category, tool string) (string, bool) {
+	err := o.FetchErrors[tool]
+	if err == nil {
+		return "", false
+	}
+	return i18n.T("security.notrun.fetch", CategoryLabel(category), tool, err), true
 }
 
 // hasTool reports whether name is found with o.LookPath.

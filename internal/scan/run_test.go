@@ -692,7 +692,10 @@ func TestRunFetchesNeededTools(t *testing.T) {
 
 func TestRunFetchFailureIsNotRun(t *testing.T) {
 	i18n.Init("en")
-	fakePins(t, map[string]toolget.Pin{"trivy": {Tool: "trivy", Version: "0.9"}})
+	fakePins(t, map[string]toolget.Pin{
+		"trivy": {Tool: "trivy", Version: "0.9"},
+		"gosec": {Tool: "gosec", Version: "2.0"},
+	})
 	dir := goRepo(t)
 	var log bytes.Buffer
 	o := fetchOptions(&log, func(context.Context, string, io.Writer) (string, error) {
@@ -703,14 +706,33 @@ func TestRunFetchFailureIsNotRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := false
+	// One line per tool and category, each carrying the fetch error: no
+	// "not installed" or "not found" line besides it.
+	count := map[string]int{}
 	for _, n := range res.Security.NotRun {
-		if strings.Contains(n, "trivy") && strings.Contains(n, "proxy cut the connection") {
-			found = true
+		low := strings.ToLower(n)
+		for _, tool := range []string{"trivy", "gosec"} {
+			if !strings.Contains(low, tool) {
+				continue
+			}
+			count[tool]++
+			if !strings.Contains(n, "proxy cut the connection") {
+				t.Errorf("%s line lacks the fetch error: %q", tool, n)
+			}
+			if strings.Contains(low, "not installed") || strings.Contains(low, "not found") {
+				t.Errorf("%s line says missing: %q", tool, n)
+			}
 		}
 	}
-	if !found {
-		t.Fatalf("not-run lacks the fetch error: %v", res.Security.NotRun)
+	// gosec serves one category; trivy serves dependencies and licenses here.
+	if count["gosec"] != 1 || count["trivy"] != 2 {
+		t.Fatalf("lines per tool = %v, want gosec 1, trivy 2: %v", count, res.Security.NotRun)
+	}
+	for _, cat := range []string{security.CategoryDeps, security.CategoryLicenses} {
+		want := i18n.T("security.notrun.fetch", security.CategoryLabel(cat), "trivy", "proxy cut the connection")
+		if !slices.Contains(res.Security.NotRun, want) {
+			t.Errorf("not-run lacks %q: %v", want, res.Security.NotRun)
+		}
 	}
 }
 

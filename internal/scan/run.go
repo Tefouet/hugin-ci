@@ -176,12 +176,10 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 
 	if withSecurity {
 		secOpts.ReportDir = reportDir(res.Project, dataDir, o.Out)
-		var fetchNotRun []string
 		if o.Fetch != nil {
-			fetchNotRun = fetchNeeded(ctx, repo, secOpts, o.Fetch, log)
+			secOpts.FetchErrors = fetchNeeded(ctx, repo, secOpts, o.Fetch, log)
 		}
 		sec := security.Run(ctx, repo, secOpts)
-		sec.NotRun = append(sec.NotRun, fetchNotRun...)
 		sec.New, sec.Fixed, sec.Unchecked = security.Compare(previousSecurity(store, res.Project), &sec)
 		res.Security = &sec
 	}

@@ -26,7 +26,11 @@ var installLookPath = exec.LookPath
 
 // missingTool is the not-run line of a tool that applies but is not
 // installed, with how to get it (a pinned download, an installer or its site).
-func missingTool(category, tool string) string {
+// A tool whose download failed gets the download error instead.
+func missingTool(o Options, category, tool string) string {
+	if line, ok := fetchFailed(o, category, tool); ok {
+		return line
+	}
 	return i18n.T("security.notrun.missing", CategoryLabel(category), tool, quality.InstallHint(tool, "", installLookPath))
 }
 
@@ -118,7 +122,7 @@ func isKubernetesYAML(file string) bool {
 
 func runHadolint(ctx context.Context, o Options, dockerfiles []string) Output {
 	if !hasTool(o, "hadolint") {
-		return Output{NotRun: []string{missingTool(CategoryIaC, "hadolint")}}
+		return Output{NotRun: []string{missingTool(o, CategoryIaC, "hadolint")}}
 	}
 	tool := ToolRun{Name: "hadolint", Category: CategoryIaC}
 	var raw json.RawMessage
@@ -150,7 +154,7 @@ func trivyConfigArgs(o Options) []string {
 
 func runTrivyConfig(ctx context.Context, o Options) Output {
 	if !hasTool(o, "trivy") {
-		return Output{NotRun: []string{missingTool(CategoryIaC, "trivy")}}
+		return Output{NotRun: []string{missingTool(o, CategoryIaC, "trivy")}}
 	}
 	tool := ToolRun{Name: "trivy", Category: CategoryIaC}
 	var raw json.RawMessage
@@ -172,7 +176,7 @@ func runWorkflows(ctx context.Context, _ gitx.Repo, o Options) Output {
 		return Output{}
 	}
 	if !hasTool(o, "zizmor") {
-		return Output{NotRun: []string{missingTool(CategoryWorkflows, "zizmor")}}
+		return Output{NotRun: []string{missingTool(o, CategoryWorkflows, "zizmor")}}
 	}
 	tool := ToolRun{Name: "zizmor", Category: CategoryWorkflows}
 	var raw json.RawMessage

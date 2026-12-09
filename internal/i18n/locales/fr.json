@@ -781,6 +781,7 @@
   "security.status.accepted_risk": "risque accepté",
   "security.notrun.category": "%s : non examiné : %s",
   "security.notrun.tool": "%s : %s non exécuté : %v",
+  "security.notrun.fetch": "%s : %s non exécuté : le téléchargement a échoué : %v",
   "security.tool.builtin": "%s (intégré)",
   "security.secrets.history": "Secret dans l'historique Git : le révoquer, supprimer le fichier ne suffit pas",
   "security.secrets.present": "Secret encore présent dans l'arbre de travail : le révoquer et le retirer",
