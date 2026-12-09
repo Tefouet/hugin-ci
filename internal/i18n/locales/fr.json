@@ -719,5 +719,6 @@
   "security.html.mapping.zizmor": "zizmor : sa propre gravité, informational donnant info.",
   "security.html.mapping.secrets": "Secrets : critique s'il est encore dans l'arbre de travail, élevée s'il n'est que dans l'historique (à changer quand même).",
   "security.html.mapping.licenses": "Licences : info, ou moyenne si listée dans security.licenses.deny.",
-  "security.notrun.deps.notools": "%s : non examiné : ni osv-scanner ni Trivy n'est installé ; installez l'un des deux"
+  "security.notrun.deps.notools": "%s : non examiné : ni osv-scanner ni Trivy n'est installé ; installez l'un des deux",
+  "security.notrun.semgrep.norules": "%s : %s non exécuté : le projet n'a pas ses propres règles (.semgrep.yml, .semgrep.yaml ou un dossier .semgrep), et les règles du registre demandent le réseau"
 }
