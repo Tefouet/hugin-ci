@@ -11,9 +11,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func sum(b []byte) string {
@@ -106,19 +108,22 @@ func (memAddr) String() string  { return "127.0.0.1:443" }
 // serveFiles starts a TLS server answering each path in files with its body
 // (404 otherwise) and returns its URL and a client that reaches it.
 func serveFiles(t *testing.T, files map[string][]byte) (string, *http.Client) {
+	return serveHandler(t, func(w http.ResponseWriter, r *http.Request) {
+		b, ok := files[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(b)
+	})
+}
+
+// serveHandler starts a TLS server answering with h and returns its URL and
+// a client that reaches it.
+func serveHandler(t *testing.T, h http.HandlerFunc) (string, *http.Client) {
 	t.Helper()
 	ml := newMemListener()
-	srv := &httptest.Server{
-		Listener: ml,
-		Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			b, ok := files[r.URL.Path]
-			if !ok {
-				http.NotFound(w, r)
-				return
-			}
-			_, _ = w.Write(b)
-		})},
-	}
+	srv := &httptest.Server{Listener: ml, Config: &http.Server{Handler: h}}
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
 	c := srv.Client()
@@ -289,5 +294,156 @@ func TestBuildRejectsMissingEntry(t *testing.T) {
 	}}
 	if pins, _, err := build(context.Background(), c, src); err == nil || pins != nil {
 		t.Fatalf("want error and nil pins, got %v %+v", err, pins)
+	}
+}
+
+// noBackoff removes the retry delays and captures the retry log.
+func noBackoff(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	oldB, oldW := backoff, logw
+	backoff = []time.Duration{0, 0}
+	var buf bytes.Buffer
+	logw = &buf
+	t.Cleanup(func() { backoff, logw = oldB, oldW })
+	return &buf
+}
+
+// countingServer serves files, counts requests per path, and lets fail
+// answer a request first (returning true when it did).
+func countingServer(t *testing.T, files map[string][]byte, fail func(w http.ResponseWriter, r *http.Request, n int) bool) (string, *http.Client, func(string) int) {
+	t.Helper()
+	var mu sync.Mutex
+	counts := map[string]int{}
+	url, c := serveHandler(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		counts[r.URL.Path]++
+		n := counts[r.URL.Path]
+		mu.Unlock()
+		if fail != nil && fail(w, r, n) {
+			return
+		}
+		b, ok := files[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(b)))
+		_, _ = w.Write(b)
+	})
+	return url, c, func(p string) int {
+		mu.Lock()
+		defer mu.Unlock()
+		return counts[p]
+	}
+}
+
+func oneAsset(url string) []source {
+	return []source{{
+		Tool: "tool", Version: "1", License: "MIT", Checksums: url + "/checksums.txt",
+		Assets: map[string]sourceAsset{"linux/amd64": {URL: url + "/a.tar.gz", Format: "tar.gz", Binary: "tool"}},
+	}}
+}
+
+func TestBuildRetriesNetworkErrors(t *testing.T) {
+	arc := tarGz(t, "tool", []byte("bin"))
+	files := map[string][]byte{"/a.tar.gz": arc, "/checksums.txt": []byte(sum(arc) + "  a.tar.gz\n")}
+	cases := map[string]func(w http.ResponseWriter, r *http.Request, n int) bool{
+		"503": func(w http.ResponseWriter, r *http.Request, n int) bool {
+			if r.URL.Path == "/a.tar.gz" && n == 1 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return true
+			}
+			return false
+		},
+		"429 on checksums": func(w http.ResponseWriter, r *http.Request, n int) bool {
+			if r.URL.Path == "/checksums.txt" && n == 1 {
+				w.WriteHeader(http.StatusTooManyRequests)
+				return true
+			}
+			return false
+		},
+		"connection cut mid-body": func(w http.ResponseWriter, r *http.Request, n int) bool {
+			if r.URL.Path == "/a.tar.gz" && n == 1 {
+				w.Header().Set("Content-Length", strconv.Itoa(len(arc)))
+				_, _ = w.Write(arc[:len(arc)/2])
+				w.(http.Flusher).Flush()
+				conn, _, err := w.(http.Hijacker).Hijack()
+				if err == nil {
+					_ = conn.Close()
+				}
+				return true
+			}
+			return false
+		},
+	}
+	for name, fail := range cases {
+		t.Run(name, func(t *testing.T) {
+			log := noBackoff(t)
+			url, c, count := countingServer(t, files, fail)
+			pins, _, err := build(context.Background(), c, oneAsset(url))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(pins) != 1 || pins[0].Assets["linux/amd64"].SHA256 != sum(arc) {
+				t.Fatalf("pins = %+v", pins)
+			}
+			if got := count("/a.tar.gz") + count("/checksums.txt"); got != 3 {
+				t.Errorf("requests = %d, want 3 (one retried)", got)
+			}
+			if !strings.Contains(log.String(), "tool linux/amd64") || !strings.Contains(log.String(), "attempt 1") {
+				t.Errorf("retry log = %q", log.String())
+			}
+		})
+	}
+}
+
+func TestBuildGivesUpAfterThreeAttempts(t *testing.T) {
+	noBackoff(t)
+	arc := tarGz(t, "tool", []byte("bin"))
+	files := map[string][]byte{"/a.tar.gz": arc, "/checksums.txt": []byte(sum(arc) + "  a.tar.gz\n")}
+	url, c, count := countingServer(t, files, func(w http.ResponseWriter, r *http.Request, n int) bool {
+		if r.URL.Path == "/a.tar.gz" {
+			w.WriteHeader(http.StatusBadGateway)
+			return true
+		}
+		return false
+	})
+	if pins, _, err := build(context.Background(), c, oneAsset(url)); err == nil || pins != nil {
+		t.Fatalf("want error and nil pins, got %v %+v", err, pins)
+	}
+	if got := count("/a.tar.gz"); got != 3 {
+		t.Errorf("requests = %d, want 3", got)
+	}
+}
+
+func TestBuildNoRetryOnMismatch(t *testing.T) {
+	log := noBackoff(t)
+	arc := tarGz(t, "tool", []byte("bin"))
+	files := map[string][]byte{"/a.tar.gz": arc, "/checksums.txt": []byte(sum([]byte("other")) + "  a.tar.gz\n")}
+	url, c, count := countingServer(t, files, nil)
+	if pins, _, err := build(context.Background(), c, oneAsset(url)); err == nil || pins != nil {
+		t.Fatalf("want error and nil pins, got %v %+v", err, pins)
+	}
+	if got := count("/a.tar.gz"); got != 1 {
+		t.Errorf("requests = %d, want 1", got)
+	}
+	if log.Len() != 0 {
+		t.Errorf("unexpected retry log %q", log.String())
+	}
+}
+
+func TestBuildNoRetryOn404(t *testing.T) {
+	log := noBackoff(t)
+	arc := tarGz(t, "tool", []byte("bin"))
+	files := map[string][]byte{"/checksums.txt": []byte(sum(arc) + "  a.tar.gz\n")} // asset missing
+	url, c, count := countingServer(t, files, nil)
+	if pins, _, err := build(context.Background(), c, oneAsset(url)); err == nil || pins != nil {
+		t.Fatalf("want error and nil pins, got %v %+v", err, pins)
+	}
+	if got := count("/a.tar.gz"); got != 1 {
+		t.Errorf("requests = %d, want 1", got)
+	}
+	if log.Len() != 0 {
+		t.Errorf("unexpected retry log %q", log.String())
 	}
 }

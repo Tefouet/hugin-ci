@@ -13,12 +13,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path"
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -91,7 +93,7 @@ func build(ctx context.Context, c *http.Client, src []source) ([]toolget.Pin, []
 			sumURL := strings.ReplaceAll(strings.ReplaceAll(s.Checksums, "{version}", s.Version), "{asset}", name)
 			sums, ok := sumFiles[sumURL]
 			if !ok {
-				data, err := get(ctx, c, sumURL)
+				data, err := get(ctx, c, s.Tool+" "+plat+" checksums", sumURL)
 				switch {
 				case errors.Is(err, errNotFound):
 					sums = map[string]string{}
@@ -110,7 +112,7 @@ func build(ctx context.Context, c *http.Client, src []source) ([]toolget.Pin, []
 				warnings = append(warnings, fmt.Sprintf("%s %s %s: no published checksum for %s, left out", s.Tool, s.Version, plat, name))
 				continue
 			}
-			a, err := fetchAsset(ctx, c, url, sa, want)
+			a, err := fetchAsset(ctx, c, s.Tool+" "+plat, url, sa, want)
 			if err != nil {
 				return nil, nil, fmt.Errorf("%s %s: %w", s.Tool, plat, err)
 			}
@@ -127,8 +129,9 @@ func build(ctx context.Context, c *http.Client, src []source) ([]toolget.Pin, []
 }
 
 // fetchAsset downloads url to a temporary file, checks it against want and
-// hashes the extracted binary with toolget.Extract.
-func fetchAsset(ctx context.Context, c *http.Client, url string, sa sourceAsset, want string) (toolget.Asset, error) {
+// hashes the extracted binary with toolget.Extract. Network faults are
+// retried; a checksum mismatch is not.
+func fetchAsset(ctx context.Context, c *http.Client, label, url string, sa sourceAsset, want string) (toolget.Asset, error) {
 	switch sa.Format {
 	case "tar.gz", "zip", "raw":
 	default:
@@ -144,27 +147,42 @@ func fetchAsset(ctx context.Context, c *http.Client, url string, sa sourceAsset,
 	defer os.Remove(f.Name())
 	defer f.Close()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	var n int64
+	var got string
+	err = withRetry(ctx, label, func() error {
+		if err := f.Truncate(0); err != nil {
+			return err
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return err
+		}
+		resp, err := c.Do(req)
+		if err != nil {
+			return transient(err)
+		}
+		defer resp.Body.Close()
+		if err := checkStatus(url, resp); err != nil {
+			return err
+		}
+		h := sha256.New()
+		n, err = io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, maxSize+1))
+		if err != nil {
+			return transient(fmt.Errorf("%s: %w", url, err))
+		}
+		got = hex.EncodeToString(h.Sum(nil))
+		return nil
+	})
 	if err != nil {
 		return toolget.Asset{}, err
-	}
-	resp, err := c.Do(req)
-	if err != nil {
-		return toolget.Asset{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return toolget.Asset{}, fmt.Errorf("%s: %s", url, resp.Status)
-	}
-	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, maxSize+1))
-	if err != nil {
-		return toolget.Asset{}, fmt.Errorf("%s: %w", url, err)
 	}
 	if n > maxSize {
 		return toolget.Asset{}, fmt.Errorf("%s: larger than %d bytes", url, maxSize)
 	}
-	if got := hex.EncodeToString(h.Sum(nil)); got != want {
+	if got != want {
 		return toolget.Asset{}, fmt.Errorf("%s: SHA-256 %s does not match the published %s", url, got, want)
 	}
 	if err := f.Close(); err != nil {
@@ -186,24 +204,84 @@ func fetchAsset(ctx context.Context, c *http.Client, url string, sa sourceAsset,
 
 var errNotFound = errors.New("not found")
 
-// get reads a small file (a checksum list); a 404 is errNotFound.
-func get(ctx context.Context, c *http.Client, url string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
+// Test hooks: the delays before the 2nd and 3rd attempts, and where retries
+// are reported.
+var (
+	backoff           = []time.Duration{2 * time.Second, 5 * time.Second}
+	logw    io.Writer = os.Stderr
+)
+
+// transientError marks a failure worth another attempt: a cut or reset
+// connection, a timeout, or an HTTP 5xx/429.
+type transientError struct{ err error }
+
+func (e *transientError) Error() string { return e.err.Error() }
+func (e *transientError) Unwrap() error { return e.err }
+
+// transient marks err as transient when it is a network fault.
+func transient(err error) error {
+	var ne net.Error
+	if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) ||
+		(errors.As(err, &ne) && ne.Timeout()) {
+		return &transientError{err}
 	}
-	resp, err := c.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
+	return err
+}
+
+// checkStatus maps a non-200 answer to an error: errNotFound for 404,
+// transient for 5xx and 429, permanent otherwise.
+func checkStatus(url string, resp *http.Response) error {
 	switch {
+	case resp.StatusCode == http.StatusOK:
+		return nil
 	case resp.StatusCode == http.StatusNotFound:
-		return nil, fmt.Errorf("%s: %w", url, errNotFound)
-	case resp.StatusCode != http.StatusOK:
-		return nil, fmt.Errorf("%s: %s", url, resp.Status)
+		return fmt.Errorf("%s: %w", url, errNotFound)
+	case resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests:
+		return &transientError{fmt.Errorf("%s: %s", url, resp.Status)}
+	default:
+		return fmt.Errorf("%s: %s", url, resp.Status)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+}
+
+// withRetry runs op up to len(backoff)+1 times, again only after a
+// transient error, and reports each retry on logw.
+func withRetry(ctx context.Context, label string, op func() error) error {
+	for attempt := 1; ; attempt++ {
+		err := op()
+		var te *transientError
+		if err == nil || !errors.As(err, &te) || ctx.Err() != nil || attempt > len(backoff) {
+			return err
+		}
+		fmt.Fprintf(logw, "retry: %s: attempt %d failed: %v\n", label, attempt, err)
+		select {
+		case <-time.After(backoff[attempt-1]):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// get reads a small file (a checksum list); a 404 is errNotFound.
+func get(ctx context.Context, c *http.Client, label, url string) ([]byte, error) {
+	var data []byte
+	err := withRetry(ctx, label, func() error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return err
+		}
+		resp, err := c.Do(req)
+		if err != nil {
+			return transient(err)
+		}
+		defer resp.Body.Close()
+		if err := checkStatus(url, resp); err != nil {
+			return err
+		}
+		data, err = io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		return transient(err)
+	})
+	return data, err
 }
 
 func sortedKeys[V any](m map[string]V) []string {
