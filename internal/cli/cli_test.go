@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/notify"
 	"github.com/Tefouet/hugin-ci/internal/record"
 	"github.com/Tefouet/hugin-ci/internal/scan"
+	"github.com/Tefouet/hugin-ci/internal/security"
 	"github.com/Tefouet/hugin-ci/internal/testutil"
 )
 
@@ -604,5 +606,98 @@ func TestScanSummaryFlaky(t *testing.T) {
 	writeScanSummary(&out, scan.Result{Flaky: []record.FlakyTest{{TestID: "TestA"}}}, 10, "report.html")
 	if !strings.Contains(out.String(), "Flaky tests: 1\n") {
 		t.Errorf("summary missing flaky count: %s", &out)
+	}
+}
+
+func TestScanCmdSecurityFlagsExclusive(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	isolate(t)
+	chdir(t, dir)
+	r := runCLI(t, "", "scan", "--security", "--no-security")
+	if r.code != 1 || !strings.Contains(r.stderr, "--security") {
+		t.Fatalf("code %d, stderr %q", r.code, r.stderr)
+	}
+}
+
+// hideSecurityTools keeps the real security tools of the machine out of a
+// CLI test: they would download databases or scan for real.
+func hideSecurityTools(t *testing.T) {
+	t.Helper()
+	old := scanLookPath
+	scanLookPath = func(name string) (string, error) {
+		switch name {
+		case "osv-scanner", "trivy", "gosec", "bandit", "semgrep", "opengrep", "hadolint", "zizmor":
+			return "", exec.ErrNotFound
+		}
+		return old(name)
+	}
+	t.Cleanup(func() { scanLookPath = old })
+}
+
+func TestScanCmdSecurity(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	isolate(t)
+	hideSecurityTools(t)
+	testutil.Commit(t, dir, map[string]string{"go.mod": "module example.com/a\n\ngo 1.22\n", "a.go": "package a\n"})
+	chdir(t, dir)
+	out := t.TempDir()
+	r := runCLI(t, "", "scan", "--security", "--out", out)
+	if r.code != 0 {
+		t.Fatalf("code %d\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+	for _, want := range []string{"osv-scanner", i18n.T("scan.summary.security.new", 0)} {
+		if !strings.Contains(r.stdout, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, r.stdout)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(out, "report.json"))
+	if err != nil || !strings.Contains(string(b), `"security"`) {
+		t.Fatalf("report.json lacks security: %v\n%s", err, b)
+	}
+
+	// scan.security: true in the config, --no-security overrides it.
+	testutil.Commit(t, dir, map[string]string{".hugin-ci.yml": "scan: {security: true}\n"})
+	out = t.TempDir()
+	if r := runCLI(t, "", "scan", "--no-security", "--out", out); r.code != 0 {
+		t.Fatalf("code %d\n%s", r.code, r.stderr)
+	}
+	b, _ = os.ReadFile(filepath.Join(out, "report.json"))
+	if strings.Contains(string(b), `"security"`) {
+		t.Fatal("--no-security must leave the security part out")
+	}
+	out = t.TempDir()
+	if r := runCLI(t, "", "scan", "--out", out); r.code != 0 {
+		t.Fatalf("code %d\n%s", r.code, r.stderr)
+	}
+	b, _ = os.ReadFile(filepath.Join(out, "report.json"))
+	if !strings.Contains(string(b), `"security"`) {
+		t.Fatal("scan.security: true must include the security part")
+	}
+}
+
+func TestScanSummarySecurity(t *testing.T) {
+	i18n.Init("en")
+	var out bytes.Buffer
+	sec := &security.Result{Counts: map[security.Severity]int{security.Critical: 2, security.High: 0, security.Low: 1}, New: 1, Fixed: 3, Unchecked: 2}
+	writeScanSummary(&out, scan.Result{Profile: "quick", Security: sec}, 10, "report.html")
+	s := out.String()
+	for _, want := range []string{
+		i18n.T("scan.summary.security.severity", i18n.T("security.severity.critical"), 2),
+		i18n.T("scan.summary.security.severity", i18n.T("security.severity.low"), 1),
+		i18n.T("scan.summary.security.new", 1),
+		i18n.T("scan.summary.security.fixed", 3),
+		i18n.T("scan.summary.security.unchecked", 2),
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("summary lacks %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, i18n.T("security.severity.high")+":") {
+		t.Errorf("summary lists a zero severity:\n%s", s)
+	}
+	out.Reset()
+	writeScanSummary(&out, scan.Result{Profile: "quick", Security: &security.Result{Counts: map[security.Severity]int{}}}, 10, "report.html")
+	if strings.Contains(out.String(), i18n.T("scan.summary.security.unchecked", 0)) {
+		t.Errorf("summary lists zero unchecked findings:\n%s", out.String())
 	}
 }

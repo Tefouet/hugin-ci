@@ -2,8 +2,8 @@ import * as App from "../bindings/github.com/Tefouet/hugin-ci/desktop/app";
 import type { ProjectView } from "../bindings/github.com/Tefouet/hugin-ci/desktop/models";
 import type { Criterion, Details, Finding, ScanView, Section, Series } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
 import { marks, segments, timeRange } from "./chart";
-import { commandRow } from "./copy";
 import { exitText, launchLabel, t } from "./i18n";
+import { installRow, installTool } from "./install";
 import { type Message, gapMessage, langName, location, matches, trendKey, wantsFullProfile } from "./quality-model";
 import { button, cardHead, el, empty, errorText, iconButton, notice, pageHead, projectOptions, segmented, toast } from "./ui";
 
@@ -183,12 +183,7 @@ function criterionRow(scan: ScanView, details: Details, criterion: Criterion, fi
   let offerFull = false;
   for (const gap of criterion.Gaps) {
     item.append(el("p", "criterion-gap", say(gapMessage(criterion.Name, gap, scan.Profile))));
-    if (gap.Install) {
-      const row = commandRow(t("app.quality.install"), gap.Install);
-      const install: HTMLButtonElement = button(t("app.quality.installnow"), () => fixes.install(gap.Tool, install), "quiet");
-      row.append(install);
-      item.append(row);
-    }
+    if (gap.Install) item.append(installRow(gap.Install, trigger => fixes.install(gap.Tool, trigger)));
     if (wantsFullProfile(gap, scan.Profile)) offerFull = true;
   }
   if (!criterion.Measured && details.GapsKnown && !criterion.Gaps.length) {
@@ -360,7 +355,7 @@ export function qualityView(panel: HTMLElement) {
     if (scan.Details) {
       const fixes = {
         chooseFull: () => void chooseProfile("full"),
-        install: (tool: string, trigger: HTMLButtonElement) => void installTool(tool, trigger),
+        install,
       };
       cards.push(criteria(scan, scan.Details, fixes), findings(root, scan.Details, findingState));
     } else {
@@ -458,22 +453,13 @@ export function qualityView(panel: HTMLElement) {
     }
   }
 
-  // Installs a tool the scan missed; the next scan measures it.
-  async function installTool(tool: string, trigger: HTMLButtonElement) {
-    if (!project || trigger.disabled) return;
+  function install(tool: string, trigger: HTMLButtonElement) {
+    if (!project) return;
     const root = project.Root;
-    trigger.disabled = true;
-    trigger.textContent = t("app.quality.installing");
-    message.textContent = "";
-    try {
-      await App.InstallTool(root, tool);
-      toast(t("app.quality.installed", tool), "good");
-      trigger.replaceWith(button(t("app.quality.rescan"), () => void runScan(), "quiet"));
-    } catch (error) {
-      if (project?.Root === root) message.textContent = errorText(error);
-      trigger.disabled = false;
-      trigger.textContent = t("app.quality.installnow");
-    }
+    void installTool(root, tool, trigger, {
+      report: text => { if (project?.Root === root) message.textContent = text; },
+      rescan: () => void runScan(),
+    });
   }
 
   async function openReport() {

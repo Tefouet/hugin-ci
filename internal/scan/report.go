@@ -12,6 +12,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/quality"
 	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/security"
 )
 
 //go:embed report.html.tmpl
@@ -64,6 +65,7 @@ type Result struct {
 	Outdated    []Outdated
 	NotRun      []string
 	Gaps        []Gap
+	Security    *security.Result // nil when the scan did not include it
 }
 
 type jsonPart struct {
@@ -174,6 +176,7 @@ type jsonResult struct {
 	Outdated    []jsonOutdated   `json:"outdated"`
 	NotRun      []string         `json:"not_run"`
 	Gaps        []Gap            `json:"gaps"`
+	Security    *security.Result `json:"security,omitempty"`
 }
 
 func statusString(s checks.Status) string {
@@ -199,6 +202,7 @@ func (r Result) toJSON() jsonResult {
 		Todos:    append([]FileCount{}, r.Todos...),
 		NotRun:   append([]string{}, r.NotRun...),
 		Gaps:     append([]Gap{}, r.Gaps...),
+		Security: r.Security,
 	}
 	for _, p := range r.Parts {
 		j.Parts = append(j.Parts, jsonPart{p.Name, p.Weight, p.Value, append([]string{}, p.Langs...)})
@@ -230,7 +234,8 @@ func (r Result) toJSON() jsonResult {
 	return j
 }
 
-// WriteJSON writes the scan as indented JSON (schema 1). Slices are never null.
+// WriteJSON writes the scan as indented JSON (schema 2: schema 1 plus the
+// optional security object; readers accept both). Slices are never null.
 func WriteJSON(w io.Writer, r Result) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
@@ -255,9 +260,14 @@ func WriteHTML(w io.Writer, r Result) error {
 		"status": func(s checks.Status) string {
 			return i18n.T("scan.html.status." + statusString(s))
 		},
-		"failed":  func(s checks.Status) bool { return s == checks.Failed },
-		"part":    partLabel,
-		"formula": func(n string) string { return i18n.T("scan.html.formula." + n) },
+		"failed":      func(s checks.Status) bool { return s == checks.Failed },
+		"sevs":        func() []security.Severity { return security.Severities },
+		"sev":         security.SeverityLabel,
+		"rank":        func(s security.Severity) int { return s.Rank() },
+		"cat":         security.CategoryLabel,
+		"notExamined": notExamined,
+		"part":        partLabel,
+		"formula":     func(n string) string { return i18n.T("scan.html.formula." + n) },
 		"langs": func(l []string) string {
 			s := ""
 			for i, x := range l {
@@ -273,4 +283,22 @@ func WriteHTML(w io.Writer, r Result) error {
 		return err
 	}
 	return tm.Execute(w, htmlData{Result: r, Lang: i18n.Lang()})
+}
+
+// notExamined lists, translated, the categories where no tool ran: they were
+// not examined, which is not the same as clean.
+func notExamined(r *security.Result) []string {
+	ran := map[string]bool{}
+	for _, t := range r.Tools {
+		if t.Ran {
+			ran[t.Category] = true
+		}
+	}
+	var out []string
+	for _, c := range security.Categories {
+		if !ran[c] {
+			out = append(out, security.CategoryLabel(c))
+		}
+	}
+	return out
 }

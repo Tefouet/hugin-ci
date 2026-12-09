@@ -25,6 +25,9 @@ type Settings struct {
 	// Profiles holds, per project root, the scan profile the window runs;
 	// no entry keeps the project's scan.profile.
 	Profiles map[string]string `json:"profiles,omitempty"`
+	// Security holds, per project root, whether the window's scans include
+	// the security part; only true is stored.
+	Security map[string]bool `json:"security,omitempty"`
 }
 
 // ScanProfiles are the profiles a scan accepts; "" keeps scan.profile.
@@ -192,6 +195,7 @@ func (p *Projects) Remove(root string) error {
 	}
 	delete(s.Runners, root)
 	delete(s.Profiles, root)
+	delete(s.Security, root)
 	return p.save(s)
 }
 
@@ -227,6 +231,40 @@ func (p *Projects) SetScanProfile(root, profile string) error {
 			s.Profiles = map[string]string{}
 		}
 		s.Profiles[root] = profile
+	}
+	return p.save(s)
+}
+
+// ScanSecurity tells whether the window's scans of a project include the
+// security part.
+func (p *Projects) ScanSecurity(root string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, _ := p.read()
+	return s.Security[root]
+}
+
+// SetScanSecurity turns the security part of a known project's scans on or off.
+func (p *Projects) SetScanSecurity(root string, on bool) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, err := p.read()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(s.Projects, root) {
+		return errors.New(i18n.T("app.err.unknownproject"))
+	}
+	if s.Security[root] == on {
+		return nil
+	}
+	if on {
+		if s.Security == nil {
+			s.Security = map[string]bool{}
+		}
+		s.Security[root] = true
+	} else {
+		delete(s.Security, root)
 	}
 	return p.save(s)
 }

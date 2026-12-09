@@ -1,0 +1,16 @@
+rules:
+  - id: python-eval
+    languages: [python]
+    severity: ERROR
+    message: Avoid eval on untrusted input
+    pattern: eval(...)
+  - id: go-exec-command
+    languages: [go]
+    severity: WARNING
+    message: Command built from a variable
+    pattern: exec.Command($X, ...)
+  - id: todo-print
+    languages: [python]
+    severity: INFO
+    message: Debug print left in the code
+    pattern: print(...)

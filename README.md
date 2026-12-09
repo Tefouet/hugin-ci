@@ -166,6 +166,12 @@ vulture if they are missing from PATH (with pipx, or uv when only uv is
 installed; deadcode only when Go is). knip belongs to each project: the
 command prints the line to add it with the project's package manager. In the
 app, the Quality screen has an Install button next to each missing tool.
+The security tools follow the same rules: `doctor` suggests those that apply
+(gosec for Go, bandit for Python, hadolint for a Dockerfile, zizmor for
+workflows, osv-scanner or Trivy for a lockfile), and `install --tools`
+installs them after the quality tools: gosec and osv-scanner with
+`go install`, bandit and semgrep with pipx or uv, Trivy, hadolint and zizmor
+with Homebrew (without brew, it prints each tool's site).
 
 **"Not run" and `strict`.** A missing tool or report (no lizard for a Python
 file, no coverage report, a budget glob that matches nothing) sets that
@@ -508,7 +514,7 @@ been verified.
 
 | Command | Role |
 |---|---|
-| `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback] [--tools]` | Install the hooks; `--tools` also installs the missing quality tools |
+| `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback] [--tools]` | Install the hooks; `--tools` also installs the missing quality and security tools |
 | `uninstall [--repo]` | Remove the hooks |
 | `doctor` | Check Git, the installed hooks, `core.hooksPath` conflicts, the tools each language needs and the optional quality tools; say what to fix |
 | `act <file> [--event EVENT]` | Run a local workflow and record its jobs |

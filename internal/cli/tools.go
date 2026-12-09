@@ -16,21 +16,29 @@ import (
 // toolLookPath finds the quality tools and their installers; tests replace it.
 var toolLookPath = exec.LookPath
 
-// installTools installs the optional quality tools missing from PATH:
-// lizard, deadcode (when Go is installed) and vulture. It prints each command
-// before running it, keeps going after a failure and reports one at the end.
-// knip belongs to each project: it is only suggested, for the current one.
+// installTools installs the optional quality tools missing from PATH
+// (lizard, deadcode and vulture), then the security tools (gosec,
+// osv-scanner, bandit, semgrep, trivy, hadolint and zizmor). Go-installed
+// tools are skipped without Go, Homebrew tools without brew. It prints each
+// command before running it, keeps going after a failure and reports one at
+// the end. knip belongs to each project: it is only suggested, for the
+// current one.
 func installTools(ctx context.Context, out io.Writer) error {
 	failed := false
 	ran := 0
-	for _, tool := range quality.GlobalTools {
+	tools := append(append([]string{}, quality.GlobalTools...), quality.SecurityTools...)
+	for _, tool := range tools {
 		if _, err := toolLookPath(tool); err == nil {
 			continue
 		}
-		cmd, _ := quality.InstallCommand(tool, "", toolLookPath)
+		cmd, ok := quality.InstallCommand(tool, "", toolLookPath)
+		if !ok {
+			fmt.Fprintln(out, i18n.T("install.tools.nobrew", tool, quality.ToolSite(tool)))
+			continue
+		}
 		if _, err := toolLookPath(cmd.Args[0]); err != nil {
-			if tool == "deadcode" {
-				fmt.Fprintln(out, i18n.T("install.tools.nogo"))
+			if quality.GoInstalled(tool) {
+				fmt.Fprintln(out, i18n.T("install.tools.nogo", tool))
 				continue
 			}
 			fmt.Fprintln(out, i18n.T("install.tools.noinstaller", tool))
@@ -82,13 +90,19 @@ func suggestKnip(ctx context.Context, out io.Writer) {
 }
 
 // toolDir names the directory a tool is installed into: go install's for
-// deadcode (GOBIN, else ~/go/bin), pipx's and uv's for the others.
+// deadcode, gosec and osv-scanner (GOBIN, else ~/go/bin), brew's own for the
+// Homebrew tools, pipx's and uv's for the others.
 func toolDir(tool string) string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = "~"
 	}
-	if tool == "deadcode" {
+	if quality.BrewInstalled(tool) {
+		if brew, err := toolLookPath("brew"); err == nil {
+			return filepath.Dir(brew)
+		}
+	}
+	if quality.GoInstalled(tool) {
 		if gobin := os.Getenv("GOBIN"); gobin != "" {
 			return gobin
 		}

@@ -268,3 +268,91 @@ func TestDoctorActInfo(t *testing.T) {
 		t.Fatalf("act installation hint: %v", items)
 	}
 }
+
+// securitySuggestions runs doctor on a repository holding files, with PATH
+// holding git and the given fake tools, and returns the security tool
+// suggestions by tool, with their fix.
+func securitySuggestions(t *testing.T, files map[string]string, tools ...string) map[string]string {
+	t.Helper()
+	repo := testutil.NewRepo(t)
+	onlyGitOnPath(t)
+	bin := filepath.SplitList(os.Getenv("PATH"))[0]
+	for _, tool := range tools {
+		if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testutil.Write(t, repo, files)
+	testutil.Git(t, repo, "add", "-A")
+	out := map[string]string{}
+	for _, d := range Diagnose(ctx, repo, filepath.Join(t.TempDir(), "data")) {
+		if d.Level != Info {
+			continue
+		}
+		for _, tool := range []string{"gosec", "osv-scanner", "bandit", "semgrep", "trivy", "hadolint", "zizmor"} {
+			if strings.HasPrefix(d.Message, tool+":") {
+				if !strings.Contains(d.Message, "security scan") {
+					t.Errorf("%s: the line says what the tool enables: %q", tool, d.Message)
+				}
+				out[tool] = d.Fix
+			}
+		}
+	}
+	return out
+}
+
+func TestSecurityToolSuggestionsFollowTheRepository(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinked git")
+	}
+	keys := func(m map[string]string) string {
+		var ks []string
+		for _, tool := range []string{"gosec", "osv-scanner", "bandit", "semgrep", "trivy", "hadolint", "zizmor"} {
+			if _, ok := m[tool]; ok {
+				ks = append(ks, tool)
+			}
+		}
+		return strings.Join(ks, " ")
+	}
+	cases := []struct {
+		name  string
+		files map[string]string
+		tools []string
+		want  string
+	}{
+		{"empty", map[string]string{"README.md": "x\n"}, nil, ""},
+		{"go", map[string]string{"go.mod": "module x\n", "go.sum": "x\n"}, nil, "gosec osv-scanner trivy"},
+		{"python", map[string]string{"main.py": "x = 1\n", "requirements-dev.txt": "x\n"}, nil, "osv-scanner bandit trivy"},
+		{"dockerfile", map[string]string{"Dockerfile": "FROM scratch\n"}, nil, "trivy hadolint"},
+		{"workflows", map[string]string{".github/workflows/ci.yml": "on: push\n"}, nil, "zizmor"},
+		{"lockfile with trivy", map[string]string{"yarn.lock": "x\n"}, []string{"trivy"}, ""},
+		{"installed", map[string]string{"Dockerfile": "FROM scratch\n"}, []string{"hadolint", "trivy"}, ""},
+		// Security suggestions do not depend on the quality gate.
+		{"quality off", map[string]string{"go.mod": "module x\n", ".hugin-ci.yml": "disable: [quality]\n"}, nil, "gosec"},
+	}
+	for _, c := range cases {
+		got := securitySuggestions(t, c.files, c.tools...)
+		if keys(got) != c.want {
+			t.Errorf("%s: got %q, want %q (%v)", c.name, keys(got), c.want, got)
+		}
+	}
+}
+
+func TestSecurityToolFixes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinked git")
+	}
+	files := map[string]string{"go.mod": "module x\n", "Dockerfile": "FROM scratch\n", "a.py": "x = 1\n"}
+	// Without brew, the Homebrew tools point to their site.
+	got := securitySuggestions(t, files)
+	if got["hadolint"] != "https://github.com/hadolint/hadolint" || got["trivy"] != "https://trivy.dev" {
+		t.Fatalf("without brew, want the sites: %v", got)
+	}
+	if got["gosec"] != "go install github.com/securego/gosec/v2/cmd/gosec@latest" || got["bandit"] != "pipx install bandit" {
+		t.Fatalf("install commands: %v", got)
+	}
+	got = securitySuggestions(t, files, "brew", "uv")
+	if got["hadolint"] != "brew install hadolint" || got["trivy"] != "brew install trivy" || got["bandit"] != "uv tool install bandit" {
+		t.Fatalf("with brew and uv: %v", got)
+	}
+}

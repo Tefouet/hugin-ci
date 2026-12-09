@@ -32,6 +32,28 @@ type Config struct {
 	Budgets  Budgets             // size and duration budgets
 	Scan     Scan                `json:"-"` // hugin-ci scan settings; never part of Hash
 	Tests    Tests               `json:"-"` // report discovery does not affect how tests run
+	Security Security            `json:"-"` // scan only; never part of Hash
+}
+
+// Security holds the settings of the security part of the scan.
+type Security struct {
+	Offline  bool     // never download a vulnerability database
+	Ignore   []string // globs of files left out, added to Quality.Ignore
+	Licenses SecurityLicenses
+	Accept   []Accept // findings triaged by the user
+}
+
+// SecurityLicenses holds the license policy.
+type SecurityLicenses struct {
+	Deny []string // SPDX ids reported as medium findings
+}
+
+// Accept marks one finding, by fingerprint, as a false positive or an
+// accepted risk: it stays in the report and out of the counts.
+type Accept struct {
+	Fingerprint string
+	Status      string // false_positive or accepted_risk
+	Reason      string
 }
 
 // Tests holds the settings for collecting per-test results.
@@ -44,6 +66,7 @@ type Scan struct {
 	Period   time.Duration // history window, default 182 days
 	Hotspots int           // number of hotspots listed, default 10
 	Profile  string        // "quick" (default) | "full" | "release"
+	Security bool          // every scan includes the security part
 }
 
 // Quality holds the quality gate thresholds. A zero threshold disables its rule.
@@ -99,7 +122,20 @@ type fileConfig struct {
 		Period   *string `yaml:"period"`
 		Hotspots *int    `yaml:"hotspots"`
 		Profile  *string `yaml:"profile"`
+		Security *bool   `yaml:"security"`
 	} `yaml:"scan"`
+	Security *struct {
+		Offline  *bool     `yaml:"offline"`
+		Ignore   *[]string `yaml:"ignore"`
+		Licenses *struct {
+			Deny *[]string `yaml:"deny"`
+		} `yaml:"licenses"`
+		Accept *[]struct {
+			Fingerprint string `yaml:"fingerprint"`
+			Status      string `yaml:"status"`
+			Reason      string `yaml:"reason"`
+		} `yaml:"accept"`
+	} `yaml:"security"`
 	Tests *struct {
 		JUnit *[]string `yaml:"junit"`
 	} `yaml:"tests"`
@@ -265,6 +301,33 @@ func apply(cfg *Config, path string) error {
 			default:
 				return errors.New(i18n.T("config.err.quality", path, "scan.profile", v))
 			}
+		}
+		if sc.Security != nil {
+			cfg.Scan.Security = *sc.Security
+		}
+	}
+	if fc.Security != nil {
+		if fc.Security.Offline != nil {
+			cfg.Security.Offline = *fc.Security.Offline
+		}
+		if fc.Security.Ignore != nil {
+			cfg.Security.Ignore = *fc.Security.Ignore
+		}
+		if l := fc.Security.Licenses; l != nil && l.Deny != nil {
+			cfg.Security.Licenses.Deny = *l.Deny
+		}
+		if a := fc.Security.Accept; a != nil {
+			accept := make([]Accept, 0, len(*a))
+			for _, x := range *a {
+				if x.Fingerprint == "" {
+					return errors.New(i18n.T("config.err.quality", path, "security.accept.fingerprint", x.Fingerprint))
+				}
+				if x.Status != "false_positive" && x.Status != "accepted_risk" {
+					return errors.New(i18n.T("config.err.quality", path, "security.accept.status", x.Status))
+				}
+				accept = append(accept, Accept{Fingerprint: x.Fingerprint, Status: x.Status, Reason: x.Reason})
+			}
+			cfg.Security.Accept = accept
 		}
 	}
 	return nil

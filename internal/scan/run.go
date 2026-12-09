@@ -22,6 +22,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/gitx"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/security"
 )
 
 // Profiles lists the scan profiles, from the lightest.
@@ -46,6 +47,7 @@ type Options struct {
 	LookPath func(string) (string, error) // nil means exec.LookPath
 	Env      []string                     // environment of the analysis tools (offline outside release)
 	Log      io.Writer                    // network notice and the project checks' output; nil discards
+	Security bool                         // include the security part (always in release)
 }
 
 // Run scans the project at repo.Root, writes the HTML and JSON reports and
@@ -76,8 +78,24 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 	if release {
 		fmt.Fprintln(log, i18n.T("scan.network"))
 	}
+	withSecurity := o.Security || release
+	var secOpts security.Options
+	if withSecurity {
+		secOpts = security.Options{
+			Offline:      cfg.Security.Offline,
+			Ignore:       append(append([]string{}, cfg.Quality.Ignore...), cfg.Security.Ignore...),
+			DenyLicenses: cfg.Security.Licenses.Deny,
+			LookPath:     lookPath, Env: o.Env, Log: log,
+		}
+		for _, a := range cfg.Security.Accept {
+			secOpts.Accept = append(secOpts.Accept, security.Accept{Fingerprint: a.Fingerprint, Status: a.Status, Reason: a.Reason})
+		}
+		if tools := security.NetworkTools(secOpts); len(tools) > 0 {
+			fmt.Fprintln(log, i18n.T("scan.security.network", strings.Join(tools, ", ")))
+		}
+	}
 
-	res := Result{Schema: 1, Project: record.ProjectID(repo.Root), Profile: o.Profile, At: now}
+	res := Result{Schema: 2, Project: record.ProjectID(repo.Root), Profile: o.Profile, At: now}
 	// An empty repository has no HEAD: no commit, and no report is stale.
 	var headTime time.Time
 	if sha, err := repo.HeadSHA(ctx); err == nil {
@@ -133,6 +151,13 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 		res.NotRun = append(res.NotRun, notRun...)
 	}
 
+	if withSecurity {
+		secOpts.ReportDir = reportDir(res.Project, dataDir, o.Out)
+		sec := security.Run(ctx, repo, secOpts)
+		sec.New, sec.Fixed, sec.Unchecked = security.Compare(previousSecurity(store, res.Project), &sec)
+		res.Security = &sec
+	}
+
 	res.Score, res.Parts = Score(m, res.Steps, cfg.Quality.Complexity, ranChecks, cfg.Quality.Duplication > 0)
 	res.Hotspots = Hotspots(m, cfg.Scan.Hotspots)
 	fillSections(&res, m, cfg.Quality.Complexity, headTime)
@@ -179,6 +204,40 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 	}
 	return res, htmlPath, nil
 }
+
+// previousSecurity returns the security part of the newest stored scan of
+// the project that has one, nil when there is none. Scans without a JSON
+// report, unreadable ones and those without a security part are skipped.
+func previousSecurity(store *record.Store, project string) *security.Result {
+	if store == nil {
+		return nil
+	}
+	rows, err := store.Scans(project, keepScans)
+	if err != nil {
+		return nil
+	}
+	for _, row := range rows {
+		if row.JSONPath == "" {
+			continue
+		}
+		b, err := os.ReadFile(row.JSONPath)
+		if err != nil {
+			continue
+		}
+		var doc struct {
+			Security *security.Result `json:"security"`
+		}
+		if json.Unmarshal(b, &doc) != nil || doc.Security == nil {
+			continue
+		}
+		return doc.Security
+	}
+	return nil
+}
+
+// keepScans bounds how far back previousSecurity looks: the store keeps the
+// last 100 scans of a project.
+const keepScans = 100
 
 func readFlakyHistory(res *Result, store *record.Store, since time.Time) error {
 	var err error
@@ -287,6 +346,17 @@ func fillSections(res *Result, m Measures, threshold int, headTime time.Time) {
 	sort.SliceStable(res.Todos, func(i, j int) bool { return res.Todos[i].Count > res.Todos[j].Count })
 }
 
+// reportDir is the directory the reports go to, empty when there is none.
+func reportDir(project, dataDir, out string) string {
+	if out != "" {
+		return out
+	}
+	if dataDir == "" {
+		return ""
+	}
+	return filepath.Join(dataDir, "scans", project)
+}
+
 // writeReports renders both reports and writes them, private to the user.
 // Without out they go to <dataDir>/scans/<project>/ with latest.* copies.
 func writeReports(res Result, dataDir, out string, now time.Time) (htmlPath, jsonPath string, err error) {
@@ -301,17 +371,15 @@ func writeReports(res Result, dataDir, out string, now time.Time) (htmlPath, jso
 		path string
 		data []byte
 	}
-	var dir string
+	dir := reportDir(res.Project, dataDir, out)
 	var files []file
 	if out != "" {
-		dir = out
 		htmlPath, jsonPath = filepath.Join(dir, "report.html"), filepath.Join(dir, "report.json")
 		files = []file{{htmlPath, h.Bytes()}, {jsonPath, j.Bytes()}}
 	} else {
-		if dataDir == "" {
+		if dir == "" {
 			return "", "", errors.New(i18n.T("scan.err.nodatadir"))
 		}
-		dir = filepath.Join(dataDir, "scans", res.Project)
 		base := now.UTC().Format("20060102T150405Z") + "-" + res.Profile
 		htmlPath, jsonPath = filepath.Join(dir, base+".html"), filepath.Join(dir, base+".json")
 		files = []file{

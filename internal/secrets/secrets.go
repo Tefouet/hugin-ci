@@ -112,6 +112,15 @@ func addedIn(added []int, start, end int) bool {
 	return false
 }
 
+// NewDetector returns a Gitleaks detector for the repository at root, with
+// its .gitleaks.toml (or the default rules) and its .gitleaksignore, as the
+// pre-commit check uses them.
+func NewDetector(root string) (*detect.Detector, error) { return newDetector(root) }
+
+// Redact replaces every target in line with REDACTED, as the pre-commit check
+// does, and truncates the result to 200 runes.
+func Redact(line string, targets []string) string { return redact(line, targets) }
+
 func newDetector(root string) (*detect.Detector, error) {
 	loadMu.Lock()
 	defer loadMu.Unlock()

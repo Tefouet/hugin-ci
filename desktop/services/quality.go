@@ -64,12 +64,7 @@ func (q *Quality) Load(root string) (QualityView, error) {
 	}
 
 	last := rows[0]
-	parts, ok := scan.PartViews(last.Parts)
-	view.Latest = &ScanView{
-		ID: last.ID, Profile: last.Profile, Commit: last.Commit, At: last.At, Score: last.Score,
-		Parts: parts, PartsOK: ok, TodoTotal: last.TodoTotal,
-		HTMLPath: last.HTMLPath, HTMLExists: reportExists(last.HTMLPath),
-	}
+	view.Latest = newScanView(last)
 	view.Latest.Details, _ = readDetails(last.JSONPath, root)
 
 	byProfile := make(map[string][]record.ScanRow)
@@ -88,6 +83,16 @@ func (q *Quality) Load(root string) (QualityView, error) {
 		view.Series = append(view.Series, series)
 	}
 	return view, nil
+}
+
+// newScanView is the summary of one scan, without its details.
+func newScanView(row record.ScanRow) *ScanView {
+	parts, ok := scan.PartViews(row.Parts)
+	return &ScanView{
+		ID: row.ID, Profile: row.Profile, Commit: row.Commit, At: row.At, Score: row.Score,
+		Parts: parts, PartsOK: ok, TodoTotal: row.TodoTotal,
+		HTMLPath: row.HTMLPath, HTMLExists: reportExists(row.HTMLPath),
+	}
 }
 
 func reportExists(path string) bool {

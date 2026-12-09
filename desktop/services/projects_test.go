@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/Tefouet/hugin-ci/internal/i18n"
@@ -197,6 +198,43 @@ func TestScanProfilePerProject(t *testing.T) {
 	}
 	if _, err := p.Add(root); err != nil || p.ScanProfile(root) != "" {
 		t.Fatalf("a removed project kept its profile: %v", err)
+	}
+}
+
+func TestScanSecurityPerProject(t *testing.T) {
+	i18n.Init("en")
+	dir := t.TempDir()
+	p := NewProjects(dir)
+	root, err := p.Add(tempRepo(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.ScanSecurity(root) {
+		t.Fatal("security on by default")
+	}
+	if err := p.SetScanSecurity(root, true); err != nil || !p.ScanSecurity(root) {
+		t.Fatalf("on: %v", err)
+	}
+	if !NewProjects(dir).ScanSecurity(root) {
+		t.Fatal("the switch was not saved")
+	}
+	if p.SetScanSecurity("/not/added", true) == nil {
+		t.Fatal("accepted an unknown project")
+	}
+	if err := p.SetScanSecurity(root, false); err != nil || p.ScanSecurity(root) {
+		t.Fatalf("off: %v", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "desktop.json")); err != nil || strings.Contains(string(b), `"security"`) {
+		t.Fatalf("off is not stored: %s, %v", b, err)
+	}
+	if err := p.SetScanSecurity(root, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Remove(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Add(root); err != nil || p.ScanSecurity(root) {
+		t.Fatalf("a removed project kept its switch: %v", err)
 	}
 }
 

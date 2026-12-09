@@ -344,3 +344,58 @@ func TestTestsJUnitNotInHash(t *testing.T) {
 		t.Fatal("Tests.JUnit changed the config hash")
 	}
 }
+
+func TestSecurityConfig(t *testing.T) {
+	cfg := mustLoad(t, "", "")
+	if cfg.Scan.Security || cfg.Security.Offline || len(cfg.Security.Ignore) != 0 ||
+		len(cfg.Security.Licenses.Deny) != 0 || len(cfg.Security.Accept) != 0 {
+		t.Fatalf("security defaults = %+v, scan = %+v", cfg.Security, cfg.Scan)
+	}
+	cfg = mustLoad(t, "security: {offline: true, ignore: [user/**]}\n", `scan: {security: true}
+security:
+  ignore: [fixtures/**]
+  licenses:
+    deny: [AGPL-3.0-only]
+  accept:
+    - fingerprint: 3f2a
+      status: false_positive
+      reason: test fixture key
+    - fingerprint: 9b1c
+      status: accepted_risk
+      reason: internal only
+`)
+	want := Security{
+		Offline:  true,
+		Ignore:   []string{"fixtures/**"},
+		Licenses: SecurityLicenses{Deny: []string{"AGPL-3.0-only"}},
+		Accept: []Accept{
+			{Fingerprint: "3f2a", Status: "false_positive", Reason: "test fixture key"},
+			{Fingerprint: "9b1c", Status: "accepted_risk", Reason: "internal only"},
+		},
+	}
+	if !cfg.Scan.Security || !reflect.DeepEqual(cfg.Security, want) {
+		t.Fatalf("security = %+v, scan = %+v", cfg.Security, cfg.Scan)
+	}
+}
+
+func TestSecurityAcceptInvalid(t *testing.T) {
+	for _, yml := range []string{
+		"security: {accept: [{fingerprint: a, status: ok}]}\n",
+		"security: {accept: [{status: false_positive}]}\n",
+		"security: {nope: 1}\n",
+	} {
+		r, u, _, _ := layout(t, "", yml)
+		if _, err := Load(r, u); err == nil {
+			t.Errorf("%q: expected an error", yml)
+		}
+	}
+}
+
+func TestHashIgnoresSecurity(t *testing.T) {
+	a, b := defaults(), defaults()
+	b.Security.Offline = true
+	b.Security.Accept = []Accept{{Fingerprint: "x", Status: "accepted_risk"}}
+	if a.Hash() != b.Hash() {
+		t.Fatal("Hash must not depend on Security")
+	}
+}

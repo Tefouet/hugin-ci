@@ -1,0 +1,65 @@
+{
+	"Golang errors": {},
+	"Issues": [
+		{
+			"severity": "MEDIUM",
+			"confidence": "HIGH",
+			"cwe": {
+				"id": "78",
+				"url": "https://cwe.mitre.org/data/definitions/78.html"
+			},
+			"rule_id": "G204",
+			"details": "Subprocess launched with a potential tainted input or cmd arguments",
+			"file": "/work/project/internal/run/run.go",
+			"code": "11: func Run(name string) error {\n12: \treturn exec.Command(name, \"-v\").Run()\n13: }\n",
+			"line": "12",
+			"column": "9",
+			"nosec": false,
+			"suppressions": null
+		},
+		{
+			"severity": "HIGH",
+			"confidence": "LOW",
+			"cwe": {
+				"id": "22",
+				"url": "https://cwe.mitre.org/data/definitions/22.html"
+			},
+			"rule_id": "G304",
+			"details": "Potential file inclusion via variable",
+			"file": "/work/project/cmd/tool/main.go",
+			"code": "20: \tb, err := os.ReadFile(\n21: \t\tpath)\n",
+			"line": "20-21",
+			"column": "13",
+			"nosec": false,
+			"suppressions": null
+		},
+		{
+			"severity": "HIGH",
+			"confidence": "HIGH",
+			"cwe": {
+				"id": "327",
+				"url": "https://cwe.mitre.org/data/definitions/327.html"
+			},
+			"rule_id": "G401",
+			"details": "Use of weak cryptographic primitive",
+			"file": "/work/project/internal/hash/hash.go",
+			"code": "8: \th := md5.New()\n",
+			"line": "8",
+			"column": "7",
+			"nosec": true,
+			"suppressions": [
+				{
+					"kind": "inSource",
+					"justification": "checksum only"
+				}
+			]
+		}
+	],
+	"Stats": {
+		"files": 3,
+		"lines": 64,
+		"nosec": 1,
+		"found": 2
+	},
+	"GosecVersion": "2.21.4"
+}
