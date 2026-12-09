@@ -3,6 +3,7 @@ package security
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -293,6 +294,9 @@ func TestIaCTrivyOnlyForKubernetes(t *testing.T) {
 }
 
 func TestIaCMissingTools(t *testing.T) {
+	saved := installLookPath
+	t.Cleanup(func() { installLookPath = saved })
+	installLookPath = func(string) (string, error) { return "", exec.ErrNotFound } // no brew: the site is the hint
 	dir := iacRepo(t)
 	look, _ := fakeBin(t, map[string]string{})
 	out := iacRun(t, dir, look, false)

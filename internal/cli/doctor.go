@@ -11,7 +11,8 @@ import (
 )
 
 func newDoctorCmd() *cobra.Command {
-	return &cobra.Command{
+	var verbose bool
+	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: i18n.T("doctor.short"),
 		Args:  cobra.NoArgs,
@@ -26,7 +27,7 @@ func newDoctorCmd() *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			failed := false
-			for _, d := range doctor.Diagnose(cmd.Context(), dir, dataDir, configDirOrEmpty()) {
+			for _, d := range doctor.DiagnoseVerbose(cmd.Context(), verbose, dir, dataDir, configDirOrEmpty()) {
 				fmt.Fprintf(out, "%s %s\n", doctorMark(d.Level), d.Message)
 				if d.Fix != "" {
 					fmt.Fprintf(out, "  → %s\n", d.Fix)
@@ -39,6 +40,8 @@ func newDoctorCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&verbose, "verbose", false, i18n.T("doctor.verbose"))
+	return cmd
 }
 
 func doctorMark(l doctor.Level) string {

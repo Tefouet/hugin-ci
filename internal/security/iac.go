@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
@@ -20,10 +21,13 @@ func init() {
 	)
 }
 
+// installLookPath finds the installers a not-run hint may name; tests replace it.
+var installLookPath = exec.LookPath
+
 // missingTool is the not-run line of a tool that applies but is not
-// installed, with where to get it.
+// installed, with how to get it (a pinned download, an installer or its site).
 func missingTool(category, tool string) string {
-	return i18n.T("security.notrun.missing", CategoryLabel(category), tool, quality.ToolSite(tool))
+	return i18n.T("security.notrun.missing", CategoryLabel(category), tool, quality.InstallHint(tool, "", installLookPath))
 }
 
 // maxIaCYAML bounds the size of a YAML file read to tell whether it is a

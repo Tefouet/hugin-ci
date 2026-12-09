@@ -19,6 +19,16 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/quality"
 	"github.com/Tefouet/hugin-ci/internal/security"
+	"github.com/Tefouet/hugin-ci/internal/toolget"
+)
+
+// Test hooks for the pinned downloads; the embedded pins decide in production.
+var (
+	pinnedTools = toolget.Pins
+	pinFor      = toolget.PinFor
+	locateTool  = toolget.Locate
+	// lookTool finds a tool on PATH, then among the verified downloads.
+	lookTool = toolget.LookPath(exec.LookPath)
 )
 
 // Level is the severity of a Diagnosis.
@@ -46,6 +56,12 @@ func item(l Level, msg, fix string) Diagnosis { return Diagnosis{l, msg, fix} }
 // user's config.yml is merged under the repository's .hugin-ci.yml; without
 // it, only the repository file is read.
 func Diagnose(ctx context.Context, dir, dataDir string, configDir ...string) []Diagnosis {
+	return DiagnoseVerbose(ctx, false, dir, dataDir, configDir...)
+}
+
+// DiagnoseVerbose is Diagnose; with verbose, the lines of the downloaded
+// tools add their license, SHA-256 and source.
+func DiagnoseVerbose(ctx context.Context, verbose bool, dir, dataDir string, configDir ...string) []Diagnosis {
 	var out []Diagnosis
 	st, err := hookinstall.Inspect(ctx, dataDir)
 	if err != nil {
@@ -71,12 +87,37 @@ func Diagnose(ctx context.Context, dir, dataDir string, configDir ...string) []D
 		}
 		out = append(out, item(Info, i18n.T("doctor.act.missing"), fix))
 	}
+	out = append(out, downloadedToolItems(verbose)...)
 	if repoErr == nil {
 		userDir := ""
 		if len(configDir) > 0 {
 			userDir = configDir[0]
 		}
 		out = append(out, toolItems(ctx, repo, userDir)...)
+	}
+	return out
+}
+
+// downloadedToolItems reports the pinned tools downloaded for this platform:
+// verified ones, and those whose file no longer matched its pin (Locate
+// removes them). A tool that was never downloaded says nothing here.
+func downloadedToolItems(verbose bool) []Diagnosis {
+	var out []Diagnosis
+	for _, p := range pinnedTools() {
+		pin, asset, ok := pinFor(p.Tool)
+		if !ok {
+			continue
+		}
+		switch _, st := locateTool(p.Tool); st {
+		case toolget.OK:
+			if verbose {
+				out = append(out, item(OK, i18n.T("doctor.download.ok.verbose", pin.Tool, pin.Version, pin.License, asset.BinarySHA256, asset.URL), ""))
+			} else {
+				out = append(out, item(OK, i18n.T("doctor.download.ok", pin.Tool, pin.Version), ""))
+			}
+		case toolget.Mismatch:
+			out = append(out, item(Warn, i18n.T("doctor.download.mismatch", pin.Tool, pin.Version), i18n.T("doctor.download.mismatch.fix")))
+		}
 	}
 	return out
 }
@@ -180,8 +221,8 @@ func qualityToolItems(ctx context.Context, repo gitx.Repo, cfg config.Config) []
 	tracked, _ := quality.TrackedFiles(ctx, repo)
 	var out []Diagnosis
 	for _, tool := range quality.MissingTools(repo.Root, tracked, cfg.Quality, exec.LookPath) {
-		fix, _ := quality.InstallCommand(tool, repo.Root, exec.LookPath)
-		out = append(out, item(Info, i18n.T("doctor.quality.missing", tool, i18n.T(qualityToolHints[tool])), fix.String()))
+		fix := quality.InstallHint(tool, repo.Root, exec.LookPath)
+		out = append(out, item(Info, i18n.T("doctor.quality.missing", tool, i18n.T(qualityToolHints[tool])), fix))
 	}
 	return out
 }
@@ -243,18 +284,15 @@ func securityToolItems(ctx context.Context, repo gitx.Repo) []Diagnosis {
 		if !applies[tool] {
 			continue
 		}
-		if _, err := exec.LookPath(tool); err == nil {
+		if _, err := lookTool(tool); err == nil {
 			continue
 		}
 		if tool == "osv-scanner" {
-			if _, err := exec.LookPath("trivy"); err == nil {
+			if _, err := lookTool("trivy"); err == nil {
 				continue
 			}
 		}
-		fix := quality.ToolSite(tool)
-		if cmd, ok := quality.InstallCommand(tool, repo.Root, exec.LookPath); ok {
-			fix = cmd.String()
-		}
+		fix := quality.InstallHint(tool, repo.Root, exec.LookPath)
 		out = append(out, item(Info, i18n.T("doctor.security.missing", tool, i18n.T("doctor.security."+tool)), fix))
 	}
 	return out

@@ -13,6 +13,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/hookinstall"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/testutil"
+	"github.com/Tefouet/hugin-ci/internal/toolget"
 )
 
 var ctx = context.Background()
@@ -194,7 +195,7 @@ func TestDoctorSuggestsQualityTools(t *testing.T) {
 	testutil.Git(t, repo, "add", "-A")
 	ds := Diagnose(ctx, repo, filepath.Join(t.TempDir(), "data"))
 	got := find(ds, Info, "deadcode")
-	if len(got) != 1 || !strings.Contains(got[0].Fix, "go install golang.org/x/tools/cmd/deadcode@latest") {
+	if len(got) != 1 || !strings.Contains(got[0].Fix, "go install golang.org/x/tools/cmd/deadcode@v") {
 		t.Fatalf("want one deadcode suggestion, got %+v", ds)
 	}
 	for _, other := range []string{"lizard", "knip", "vulture"} {
@@ -231,11 +232,11 @@ func TestQualityToolSuggestionsFollowTheRepository(t *testing.T) {
 	}
 	js := suggested(map[string]string{"package.json": "{}", "a.ts": "export {}\n"}, "")
 	// lizard and vulture come from pipx, or uv when only uv is installed.
-	if len(js) != 2 || !strings.Contains(js["knip"], "npm install --save-dev knip") || !strings.HasSuffix(js["lizard"], " install lizard") {
+	if len(js) != 2 || !strings.Contains(js["knip"], "npm install --save-dev knip") || !strings.Contains(js["lizard"], " install lizard==") {
 		t.Fatalf("JS/TS wants knip and lizard, got %v", js)
 	}
 	py := suggested(map[string]string{"main.py": "x = 1\n"}, "")
-	if len(py) != 2 || !strings.HasSuffix(py["vulture"], " install vulture") || py["lizard"] == "" {
+	if len(py) != 2 || !strings.Contains(py["vulture"], " install vulture==") || py["lizard"] == "" {
 		t.Fatalf("Python wants vulture and lizard, got %v", py)
 	}
 	rs := suggested(map[string]string{"Cargo.toml": "[package]\n", "src/lib.rs": "\n"}, "")
@@ -348,11 +349,61 @@ func TestSecurityToolFixes(t *testing.T) {
 	if got["hadolint"] != "https://github.com/hadolint/hadolint" || got["trivy"] != "https://trivy.dev" {
 		t.Fatalf("without brew, want the sites: %v", got)
 	}
-	if got["gosec"] != "go install github.com/securego/gosec/v2/cmd/gosec@latest" || got["bandit"] != "pipx install bandit" {
+	if !strings.HasPrefix(got["gosec"], "go install github.com/securego/gosec/v2/cmd/gosec@v") || !strings.HasPrefix(got["bandit"], "pipx install bandit==") {
 		t.Fatalf("install commands: %v", got)
 	}
 	got = securitySuggestions(t, files, "brew", "uv")
-	if got["hadolint"] != "brew install hadolint" || got["trivy"] != "brew install trivy" || got["bandit"] != "uv tool install bandit" {
+	if got["hadolint"] != "brew install hadolint" || got["trivy"] != "brew install trivy" || !strings.HasPrefix(got["bandit"], "uv tool install bandit==") {
 		t.Fatalf("with brew and uv: %v", got)
+	}
+}
+
+// fakePins makes tools pinned on this platform, with the given locate state.
+func fakePins(t *testing.T, state toolget.State) toolget.Asset {
+	t.Helper()
+	asset := toolget.Asset{URL: "https://example.test/trivy.tar.gz", BinarySHA256: "abc123"}
+	pin := toolget.Pin{Tool: "trivy", Version: "0.65.0", License: "Apache-2.0"}
+	savedP, savedF, savedL := pinnedTools, pinFor, locateTool
+	t.Cleanup(func() { pinnedTools, pinFor, locateTool = savedP, savedF, savedL })
+	pinnedTools = func() []toolget.Pin { return []toolget.Pin{pin} }
+	pinFor = func(tool string) (toolget.Pin, toolget.Asset, bool) { return pin, asset, tool == "trivy" }
+	locateTool = func(string) (string, toolget.State) { return "/data/tools/trivy", state }
+	return asset
+}
+
+func TestDoctorShowsDownloadedTool(t *testing.T) {
+	asset := fakePins(t, toolget.OK)
+	dir := t.TempDir()
+	got := find(DiagnoseVerbose(ctx, false, dir, filepath.Join(t.TempDir(), "data")), OK, "trivy 0.65.0")
+	if len(got) != 1 || !strings.Contains(got[0].Message, "downloaded") {
+		t.Fatalf("want one downloaded line, got %+v", got)
+	}
+	if strings.Contains(got[0].Message, "Apache-2.0") || strings.Contains(got[0].Message, asset.BinarySHA256) {
+		t.Errorf("the short line must not carry the details: %q", got[0].Message)
+	}
+	got = find(DiagnoseVerbose(ctx, true, dir, filepath.Join(t.TempDir(), "data")), OK, "trivy 0.65.0")
+	if len(got) != 1 {
+		t.Fatalf("verbose: %+v", got)
+	}
+	for _, want := range []string{"Apache-2.0", "abc123", "https://example.test/trivy.tar.gz"} {
+		if !strings.Contains(got[0].Message, want) {
+			t.Errorf("verbose line should show %q: %q", want, got[0].Message)
+		}
+	}
+}
+
+func TestDoctorFlagsMismatch(t *testing.T) {
+	fakePins(t, toolget.Mismatch)
+	got := find(Diagnose(ctx, t.TempDir(), filepath.Join(t.TempDir(), "data")), Warn, "trivy 0.65.0")
+	if len(got) != 1 || got[0].Fix == "" {
+		t.Fatalf("want one warning with a fix, got %+v", got)
+	}
+}
+
+func TestDoctorSaysNothingOfMissingDownload(t *testing.T) {
+	fakePins(t, toolget.Missing)
+	ds := Diagnose(ctx, t.TempDir(), filepath.Join(t.TempDir(), "data"))
+	if got := find(ds, OK, "trivy 0.65.0"); len(got) != 0 {
+		t.Fatalf("got %+v", got)
 	}
 }

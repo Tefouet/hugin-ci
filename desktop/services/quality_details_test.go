@@ -3,7 +3,9 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -70,7 +72,7 @@ func TestReadDetails(t *testing.T) {
 	if c := byName["duplication"]; !c.Measured || c.Value != 77.5 || c.Weight != 15 {
 		t.Errorf("duplication %+v", c)
 	}
-	if c := byName["complexity"]; c.Measured || len(c.Gaps) != 1 || c.Gaps[0].Install != "pipx install lizard" {
+	if c := byName["complexity"]; c.Measured || len(c.Gaps) != 1 || !strings.HasPrefix(c.Gaps[0].Install, "pipx install lizard==") {
 		t.Errorf("complexity %+v", c)
 	}
 	if c := byName["checks"]; len(c.Gaps) != 1 || c.Gaps[0].Kind != "profile" || c.Gaps[0].Install != "" {
@@ -147,7 +149,7 @@ func TestInstallCommand(t *testing.T) {
 	if got := installCommand("knip", root); !strings.HasSuffix(got, " && pnpm add -D -w knip") {
 		t.Errorf("pnpm workspace: %q", got)
 	}
-	if got := installCommand("vulture", root); !strings.HasSuffix(got, " install vulture") {
+	if got := installCommand("vulture", root); !strings.Contains(got, " install vulture==") {
 		t.Errorf("vulture: %q", got)
 	}
 	if got := installCommand("unknown", root); got != "" {
@@ -176,6 +178,30 @@ func TestInstallTool(t *testing.T) {
 	err = InstallTool(context.Background(), "deadcode", t.TempDir(), env)
 	if err == nil || !strings.Contains(err.Error(), "brew install go") {
 		t.Fatalf("a missing installer must say what to install, got %v", err)
+	}
+}
+
+func TestInstallToolFetchesPinned(t *testing.T) {
+	i18n.Init("en")
+	savedD, savedF := toolDownloadable, toolFetch
+	t.Cleanup(func() { toolDownloadable, toolFetch = savedD, savedF })
+	toolDownloadable = func(tool string) bool { return tool == "trivy" }
+	var fetched []string
+	toolFetch = func(_ context.Context, tool string, _ io.Writer) (string, error) {
+		fetched = append(fetched, tool)
+		return "/data/tools/" + tool, nil
+	}
+	t.Setenv("PATH", t.TempDir()) // no brew: only a download can install trivy
+	if err := InstallTool(context.Background(), "trivy", t.TempDir(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(fetched) != 1 || fetched[0] != "trivy" {
+		t.Fatalf("fetched %v", fetched)
+	}
+	toolFetch = func(context.Context, string, io.Writer) (string, error) { return "", errors.New("checksum mismatch") }
+	err := InstallTool(context.Background(), "trivy", t.TempDir(), nil)
+	if err == nil || !strings.Contains(err.Error(), "trivy was not installed") || !strings.Contains(err.Error(), "checksum mismatch") {
+		t.Fatalf("a failed download must say so, got %v", err)
 	}
 }
 

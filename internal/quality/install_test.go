@@ -7,9 +7,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/Tefouet/hugin-ci/internal/toolget"
 )
 
 func lookOnly(names ...string) func(string) (string, error) {
@@ -23,6 +26,55 @@ func lookOnly(names ...string) func(string) (string, error) {
 	}
 }
 
+func TestInstallCommandPinsGo(t *testing.T) {
+	pinned := regexp.MustCompile(`@v\d+(\.\d+)*$`)
+	for _, tool := range []string{"deadcode", "gosec", "osv-scanner"} {
+		cmd, ok := InstallCommand(tool, "", lookOnly("go"))
+		last := cmd.Args[len(cmd.Args)-1]
+		if !ok || !pinned.MatchString(last) || strings.Contains(last, "latest") {
+			t.Errorf("%s: want a pinned version, got %q", tool, last)
+		}
+	}
+}
+
+func TestInstallCommandUsesPinnedGoVersion(t *testing.T) {
+	saved := pinFor
+	t.Cleanup(func() { pinFor = saved })
+	pinFor = func(tool string) (toolget.Pin, toolget.Asset, bool) {
+		return toolget.Pin{Tool: tool, Version: "9.8.7"}, toolget.Asset{}, tool == "gosec"
+	}
+	cmd, _ := InstallCommand("gosec", "", lookOnly("go"))
+	if got := cmd.Args[len(cmd.Args)-1]; !strings.HasSuffix(got, "gosec@v9.8.7") {
+		t.Errorf("gosec should follow the pin: %q", got)
+	}
+}
+
+func TestInstallCommandPinsPip(t *testing.T) {
+	for _, tool := range []string{"lizard", "vulture", "bandit", "semgrep"} {
+		for _, found := range [][]string{{"pipx"}, {"uv"}} {
+			cmd, ok := InstallCommand(tool, "", lookOnly(found...))
+			if !ok || !strings.Contains(cmd.String(), tool+"==") || strings.HasSuffix(cmd.String(), "==") {
+				t.Errorf("%s with %v: %q", tool, found, cmd)
+			}
+		}
+	}
+}
+
+func TestInstallHintDownloadable(t *testing.T) {
+	saved := downloadable
+	t.Cleanup(func() { downloadable = saved })
+	downloadable = func(tool string) bool { return tool == "trivy" }
+	if got := InstallHint("trivy", "", lookOnly("brew")); got != "hugin-ci install --tools" {
+		t.Errorf("downloadable: %q", got)
+	}
+	if got := InstallHint("hadolint", "", lookOnly("brew")); got != "brew install hadolint" {
+		t.Errorf("installer: %q", got)
+	}
+	if got := InstallHint("hadolint", "", lookOnly()); got != ToolSite("hadolint") {
+		t.Errorf("site: %q", got)
+	}
+}
+
 func TestInstallCommand(t *testing.T) {
 	root := t.TempDir()
 	cases := []struct {
@@ -30,16 +82,16 @@ func TestInstallCommand(t *testing.T) {
 		found []string
 		want  string
 	}{
-		{"lizard", []string{"pipx", "uv"}, "pipx install lizard"},
-		{"lizard", []string{"uv"}, "uv tool install lizard"},
-		{"vulture", nil, "pipx install vulture"},
-		{"deadcode", nil, "go install golang.org/x/tools/cmd/deadcode@latest"},
-		{"gosec", nil, "go install github.com/securego/gosec/v2/cmd/gosec@latest"},
-		{"osv-scanner", nil, "go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest"},
-		{"bandit", []string{"pipx"}, "pipx install bandit"},
-		{"bandit", []string{"uv"}, "uv tool install bandit"},
-		{"semgrep", nil, "pipx install semgrep"},
-		{"semgrep", []string{"uv"}, "uv tool install semgrep"},
+		{"lizard", []string{"pipx", "uv"}, "pipx install lizard==" + pipVersions["lizard"]},
+		{"lizard", []string{"uv"}, "uv tool install lizard==" + pipVersions["lizard"]},
+		{"vulture", nil, "pipx install vulture==" + pipVersions["vulture"]},
+		{"deadcode", nil, "go install golang.org/x/tools/cmd/deadcode@v" + deadcodeVersion},
+		{"gosec", nil, "go install github.com/securego/gosec/v2/cmd/gosec@v" + goFallbackVersions["gosec"]},
+		{"osv-scanner", nil, "go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v" + goFallbackVersions["osv-scanner"]},
+		{"bandit", []string{"pipx"}, "pipx install bandit==" + pipVersions["bandit"]},
+		{"bandit", []string{"uv"}, "uv tool install bandit==" + pipVersions["bandit"]},
+		{"semgrep", nil, "pipx install semgrep==" + pipVersions["semgrep"]},
+		{"semgrep", []string{"uv"}, "uv tool install semgrep==" + pipVersions["semgrep"]},
 		{"trivy", []string{"brew"}, "brew install trivy"},
 		{"hadolint", []string{"brew"}, "brew install hadolint"},
 		{"zizmor", []string{"brew"}, "brew install zizmor"},

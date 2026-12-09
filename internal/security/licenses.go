@@ -50,7 +50,7 @@ func sbomArgs(o Options, file string) []string {
 // denied ones, and writes the SBOM next to the reports.
 func runLicenses(ctx context.Context, _ gitx.Repo, o Options) Output {
 	if !hasTool(o, "trivy") {
-		return Output{NotRun: []string{i18n.T("security.notrun.licenses.notrivy", CategoryLabel(CategoryLicenses), quality.ToolSite("trivy"))}}
+		return Output{NotRun: []string{i18n.T("security.notrun.licenses.notrivy", CategoryLabel(CategoryLicenses), quality.InstallHint("trivy", "", installLookPath))}}
 	}
 	tool := ToolRun{Name: "trivy", Category: CategoryLicenses}
 	var out Output

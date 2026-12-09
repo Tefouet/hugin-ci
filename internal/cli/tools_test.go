@@ -3,13 +3,17 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Tefouet/hugin-ci/internal/i18n"
+	"github.com/Tefouet/hugin-ci/internal/toolget"
 )
 
 // fakeBin makes a PATH with only the given scripts.
@@ -33,7 +37,7 @@ func TestInstallToolsWithPipx(t *testing.T) {
 	}
 	bin := fakeBin(t, map[string]string{
 		// pipx install X creates X next to itself, as pipx does in ~/.local/bin.
-		"pipx": `printf '#!/bin/sh\n' > "BIN/$2"; /bin/chmod +x "BIN/$2"; echo "installed $2"` + "\n",
+		"pipx": `n="${2%%==*}"; printf '#!/bin/sh\n' > "BIN/$n"; /bin/chmod +x "BIN/$n"; echo "installed $n"` + "\n",
 	})
 	var out bytes.Buffer
 	if err := installTools(context.Background(), &out); err != nil {
@@ -75,9 +79,9 @@ func TestInstallToolsWithoutInstaller(t *testing.T) {
 }
 
 // installer is a fake installer that creates the tool named by its last
-// argument (go install's module path ends with cmd/<tool>@latest) next to
+// argument (go install's module path ends with cmd/<tool>@vX; pipx's ends with <tool>==X) next to
 // itself, and logs its command line.
-const installer = `tool="$(eval echo \${$#})"; tool="${tool##*/}"; tool="${tool%@*}"; echo "$0 $*" >> BIN/log; printf '#!/bin/sh\n' > "BIN/$tool"; /bin/chmod +x "BIN/$tool"` + "\n"
+const installer = `tool="$(eval echo \${$#})"; tool="${tool##*/}"; tool="${tool%@*}"; tool="${tool%%==*}"; echo "$0 $*" >> BIN/log; printf '#!/bin/sh\n' > "BIN/$tool"; /bin/chmod +x "BIN/$tool"` + "\n"
 
 func TestInstallToolsSecurity(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -90,9 +94,9 @@ func TestInstallToolsSecurity(t *testing.T) {
 	}
 	text := out.String()
 	for _, want := range []string{
-		"go install github.com/securego/gosec/v2/cmd/gosec@latest",
-		"go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest",
-		"pipx install bandit", "pipx install semgrep",
+		"go install github.com/securego/gosec/v2/cmd/gosec@v",
+		"go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v",
+		"pipx install bandit==", "pipx install semgrep==",
 		"brew install trivy", "brew install hadolint", "brew install zizmor",
 	} {
 		if !strings.Contains(text, want) {
@@ -131,7 +135,7 @@ func TestInstallToolsWithoutGoAndBrew(t *testing.T) {
 		"trivy skipped: Homebrew is not installed. Get it from https://trivy.dev",
 		"hadolint skipped: Homebrew is not installed. Get it from https://github.com/hadolint/hadolint",
 		"zizmor skipped: Homebrew is not installed. Get it from https://docs.zizmor.sh",
-		"pipx install bandit",
+		"pipx install bandit==",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("output should say %q:\n%s", want, text)
@@ -174,6 +178,111 @@ func TestToolDir(t *testing.T) {
 	t.Cleanup(func() { toolLookPath = saved })
 	toolLookPath = func(name string) (string, error) { return filepath.Join("/brew", "bin", name), nil }
 	if got := toolDir("trivy"); got != filepath.Join("/brew", "bin") {
+		t.Errorf("trivy: %q", got)
+	}
+}
+
+// fakeDownloads makes the named tools downloadable, never located, and
+// fetched by fetch.
+func fakeDownloads(t *testing.T, fetch func(context.Context, string, io.Writer) (string, error), tools ...string) {
+	t.Helper()
+	savedD, savedL, savedF := toolDownloadable, toolLocate, toolFetch
+	t.Cleanup(func() { toolDownloadable, toolLocate, toolFetch = savedD, savedL, savedF })
+	toolDownloadable = func(tool string) bool { return slices.Contains(tools, tool) }
+	toolLocate = func(string) (string, toolget.State) { return "", toolget.Missing }
+	toolFetch = fetch
+}
+
+func TestInstallToolsFetchesPinned(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell scripts stand in for the installers")
+	}
+	bin := fakeBin(t, map[string]string{"pipx": installer, "go": installer, "brew": installer})
+	var fetched []string
+	fakeDownloads(t, func(_ context.Context, tool string, _ io.Writer) (string, error) {
+		fetched = append(fetched, tool)
+		return "/data/tools/" + tool + "/1.0/" + tool, nil
+	}, "gosec", "trivy")
+	var out bytes.Buffer
+	if err := installTools(context.Background(), &out); err != nil {
+		t.Fatalf("install failed: %v\n%s", err, out.String())
+	}
+	if !slices.Equal(fetched, []string{"gosec", "trivy"}) {
+		t.Fatalf("fetched %v", fetched)
+	}
+	text := out.String()
+	for _, want := range []string{"gosec downloaded and verified: /data/tools/gosec/1.0/gosec", "trivy downloaded and verified"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("output should say %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "go install github.com/securego") || strings.Contains(text, "brew install trivy") {
+		t.Errorf("a pinned tool must not use its installer:\n%s", text)
+	}
+	if !strings.Contains(text, "brew install hadolint") {
+		t.Errorf("an unpinned tool keeps its installer:\n%s", text)
+	}
+	if _, err := os.Stat(filepath.Join(bin, "gosec")); err == nil {
+		t.Error("gosec must not be installed by go install")
+	}
+}
+
+func TestInstallToolsSkipsVerifiedDownload(t *testing.T) {
+	fakeBin(t, nil)
+	fakeDownloads(t, func(context.Context, string, io.Writer) (string, error) {
+		t.Fatal("a verified download must not be fetched again")
+		return "", nil
+	}, "trivy")
+	toolLocate = func(tool string) (string, toolget.State) { return "/data/" + tool, toolget.OK }
+	var out bytes.Buffer
+	_ = installTools(context.Background(), &out)
+	if strings.Contains(out.String(), "trivy") {
+		t.Errorf("trivy is already there:\n%s", out.String())
+	}
+}
+
+func TestInstallToolsFallsBackWhenNotPinnedHere(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell scripts stand in for the installers")
+	}
+	fakeBin(t, map[string]string{"pipx": installer, "go": installer, "brew": installer})
+	fakeDownloads(t, func(context.Context, string, io.Writer) (string, error) {
+		t.Fatal("nothing is pinned here: nothing must be fetched")
+		return "", nil
+	}) // no downloadable tool, as on a platform without assets
+	var out bytes.Buffer
+	if err := installTools(context.Background(), &out); err != nil {
+		t.Fatalf("install failed: %v\n%s", err, out.String())
+	}
+	for _, want := range []string{"go install github.com/securego/gosec/v2/cmd/gosec@v", "brew install trivy"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output should show %q:\n%s", want, out.String())
+		}
+	}
+}
+
+func TestInstallToolsFetchErrorReported(t *testing.T) {
+	fakeBin(t, nil)
+	fakeDownloads(t, func(_ context.Context, tool string, _ io.Writer) (string, error) {
+		return "", errors.New("checksum mismatch")
+	}, "trivy")
+	var out bytes.Buffer
+	err := installTools(context.Background(), &out)
+	var code exitCode
+	if !errors.As(err, &code) || code != 1 {
+		t.Fatalf("want exit code 1, got %v", err)
+	}
+	if !strings.Contains(out.String(), "trivy was not installed: checksum mismatch") {
+		t.Errorf("the message should name the tool and the error:\n%s", out.String())
+	}
+}
+
+func TestToolDirForDownloadedTool(t *testing.T) {
+	saved, savedD := toolBinaryPath, toolDownloadable
+	t.Cleanup(func() { toolBinaryPath, toolDownloadable = saved, savedD })
+	toolDownloadable = func(string) bool { return true }
+	toolBinaryPath = func(tool string) (string, bool) { return filepath.Join("/data", "tools", tool, "1.0", tool), true }
+	if got := toolDir("trivy"); got != filepath.Join("/data", "tools", "trivy", "1.0") {
 		t.Errorf("trivy: %q", got)
 	}
 }

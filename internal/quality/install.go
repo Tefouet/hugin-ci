@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/Tefouet/hugin-ci/internal/toolget"
 )
 
 // GlobalTools are the optional quality tools installed once per machine, in
@@ -36,9 +38,48 @@ func ToolSite(tool string) string { return toolSites[tool] }
 
 // goInstalls are the tools installed with go install, by module path.
 var goInstalls = map[string]string{
-	"deadcode":    "golang.org/x/tools/cmd/deadcode@latest",
-	"gosec":       "github.com/securego/gosec/v2/cmd/gosec@latest",
-	"osv-scanner": "github.com/google/osv-scanner/v2/cmd/osv-scanner@latest",
+	"deadcode":    "golang.org/x/tools/cmd/deadcode",
+	"gosec":       "github.com/securego/gosec/v2/cmd/gosec",
+	"osv-scanner": "github.com/google/osv-scanner/v2/cmd/osv-scanner",
+}
+
+// deadcodeVersion is the golang.org/x/tools tag deadcode is installed at.
+const deadcodeVersion = "0.53.0"
+
+// goFallbackVersions are the versions go install uses for a tool that has no
+// pinned download on this platform (gosec, osv-scanner).
+var goFallbackVersions = map[string]string{
+	"gosec":       "2.22.8",
+	"osv-scanner": "2.2.2",
+}
+
+// pipVersions are the versions pipx and uv install, so that an install is
+// reproducible and never takes whatever is newest.
+var pipVersions = map[string]string{
+	"lizard":  "1.17.31",
+	"vulture": "2.14",
+	"bandit":  "1.8.6",
+	"semgrep": "1.131.0",
+}
+
+// Test hooks: the embedded pins say which tools can be downloaded.
+var (
+	pinFor       = toolget.PinFor
+	downloadable = toolget.Downloadable
+)
+
+// goModule is the module path of a go-installed tool at its pinned version.
+func goModule(tool string) string {
+	version := goFallbackVersions[tool]
+	switch tool {
+	case "deadcode":
+		version = deadcodeVersion
+	default:
+		if pin, _, ok := pinFor(tool); ok && pin.Version != "" {
+			version = strings.TrimPrefix(pin.Version, "v")
+		}
+	}
+	return goInstalls[tool] + "@v" + version
 }
 
 // GoInstalled reports whether tool is installed with go install.
@@ -61,18 +102,19 @@ type InstallCmd struct {
 // vulture, bandit and semgrep use pipx when it is found, else uv, else pipx
 // as the suggestion; deadcode, gosec and osv-scanner use go install; trivy,
 // hadolint and zizmor use Homebrew, only when brew is found; knip is added to
-// the project with its package manager. It returns false for an unknown tool
+// the project with its package manager. Versions are pinned: go install
+// tool@vX, pipx install tool==X. It returns false for an unknown tool
 // and for a Homebrew tool without brew: ToolSite then says where to get it.
 func InstallCommand(tool, root string, lookPath func(string) (string, error)) (InstallCmd, bool) {
 	found := func(name string) bool { _, err := lookPath(name); return err == nil }
 	switch tool {
 	case "lizard", "vulture", "bandit", "semgrep":
 		if !found("pipx") && found("uv") {
-			return InstallCmd{Tool: tool, Args: []string{"uv", "tool", "install", tool}}, true
+			return InstallCmd{Tool: tool, Args: []string{"uv", "tool", "install", tool + "==" + pipVersions[tool]}}, true
 		}
-		return InstallCmd{Tool: tool, Args: []string{"pipx", "install", tool}}, true
+		return InstallCmd{Tool: tool, Args: []string{"pipx", "install", tool + "==" + pipVersions[tool]}}, true
 	case "deadcode", "gosec", "osv-scanner":
-		return InstallCmd{Tool: tool, Args: []string{"go", "install", goInstalls[tool]}}, true
+		return InstallCmd{Tool: tool, Args: []string{"go", "install", goModule(tool)}}, true
 	case "trivy", "hadolint", "zizmor":
 		if !found("brew") {
 			return InstallCmd{Tool: tool}, false
@@ -94,6 +136,19 @@ func InstallCommand(tool, root string, lookPath func(string) (string, error)) (I
 		return InstallCmd{Tool: tool, Dir: root, Args: args}, true
 	}
 	return InstallCmd{}, false
+}
+
+// InstallHint says how to get tool: `hugin-ci install --tools` when a pinned
+// download exists for this platform, else the installer command, else the
+// tool's site ("" for a tool without one).
+func InstallHint(tool, root string, lookPath func(string) (string, error)) string {
+	if downloadable(tool) {
+		return "hugin-ci install --tools"
+	}
+	if cmd, ok := InstallCommand(tool, root, lookPath); ok {
+		return cmd.String()
+	}
+	return ToolSite(tool)
 }
 
 // String is the command as a user would type it in a shell.

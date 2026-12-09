@@ -16,6 +16,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/quality"
 	"github.com/Tefouet/hugin-ci/internal/scan"
+	"github.com/Tefouet/hugin-ci/internal/toolget"
 )
 
 // findingLimit caps each section sent to the window; Total keeps the count.
@@ -294,13 +295,27 @@ func installCommand(tool, root string) string {
 	return cmd.String()
 }
 
+// Test hooks for the pinned downloads; the embedded pins decide in production.
+var (
+	toolDownloadable = toolget.Downloadable
+	toolFetch        = toolget.Fetch
+)
+
 // installOutputLimit keeps the end of a failed installer's output.
 const installOutputLimit = 4000
 
 // InstallTool installs one optional quality tool for the project at root,
 // with env as the installer's environment, and returns the end of the
-// installer's output when it fails.
+// installer's output when it fails. A tool with a pinned download for this
+// platform is fetched and verified instead.
 func InstallTool(ctx context.Context, tool, root string, env []string) error {
+	if toolDownloadable(tool) {
+		var out bytes.Buffer
+		if _, err := toolFetch(ctx, tool, &out); err != nil {
+			return fmt.Errorf("%s\n%w", i18n.T("app.quality.installfailed", tool), err)
+		}
+		return nil
+	}
 	cmd, ok := quality.InstallCommand(tool, root, exec.LookPath)
 	if !ok {
 		if site := quality.ToolSite(tool); site != "" {

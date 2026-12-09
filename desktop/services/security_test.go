@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/Tefouet/hugin-ci/internal/quality"
 	"github.com/Tefouet/hugin-ci/internal/record"
 	"github.com/Tefouet/hugin-ci/internal/security"
 )
@@ -132,8 +134,12 @@ func TestSecurityReadsSchema2AndSkipsSchema1(t *testing.T) {
 	if len(view.Tools) != 3 || view.Tools[0] != (ToolView{Name: "trivy", Version: "0.60", Category: "deps", Ran: true, DBDate: "2026-12-01"}) {
 		t.Fatalf("tools %+v", view.Tools)
 	}
+	gosec, _ := quality.InstallCommand("gosec", root, sec.lookPath)
+	if !strings.Contains(gosec.String(), "gosec@v") {
+		t.Fatalf("gosec installs a pinned version, got %q", gosec)
+	}
 	want := []GapView{
-		{Kind: "tool", Tool: "gosec", Install: "go install github.com/securego/gosec/v2/cmd/gosec@latest", Site: "https://github.com/securego/gosec"},
+		{Kind: "tool", Tool: "gosec", Install: gosec.String(), Site: "https://github.com/securego/gosec"},
 		{Kind: "tool", Tool: "hadolint", Site: "https://github.com/hadolint/hadolint"},
 		{Kind: "tool", Tool: "zizmor", Site: "https://docs.zizmor.sh"},
 	}
