@@ -19,15 +19,18 @@ func init() {
 // sbomName is the file name of the CycloneDX SBOM, next to the reports.
 const sbomName = "sbom.cdx.json"
 
-// trivyOfflineArgs keeps Trivy from downloading its databases when offline.
+// trivyOfflineArgs keeps Trivy from sending project data, and from downloading
+// its databases when offline.
 // The license scan and the SBOM do not need the vulnerability database, but
 // Trivy may still fetch it, and the Java index for jar files; both flags are
 // accepted by `trivy fs` whatever the scanners.
 func trivyOfflineArgs(o Options) []string {
+	// --offline-scan always: without it Trivy looks jar hashes up on Maven
+	// Central, which would send project data over the network.
 	if o.Offline {
-		return []string{"--skip-db-update", "--skip-java-db-update"}
+		return []string{"--offline-scan", "--skip-db-update", "--skip-java-db-update"}
 	}
-	return nil
+	return []string{"--offline-scan"}
 }
 
 // trivyLicenseArgs is the Trivy command line for the dependencies' licenses.

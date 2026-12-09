@@ -207,7 +207,7 @@ func TestDepsOSVArgv(t *testing.T) {
 		offline bool
 		want    string
 	}{
-		{false, "osv-scanner scan source -r --format json --offline-vulnerabilities --download-offline-databases ."},
+		{false, "osv-scanner scan source -r --format json --offline-vulnerabilities --download-offline-databases --no-resolve ."},
 		{true, "osv-scanner scan source -r --format json --offline ."},
 	} {
 		look, log := fakeBin(t, map[string]string{
@@ -241,8 +241,8 @@ func TestDepsTrivyWhenNoOSV(t *testing.T) {
 		offline bool
 		want    string
 	}{
-		{false, "trivy fs --scanners vuln --format json --quiet ."},
-		{true, "trivy fs --scanners vuln --format json --quiet --skip-db-update ."},
+		{false, "trivy fs --scanners vuln --format json --quiet --offline-scan ."},
+		{true, "trivy fs --scanners vuln --format json --quiet --offline-scan --skip-db-update --skip-java-db-update ."},
 	} {
 		look, log := fakeBin(t, map[string]string{
 			"trivy": `case "$1" in --version) ` + catTestdata(t, "trivy/version.json") + `; exit 0;; esac` + "\n" + catTestdata(t, "trivy/vuln.json"),

@@ -37,17 +37,15 @@ func osvArgs(o Options) []string {
 	if o.Offline {
 		args = append(args, "--offline")
 	} else {
-		args = append(args, "--offline-vulnerabilities", "--download-offline-databases")
+		// --no-resolve: transitive resolution would send package names to deps.dev.
+		args = append(args, "--offline-vulnerabilities", "--download-offline-databases", "--no-resolve")
 	}
 	return append(args, ".")
 }
 
 // trivyVulnArgs is the Trivy command line for vulnerable dependencies.
 func trivyVulnArgs(o Options) []string {
-	args := []string{"fs", "--scanners", "vuln", "--format", "json", "--quiet"}
-	if o.Offline {
-		args = append(args, "--skip-db-update")
-	}
+	args := append([]string{"fs", "--scanners", "vuln", "--format", "json", "--quiet"}, trivyOfflineArgs(o)...)
 	return append(args, ".")
 }
 

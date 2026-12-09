@@ -115,9 +115,9 @@ func TestLicensesArgvAndSBOM(t *testing.T) {
 		look, log := fakeBin(t, map[string]string{"trivy": fakeTrivyLicense(t)})
 		out := licensesRun(t, root, look, Options{Offline: offline, ReportDir: reports, DenyLicenses: []string{"WTFPL"}})
 		sbom := filepath.Join(reports, "sbom.cdx.json")
-		skip := ""
+		skip := "--offline-scan "
 		if offline {
-			skip = "--skip-db-update --skip-java-db-update "
+			skip = "--offline-scan --skip-db-update --skip-java-db-update "
 		}
 		want := []string{
 			"trivy fs --scanners license --format json --quiet " + skip + ".",
