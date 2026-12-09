@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"testing"
+
+	"github.com/Tefouet/hugin-ci/internal/paths"
 )
 
 // setup isolates the package hooks for one test and restores them afterwards.
@@ -178,7 +180,7 @@ func TestLookPathMissingCreatesNothing(t *testing.T) {
 }
 
 func TestLookPathUnpinnedKeepsBaseError(t *testing.T) {
-	setup(t, "linux/amd64")
+	setup(t, "linux/amd64", fakePin(t, "trivy", "1.0.0", []byte("x")))
 	boom := errors.New("boom")
 	_, err := LookPath(func(string) (string, error) { return "", boom })("other")
 	if !errors.Is(err, boom) {
@@ -189,9 +191,18 @@ func TestLookPathUnpinnedKeepsBaseError(t *testing.T) {
 func TestDirUsesDataDir(t *testing.T) {
 	setup(t, "linux/amd64")
 	dirOverride = ""
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "xdg"))
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, "local"))
+	data, err := paths.DataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
 	d, err := Dir()
-	if err != nil || filepath.Base(d) != "tools" {
-		t.Fatalf("Dir = %q, %v", d, err)
+	if err != nil || d != filepath.Join(data, "tools") {
+		t.Fatalf("Dir = %q, %v; want %q", d, err, filepath.Join(data, "tools"))
 	}
 }
 
