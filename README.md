@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/hugin-ci-logo-dark.svg">
+  <img src="docs/brand/hugin-ci-logo.svg" alt="hugin-ci" width="320">
+</picture>
+
 # hugin-ci
 
 *[Version française](README.fr.md)*
