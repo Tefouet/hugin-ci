@@ -402,3 +402,80 @@ func TestRunReleaseIncludesSecurity(t *testing.T) {
 		t.Fatal("release must include the security part")
 	}
 }
+
+func TestRunSecurityNeverShowsSecrets(t *testing.T) {
+	i18n.Init("en")
+	// Fake AWS keys built at run time: no secret-looking literal is committed.
+	removed := "AKIA" + "Z3MSJV4WWNKWW5FG"
+	present := "AKIA" + "QYLPMN5HHHFPZAM2"
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{
+		"go.mod": runGoMod,
+		"a.go":   goBody,
+		"old.js": "const key = \"" + removed + "\";\n",
+		"cfg.js": "const key = \"" + present + "\";\n",
+	})
+	testutil.Git(t, dir, "rm", "-q", "old.js")
+	testutil.Git(t, dir, "commit", "-q", "-m", "remove the key")
+
+	dataDir := t.TempDir()
+	store := openStoreAt(t, dataDir)
+	var log bytes.Buffer
+	o := quickOptions(&log)
+	o.Security = true
+	res, _, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), store, dataDir, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Security == nil {
+		t.Fatal("no security part")
+	}
+	sev := map[string]string{}
+	for _, f := range res.Security.Findings {
+		if f.Category == "secrets" {
+			sev[f.File] = string(f.Severity)
+		}
+	}
+	if sev["old.js"] != "high" || sev["cfg.js"] != "critical" {
+		t.Fatalf("secret findings = %+v", res.Security.Findings)
+	}
+
+	var files int
+	err = filepath.WalkDir(dataDir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		files++
+		for _, k := range []string{removed, present} {
+			if bytes.Contains(b, []byte(k)) {
+				t.Errorf("secret in %s", p)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files < 2 {
+		t.Fatalf("only %d files written", files)
+	}
+	scans := filepath.Join(dataDir, "scans", record.ProjectID(openRepo(t, dir).Root))
+	for _, name := range []string{"latest.html", "latest.json"} {
+		b, err := os.ReadFile(filepath.Join(scans, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(b, []byte("REDACTED")) {
+			t.Errorf("%s lacks the redacted lines", name)
+		}
+	}
+	for _, k := range []string{removed, present} {
+		if strings.Contains(log.String(), k) {
+			t.Errorf("secret in the log:\n%s", log.String())
+		}
+	}
+}
