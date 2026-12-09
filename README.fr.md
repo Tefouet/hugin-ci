@@ -583,7 +583,7 @@ Chaque version est signée et attestée. Depuis un dossier contenant l'archive,
 
 ```sh
 cosign verify-blob --bundle checksums.txt.sigstore.json \
-  --certificate-identity-regexp '^https://github.com/Tefouet/hugin-ci/' \
+  --certificate-identity-regexp '^https://github\.com/Tefouet/hugin-ci/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   checksums.txt
 sha256sum --ignore-missing -c checksums.txt
@@ -592,8 +592,9 @@ gh attestation verify <archive> --repo Tefouet/hugin-ci
 
 La première commande vérifie que les sommes de contrôle ont été signées par le
 workflow de publication de ce dépôt, la deuxième que votre archive y
-correspond, la troisième la provenance du build. Chaque archive est aussi
-livrée avec un SBOM (`*.sbom.json`).
+correspond, la troisième la provenance du build. Sur macOS, remplacez la
+deuxième commande par `shasum -a 256 --ignore-missing -c checksums.txt`. Chaque
+archive est aussi livrée avec un SBOM (`*.sbom.json`, CycloneDX JSON).
 
 ## Outils téléchargés
 

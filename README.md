@@ -549,7 +549,7 @@ Each release is signed and attested. From a directory holding the archive,
 
 ```sh
 cosign verify-blob --bundle checksums.txt.sigstore.json \
-  --certificate-identity-regexp '^https://github.com/Tefouet/hugin-ci/' \
+  --certificate-identity-regexp '^https://github\.com/Tefouet/hugin-ci/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   checksums.txt
 sha256sum --ignore-missing -c checksums.txt
@@ -558,7 +558,9 @@ gh attestation verify <archive> --repo Tefouet/hugin-ci
 
 The first command checks that the checksums were signed by this repository's
 release workflow, the second that your archive matches them, the third the
-build provenance. Each archive also comes with an SBOM (`*.sbom.json`).
+build provenance. On macOS, replace the second command with
+`shasum -a 256 --ignore-missing -c checksums.txt`. Each archive also comes with
+an SBOM (`*.sbom.json`, CycloneDX JSON).
 
 ## Downloaded tools
 

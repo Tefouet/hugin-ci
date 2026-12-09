@@ -45,9 +45,10 @@ archives:
 checksum:
   name_template: checksums.txt
 
-# SBOM: one SPDX file per archive (needs syft on PATH).
+# SBOM: one CycloneDX file per archive (needs syft on PATH).
 sboms:
   - artifacts: archive
+    args: ["$artifact", "--output", "cyclonedx-json=$document"]
 
 # Keyless signature of checksums.txt (cosign, GitHub OIDC); the bundle holds the
 # signature, certificate and transparency-log proof.
