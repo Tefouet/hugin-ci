@@ -1,0 +1,66 @@
+# Source of internal/toolget/pins.json. Regenerate with: go run ./tools/pins
+# {version} is replaced by version; in checksums, {asset} by the asset's file name.
+# Only tar.gz, zip and raw assets are allowed; platforms without an official
+# binary in one of these formats are left out.
+
+- tool: osv-scanner
+  version: 2.7.1
+  license: Apache-2.0
+  checksums: https://github.com/google/osv-scanner/releases/download/v{version}/osv-scanner_SHA256SUMS
+  assets:
+    darwin/amd64: { url: "https://github.com/google/osv-scanner/releases/download/v{version}/osv-scanner_darwin_amd64", format: raw, binary: osv-scanner }
+    darwin/arm64: { url: "https://github.com/google/osv-scanner/releases/download/v{version}/osv-scanner_darwin_arm64", format: raw, binary: osv-scanner }
+    linux/amd64: { url: "https://github.com/google/osv-scanner/releases/download/v{version}/osv-scanner_linux_amd64", format: raw, binary: osv-scanner }
+    linux/arm64: { url: "https://github.com/google/osv-scanner/releases/download/v{version}/osv-scanner_linux_arm64", format: raw, binary: osv-scanner }
+    windows/amd64: { url: "https://github.com/google/osv-scanner/releases/download/v{version}/osv-scanner_windows_amd64.exe", format: raw, binary: osv-scanner.exe }
+    windows/arm64: { url: "https://github.com/google/osv-scanner/releases/download/v{version}/osv-scanner_windows_arm64.exe", format: raw, binary: osv-scanner.exe }
+
+- tool: gosec
+  version: 2.30.0
+  license: Apache-2.0
+  checksums: https://github.com/securego/gosec/releases/download/v{version}/gosec_{version}_checksums.txt
+  assets:
+    darwin/amd64: { url: "https://github.com/securego/gosec/releases/download/v{version}/gosec_{version}_darwin_amd64.tar.gz", format: tar.gz, binary: gosec }
+    darwin/arm64: { url: "https://github.com/securego/gosec/releases/download/v{version}/gosec_{version}_darwin_arm64.tar.gz", format: tar.gz, binary: gosec }
+    linux/amd64: { url: "https://github.com/securego/gosec/releases/download/v{version}/gosec_{version}_linux_amd64.tar.gz", format: tar.gz, binary: gosec }
+    linux/arm64: { url: "https://github.com/securego/gosec/releases/download/v{version}/gosec_{version}_linux_arm64.tar.gz", format: tar.gz, binary: gosec }
+    windows/amd64: { url: "https://github.com/securego/gosec/releases/download/v{version}/gosec_{version}_windows_amd64.tar.gz", format: tar.gz, binary: gosec.exe }
+    windows/arm64: { url: "https://github.com/securego/gosec/releases/download/v{version}/gosec_{version}_windows_arm64.tar.gz", format: tar.gz, binary: gosec.exe }
+
+# No windows/arm64 build upstream.
+- tool: trivy
+  version: 0.77.0
+  license: Apache-2.0
+  checksums: https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_checksums.txt
+  assets:
+    darwin/amd64: { url: "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_macOS-64bit.tar.gz", format: tar.gz, binary: trivy }
+    darwin/arm64: { url: "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_macOS-ARM64.tar.gz", format: tar.gz, binary: trivy }
+    linux/amd64: { url: "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_Linux-64bit.tar.gz", format: tar.gz, binary: trivy }
+    linux/arm64: { url: "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_Linux-ARM64.tar.gz", format: tar.gz, binary: trivy }
+    windows/amd64: { url: "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_windows-64bit.zip", format: zip, binary: trivy.exe }
+
+# No windows/arm64 build upstream.
+- tool: hadolint
+  version: 2.16.1
+  license: GPL-3.0-only
+  checksums: https://github.com/hadolint/hadolint/releases/download/v{version}/checksums.sha256
+  assets:
+    darwin/amd64: { url: "https://github.com/hadolint/hadolint/releases/download/v{version}/hadolint-macos-x86_64", format: raw, binary: hadolint }
+    darwin/arm64: { url: "https://github.com/hadolint/hadolint/releases/download/v{version}/hadolint-macos-arm64", format: raw, binary: hadolint }
+    linux/amd64: { url: "https://github.com/hadolint/hadolint/releases/download/v{version}/hadolint-linux-x86_64", format: raw, binary: hadolint }
+    linux/arm64: { url: "https://github.com/hadolint/hadolint/releases/download/v{version}/hadolint-linux-arm64", format: raw, binary: hadolint }
+    windows/amd64: { url: "https://github.com/hadolint/hadolint/releases/download/v{version}/hadolint-windows-x86_64.exe", format: raw, binary: hadolint.exe }
+
+# zizmor publishes no checksum file with its releases, so every platform is
+# reported without a checksum and the tool is left out until it does.
+# No windows/arm64 build upstream.
+- tool: zizmor
+  version: 1.33.1
+  license: MIT
+  checksums: https://github.com/zizmorcore/zizmor/releases/download/v{version}/{asset}.sha256
+  assets:
+    darwin/amd64: { url: "https://github.com/zizmorcore/zizmor/releases/download/v{version}/zizmor-x86_64-apple-darwin.tar.gz", format: tar.gz, binary: zizmor }
+    darwin/arm64: { url: "https://github.com/zizmorcore/zizmor/releases/download/v{version}/zizmor-aarch64-apple-darwin.tar.gz", format: tar.gz, binary: zizmor }
+    linux/amd64: { url: "https://github.com/zizmorcore/zizmor/releases/download/v{version}/zizmor-x86_64-unknown-linux-gnu.tar.gz", format: tar.gz, binary: zizmor }
+    linux/arm64: { url: "https://github.com/zizmorcore/zizmor/releases/download/v{version}/zizmor-aarch64-unknown-linux-gnu.tar.gz", format: tar.gz, binary: zizmor }
+    windows/amd64: { url: "https://github.com/zizmorcore/zizmor/releases/download/v{version}/zizmor-x86_64-pc-windows-msvc.zip", format: zip, binary: zizmor.exe }
