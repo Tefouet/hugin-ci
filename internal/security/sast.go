@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -39,8 +40,43 @@ func runSAST(ctx context.Context, repo gitx.Repo, o Options) Output {
 	if tracksPython(ctx, repo) {
 		add(runBandit(ctx, o))
 	}
-	add(runSemgrep(ctx, o))
+	add(runSemgrep(ctx, o, uncoveredLanguages(ctx, repo)))
 	return out
+}
+
+// uncoveredExts maps the extensions of the languages that only Semgrep or
+// Opengrep analyse (gosec covers Go, Bandit Python) to their names.
+var uncoveredExts = []struct {
+	name string
+	exts []string
+}{
+	{"JavaScript/TypeScript", []string{".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"}},
+	{"Rust", []string{".rs"}},
+}
+
+// uncoveredLanguages names the tracked languages that have no static
+// analysis without Semgrep or Opengrep, in uncoveredExts order.
+func uncoveredLanguages(ctx context.Context, repo gitx.Repo) []string {
+	listing, err := repo.Git(ctx, "ls-files", "-z")
+	if err != nil {
+		return nil
+	}
+	found := map[string]bool{}
+	for _, p := range strings.Split(string(listing), "\x00") {
+		ext := strings.ToLower(path.Ext(p))
+		for _, l := range uncoveredExts {
+			if slices.Contains(l.exts, ext) {
+				found[l.name] = true
+			}
+		}
+	}
+	var names []string
+	for _, l := range uncoveredExts {
+		if found[l.name] {
+			names = append(names, l.name)
+		}
+	}
+	return names
 }
 
 func runGosec(ctx context.Context, o Options) Output {
@@ -88,8 +124,10 @@ func runBandit(ctx context.Context, o Options) Output {
 }
 
 // runSemgrep runs Semgrep, else Opengrep with the same flags, only with the
-// project's own rules and with metrics off.
-func runSemgrep(ctx context.Context, o Options) Output {
+// project's own rules and with metrics off. uncovered names the tracked
+// languages only they analyse: when neither is installed, those languages
+// get a not-run line instead of passing for clean.
+func runSemgrep(ctx context.Context, o Options, uncovered []string) Output {
 	name := "semgrep"
 	if !hasTool(o, name) && hasTool(o, "opengrep") {
 		name = "opengrep"
@@ -104,6 +142,9 @@ func runSemgrep(ctx context.Context, o Options) Output {
 	if config == "" {
 		if hasTool(o, name) {
 			return Output{NotRun: []string{i18n.T("security.notrun.semgrep.norules", CategoryLabel(CategorySAST), name)}}
+		}
+		if len(uncovered) > 0 {
+			return Output{NotRun: []string{i18n.T("security.notrun.sast.uncovered", CategoryLabel(CategorySAST), strings.Join(uncovered, ", "))}}
 		}
 		return Output{}
 	}

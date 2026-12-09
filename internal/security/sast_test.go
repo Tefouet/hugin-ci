@@ -242,6 +242,22 @@ func TestSASTApplicability(t *testing.T) {
 	}
 }
 
+func TestSASTUncoveredLanguages(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{"web/app.tsx": "export {}\n", "src/lib.rs": "\n", "a.go": "package a\n"})
+	// Neither Semgrep nor Opengrep: JS/TS and Rust are said to be unexamined.
+	look, _ := fakeBin(t, sastTools(t, "gosec"))
+	out := sastRun(t, dir, look)
+	if len(out.NotRun) != 1 || !strings.Contains(out.NotRun[0], "JavaScript/TypeScript, Rust") {
+		t.Fatalf("not run = %q", out.NotRun)
+	}
+	// Semgrep installed without rules: only its own line, not both.
+	look, _ = fakeBin(t, sastTools(t, "semgrep"))
+	if out := sastRun(t, dir, look); len(out.NotRun) != 1 || !strings.Contains(out.NotRun[0], ".semgrep.yml") || strings.Contains(out.NotRun[0], "Rust") {
+		t.Fatalf("not run = %q", out.NotRun)
+	}
+}
+
 func TestSASTOpengrepAndRulesDir(t *testing.T) {
 	for _, c := range []struct {
 		files map[string]string
