@@ -73,9 +73,9 @@ export function HistoryPage(result: string, search: string, after: record$0.Curs
 }
 
 /**
- * InstallTool installs an optional quality tool a scan said was missing, for a
- * known project: lizard, deadcode or vulture for the user, knip in the
- * project. It returns when the installer ends; the next scan measures it.
+ * InstallTool installs an optional tool a scan said was missing, for a known
+ * project: lizard, deadcode, vulture and the security scanners for the user,
+ * knip in the project. It returns when the installer ends; the next scan measures it.
  */
 export function InstallTool(root: string, tool: string): $CancellablePromise<void> {
     return $Call.ByID(3138812162, root, tool);
@@ -141,6 +141,14 @@ export function RemoveProject(root: string): $CancellablePromise<void> {
 }
 
 /**
+ * RevealFile shows, in the file manager, the folder of the SBOM of a
+ * project's last security scan. It refuses any other path.
+ */
+export function RevealFile(root: string, path: string): $CancellablePromise<void> {
+    return $Call.ByID(3499415518, root, path);
+}
+
+/**
  * RevealProject opens a registered project's folder in the file manager.
  */
 export function RevealProject(root: string): $CancellablePromise<void> {
@@ -152,7 +160,8 @@ export function RunCheck(root: string): $CancellablePromise<void> {
 }
 
 /**
- * RunScan scans a project with the profile chosen for it, if any.
+ * RunScan scans a project with the profile chosen for it, if any, and with
+ * the security part when its switch is on.
  */
 export function RunScan(root: string): $CancellablePromise<void> {
     return $Call.ByID(3716986839, root);
@@ -168,6 +177,23 @@ export function RunWorkflow(root: string, file: string, event: string): $Cancell
  */
 export function ScanProfile(root: string): $CancellablePromise<string> {
     return $Call.ByID(2414392421, root);
+}
+
+/**
+ * ScanSecurity tells whether the window's scans of a project include the
+ * security part.
+ */
+export function ScanSecurity(root: string): $CancellablePromise<boolean> {
+    return $Call.ByID(1554071158, root);
+}
+
+/**
+ * Security returns the last scan of a project that has a security part.
+ */
+export function Security(root: string): $CancellablePromise<services$0.SecurityView> {
+    return $Call.ByID(1788465923, root).then(($result: any) => {
+        return $$createType11($result);
+    });
 }
 
 /**
@@ -198,11 +224,18 @@ export function SetScanProfile(root: string, profile: string): $CancellablePromi
 }
 
 /**
+ * SetScanSecurity turns the security part of a project's scans on or off.
+ */
+export function SetScanSecurity(root: string, on: boolean): $CancellablePromise<void> {
+    return $Call.ByID(1248871252, root, on);
+}
+
+/**
  * Steps returns the step tree of a workflow run, for the step-by-step view.
  */
 export function Steps(id: string): $CancellablePromise<services$0.StepsView> {
     return $Call.ByID(140294732, id).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType12($result);
     });
 }
 
@@ -222,7 +255,7 @@ export function WorkflowRun(root: string, file: string): $CancellablePromise<str
 
 export function Workflows(root: string): $CancellablePromise<services$0.WorkflowsView> {
     return $Call.ByID(1215623801, root).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType13($result);
     });
 }
 
@@ -238,5 +271,6 @@ const $$createType7 = $Create.Map($Create.Any, $Create.Any);
 const $$createType8 = $models.ProjectView.createFrom;
 const $$createType9 = $Create.Array($$createType8);
 const $$createType10 = services$0.QualityView.createFrom;
-const $$createType11 = services$0.StepsView.createFrom;
-const $$createType12 = services$0.WorkflowsView.createFrom;
+const $$createType11 = services$0.SecurityView.createFrom;
+const $$createType12 = services$0.StepsView.createFrom;
+const $$createType13 = services$0.WorkflowsView.createFrom;

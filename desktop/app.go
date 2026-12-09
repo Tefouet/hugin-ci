@@ -35,6 +35,7 @@ type App struct {
 	history        *services.History
 	workflows      services.Workflows
 	quality        *services.Quality
+	security       *services.Security
 	projects       *services.Projects
 	launcher       *services.Launcher
 	env            []string // the children's environment, with the login PATH
@@ -54,6 +55,7 @@ func newApp(dataDir string) *App {
 		live:           services.NewLive(dataDir, record.PIDAlive, time.Now),
 		history:        services.NewHistory(dataDir, record.PIDAlive),
 		quality:        services.NewQuality(dataDir),
+		security:       services.NewSecurity(dataDir),
 		projects:       services.NewProjects(dataDir),
 		projectChanges: make(chan struct{}, 1),
 	}
@@ -205,10 +207,27 @@ func (a *App) ActRunner(root string) string { return a.projects.Runner(root) }
 // SetActRunner chooses where a project's workflows run: "docker" or "host".
 func (a *App) SetActRunner(root, runner string) error { return a.projects.SetRunner(root, runner) }
 
-// RunScan scans a project with the profile chosen for it, if any.
+// RunScan scans a project with the profile chosen for it, if any, and with
+// the security part when its switch is on.
 func (a *App) RunScan(root string) error {
-	return a.start(root, services.LaunchScan, a.projects.ScanProfile(root))
+	args := []string{a.projects.ScanProfile(root)}
+	if a.projects.ScanSecurity(root) {
+		args = append(args, services.SecurityArg)
+	}
+	return a.start(root, services.LaunchScan, args...)
 }
+
+// ScanSecurity tells whether the window's scans of a project include the
+// security part.
+func (a *App) ScanSecurity(root string) bool { return a.projects.ScanSecurity(root) }
+
+// SetScanSecurity turns the security part of a project's scans on or off.
+func (a *App) SetScanSecurity(root string, on bool) error {
+	return a.projects.SetScanSecurity(root, on)
+}
+
+// Security returns the last scan of a project that has a security part.
+func (a *App) Security(root string) (services.SecurityView, error) { return a.security.Load(root) }
 
 // ScanProfile tells the scan profile chosen for a project: "" keeps its
 // scan.profile, otherwise "quick", "full" or "release".
@@ -219,9 +238,9 @@ func (a *App) SetScanProfile(root, profile string) error {
 	return a.projects.SetScanProfile(root, profile)
 }
 
-// InstallTool installs an optional quality tool a scan said was missing, for a
-// known project: lizard, deadcode or vulture for the user, knip in the
-// project. It returns when the installer ends; the next scan measures it.
+// InstallTool installs an optional tool a scan said was missing, for a known
+// project: lizard, deadcode, vulture and the security scanners for the user,
+// knip in the project. It returns when the installer ends; the next scan measures it.
 func (a *App) InstallTool(root, tool string) error {
 	roots, err := a.projects.List()
 	if err != nil {
@@ -319,6 +338,29 @@ func (a *App) RevealProject(root string) error {
 		return errors.New(i18n.T("app.err.unknownproject"))
 	}
 	if err := a.native.Browser.OpenURL(fileURL(root)); err != nil {
+		return errors.New(i18n.T("app.err.reveal", err))
+	}
+	return nil
+}
+
+// RevealFile shows, in the file manager, the folder of the SBOM of a
+// project's last security scan. It refuses any other path.
+func (a *App) RevealFile(root, path string) error {
+	roots, err := a.projects.List()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(roots, root) {
+		return errors.New(i18n.T("app.err.unknownproject"))
+	}
+	view, err := a.security.Load(root)
+	if err != nil {
+		return err
+	}
+	if path == "" || path != view.SBOM || !view.SBOMExists {
+		return errors.New(i18n.T("app.err.revealfile"))
+	}
+	if err := a.native.Browser.OpenURL(fileURL(filepath.Dir(path))); err != nil {
 		return errors.New(i18n.T("app.err.reveal", err))
 	}
 	return nil

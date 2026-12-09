@@ -14,6 +14,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/notify"
 	"github.com/Tefouet/hugin-ci/internal/paths"
 	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/security"
 )
 
 type LaunchKind string
@@ -23,6 +24,9 @@ const (
 	LaunchAct    LaunchKind = "act"
 	LaunchScan   LaunchKind = "scan"
 )
+
+// SecurityArg is the extra scan argument that includes the security part.
+const SecurityArg = "--security"
 
 type LaunchState struct {
 	Kind             LaunchKind
@@ -121,13 +125,17 @@ func (l *Launcher) start(root string, r *launch, args []string) error {
 			command = append(command, "--runner", RunnerHost)
 		}
 	case LaunchScan:
-		// Optionally, the profile; none keeps the project's scan.profile.
-		if len(args) > 1 {
+		// Optionally, the profile ("" keeps the project's scan.profile), then
+		// "--security" to include the security part.
+		if len(args) > 2 || (len(args) == 2 && args[1] != SecurityArg) {
 			return errors.New(i18n.T("app.err.launchargs"))
 		}
 		command = []string{string(r.state.Kind)}
-		if len(args) == 1 && args[0] != "" {
+		if len(args) >= 1 && args[0] != "" {
 			command = append(command, "--profile", args[0])
+		}
+		if len(args) == 2 {
+			command = append(command, SecurityArg)
 		}
 	case LaunchVerify:
 		if len(args) != 0 {
@@ -256,12 +264,18 @@ func resultMessage(root string, state LaunchState, code int, elapsed time.Durati
 		defer store.Close()
 	}
 	if state.Kind == LaunchScan {
+		message := i18n.T("app.notification.scandone", project)
 		if store != nil {
-			if row, err := store.Scan(state.ScanID); err == nil && row.Score != nil {
-				return i18n.T("app.notification.score", project, *row.Score)
+			if row, err := store.Scan(state.ScanID); err == nil {
+				if row.Score != nil {
+					message = i18n.T("app.notification.score", project, *row.Score)
+				}
+				if n := newSevere(readSecurity(row.JSONPath)); n > 0 {
+					message += " · " + i18n.T("app.notification.newsecurity", n)
+				}
 			}
 		}
-		return i18n.T("app.notification.scandone", project)
+		return message
 	}
 
 	result := "passed"
@@ -283,6 +297,20 @@ func resultMessage(root string, state LaunchState, code int, elapsed time.Durati
 		return i18n.T("app.notification.act", project, state.File, status, duration)
 	}
 	return i18n.T("app.notification.result", project, status, duration)
+}
+
+// newSevere counts the new high and critical findings that are not accepted.
+func newSevere(r *security.Result) int {
+	if r == nil {
+		return 0
+	}
+	n := 0
+	for _, f := range r.Findings {
+		if f.New && f.Status == "" && f.Severity.Rank() >= security.High.Rank() {
+			n++
+		}
+	}
+	return n
 }
 
 func (l *Launcher) Stop(root string) error {

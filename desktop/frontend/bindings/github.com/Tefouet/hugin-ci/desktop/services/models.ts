@@ -283,14 +283,20 @@ export class Finding {
 }
 
 /**
- * GapView is why a part, or one language of it, was not measured, with the
- * command that installs the missing tool when one applies.
+ * GapView is why a part, or one language of it, was not measured, or which
+ * security tool is missing, with the command that installs the missing tool
+ * when one applies.
  */
 export class GapView {
     "Lang": string;
     "Kind": string;
     "Tool": string;
     "Install": string;
+
+    /**
+     * Site is where to get a security tool that has no install command.
+     */
+    "Site": string;
 
     /** Creates a new GapView instance. */
     constructor($$source: Partial<GapView> = {}) {
@@ -305,6 +311,9 @@ export class GapView {
         }
         if (!("Install" in $$source)) {
             this["Install"] = "";
+        }
+        if (!("Site" in $$source)) {
+            this["Site"] = "";
         }
 
         Object.assign(this, $$source);
@@ -417,6 +426,42 @@ export class LaunchState {
     static createFrom($$source: any = {}): LaunchState {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new LaunchState($$parsedSource as Partial<LaunchState>);
+    }
+}
+
+/**
+ * LicenseView is the license of one dependency.
+ */
+export class LicenseView {
+    "Package": string;
+    "Version": string;
+    "Name": string;
+    "Denied": boolean;
+
+    /** Creates a new LicenseView instance. */
+    constructor($$source: Partial<LicenseView> = {}) {
+        if (!("Package" in $$source)) {
+            this["Package"] = "";
+        }
+        if (!("Version" in $$source)) {
+            this["Version"] = "";
+        }
+        if (!("Name" in $$source)) {
+            this["Name"] = "";
+        }
+        if (!("Denied" in $$source)) {
+            this["Denied"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LicenseView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LicenseView {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LicenseView($$parsedSource as Partial<LicenseView>);
     }
 }
 
@@ -753,6 +798,252 @@ export class Section {
     }
 }
 
+/**
+ * SecurityFinding is one finding. A secret keeps only its redacted line.
+ */
+export class SecurityFinding {
+    "Tool": string;
+    "Rule": string;
+    "Severity": string;
+    "File": string;
+    "Line": number;
+    "Title": string;
+    "Package": string;
+    "Version": string;
+    "Fixed": string;
+    "Redacted": string;
+    "Fingerprint": string;
+    "Confidence": string;
+
+    /**
+     * Status: "", false_positive or accepted_risk
+     */
+    "Status": string;
+    "Reason": string;
+    "New": boolean;
+
+    /** Creates a new SecurityFinding instance. */
+    constructor($$source: Partial<SecurityFinding> = {}) {
+        if (!("Tool" in $$source)) {
+            this["Tool"] = "";
+        }
+        if (!("Rule" in $$source)) {
+            this["Rule"] = "";
+        }
+        if (!("Severity" in $$source)) {
+            this["Severity"] = "";
+        }
+        if (!("File" in $$source)) {
+            this["File"] = "";
+        }
+        if (!("Line" in $$source)) {
+            this["Line"] = 0;
+        }
+        if (!("Title" in $$source)) {
+            this["Title"] = "";
+        }
+        if (!("Package" in $$source)) {
+            this["Package"] = "";
+        }
+        if (!("Version" in $$source)) {
+            this["Version"] = "";
+        }
+        if (!("Fixed" in $$source)) {
+            this["Fixed"] = "";
+        }
+        if (!("Redacted" in $$source)) {
+            this["Redacted"] = "";
+        }
+        if (!("Fingerprint" in $$source)) {
+            this["Fingerprint"] = "";
+        }
+        if (!("Confidence" in $$source)) {
+            this["Confidence"] = "";
+        }
+        if (!("Status" in $$source)) {
+            this["Status"] = "";
+        }
+        if (!("Reason" in $$source)) {
+            this["Reason"] = "";
+        }
+        if (!("New" in $$source)) {
+            this["New"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SecurityFinding instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SecurityFinding {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SecurityFinding($$parsedSource as Partial<SecurityFinding>);
+    }
+}
+
+/**
+ * SecuritySection lists the findings of one category, worst first and the
+ * accepted ones last, at most findingLimit.
+ */
+export class SecuritySection {
+    /**
+     * secrets, deps, sast, iac, workflows, licenses
+     */
+    "Name": string;
+    "Total": number;
+    "Rows": SecurityFinding[];
+
+    /** Creates a new SecuritySection instance. */
+    constructor($$source: Partial<SecuritySection> = {}) {
+        if (!("Name" in $$source)) {
+            this["Name"] = "";
+        }
+        if (!("Total" in $$source)) {
+            this["Total"] = 0;
+        }
+        if (!("Rows" in $$source)) {
+            this["Rows"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SecuritySection instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SecuritySection {
+        const $$createField2_0 = $$createType32;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("Rows" in $$parsedSource) {
+            $$parsedSource["Rows"] = $$createField2_0($$parsedSource["Rows"]);
+        }
+        return new SecuritySection($$parsedSource as Partial<SecuritySection>);
+    }
+}
+
+/**
+ * SecurityView is the last scan of a project that has a security part. Scan
+ * is nil when no recorded scan has one.
+ */
+export class SecurityView {
+    "Scan": ScanView | null;
+
+    /**
+     * Older is true when later scans did not include the security part.
+     */
+    "Older": boolean;
+
+    /**
+     * Counts is the number of findings by severity, accepted ones left out.
+     */
+    "Counts": { [_ in string]?: number };
+    "New": number;
+    "Fixed": number;
+    "Unchecked": number;
+    "Sections": SecuritySection[];
+    "Tools": ToolView[];
+    "NotRun": string[];
+
+    /**
+     * Gaps are the security tools the scan missed that are still not
+     * installed, with how to install them or where to get them.
+     */
+    "Gaps": GapView[];
+
+    /**
+     * denied first, at most findingLimit
+     */
+    "Licenses": LicenseView[];
+    "LicenseTotal": number;
+    "SBOM": string;
+    "SBOMExists": boolean;
+
+    /** Creates a new SecurityView instance. */
+    constructor($$source: Partial<SecurityView> = {}) {
+        if (!("Scan" in $$source)) {
+            this["Scan"] = null;
+        }
+        if (!("Older" in $$source)) {
+            this["Older"] = false;
+        }
+        if (!("Counts" in $$source)) {
+            this["Counts"] = {};
+        }
+        if (!("New" in $$source)) {
+            this["New"] = 0;
+        }
+        if (!("Fixed" in $$source)) {
+            this["Fixed"] = 0;
+        }
+        if (!("Unchecked" in $$source)) {
+            this["Unchecked"] = 0;
+        }
+        if (!("Sections" in $$source)) {
+            this["Sections"] = [];
+        }
+        if (!("Tools" in $$source)) {
+            this["Tools"] = [];
+        }
+        if (!("NotRun" in $$source)) {
+            this["NotRun"] = [];
+        }
+        if (!("Gaps" in $$source)) {
+            this["Gaps"] = [];
+        }
+        if (!("Licenses" in $$source)) {
+            this["Licenses"] = [];
+        }
+        if (!("LicenseTotal" in $$source)) {
+            this["LicenseTotal"] = 0;
+        }
+        if (!("SBOM" in $$source)) {
+            this["SBOM"] = "";
+        }
+        if (!("SBOMExists" in $$source)) {
+            this["SBOMExists"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SecurityView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SecurityView {
+        const $$createField0_0 = $$createType22;
+        const $$createField2_0 = $$createType33;
+        const $$createField4_0 = $$createType35;
+        const $$createField5_0 = $$createType37;
+        const $$createField6_0 = $$createType0;
+        const $$createField7_0 = $$createType2;
+        const $$createField8_0 = $$createType39;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("Scan" in $$parsedSource) {
+            $$parsedSource["Scan"] = $$createField0_0($$parsedSource["Scan"]);
+        }
+        if ("Counts" in $$parsedSource) {
+            $$parsedSource["Counts"] = $$createField2_0($$parsedSource["Counts"]);
+        }
+        if ("Sections" in $$parsedSource) {
+            $$parsedSource["Sections"] = $$createField4_0($$parsedSource["Sections"]);
+        }
+        if ("Tools" in $$parsedSource) {
+            $$parsedSource["Tools"] = $$createField5_0($$parsedSource["Tools"]);
+        }
+        if ("NotRun" in $$parsedSource) {
+            $$parsedSource["NotRun"] = $$createField6_0($$parsedSource["NotRun"]);
+        }
+        if ("Gaps" in $$parsedSource) {
+            $$parsedSource["Gaps"] = $$createField7_0($$parsedSource["Gaps"]);
+        }
+        if ("Licenses" in $$parsedSource) {
+            $$parsedSource["Licenses"] = $$createField8_0($$parsedSource["Licenses"]);
+        }
+        return new SecurityView($$parsedSource as Partial<SecurityView>);
+    }
+}
+
 export class Series {
     "Profile": string;
     "Points": Point[];
@@ -773,7 +1064,7 @@ export class Series {
      * Creates a new Series instance from a string or object.
      */
     static createFrom($$source: any = {}): Series {
-        const $$createField1_0 = $$createType32;
+        const $$createField1_0 = $$createType41;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Points" in $$parsedSource) {
             $$parsedSource["Points"] = $$createField1_0($$parsedSource["Points"]);
@@ -807,12 +1098,53 @@ export class StepsView {
      * Creates a new StepsView instance from a string or object.
      */
     static createFrom($$source: any = {}): StepsView {
-        const $$createField1_0 = $$createType33;
+        const $$createField1_0 = $$createType42;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Steps" in $$parsedSource) {
             $$parsedSource["Steps"] = $$createField1_0($$parsedSource["Steps"]);
         }
         return new StepsView($$parsedSource as Partial<StepsView>);
+    }
+}
+
+/**
+ * ToolView says whether a security tool ran, with its version and the date
+ * of its vulnerability database when it reports one.
+ */
+export class ToolView {
+    "Name": string;
+    "Version": string;
+    "Category": string;
+    "Ran": boolean;
+    "DBDate": string;
+
+    /** Creates a new ToolView instance. */
+    constructor($$source: Partial<ToolView> = {}) {
+        if (!("Name" in $$source)) {
+            this["Name"] = "";
+        }
+        if (!("Version" in $$source)) {
+            this["Version"] = "";
+        }
+        if (!("Category" in $$source)) {
+            this["Category"] = "";
+        }
+        if (!("Ran" in $$source)) {
+            this["Ran"] = false;
+        }
+        if (!("DBDate" in $$source)) {
+            this["DBDate"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ToolView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ToolView {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ToolView($$parsedSource as Partial<ToolView>);
     }
 }
 
@@ -873,7 +1205,7 @@ export class WorkflowsView {
      * Creates a new WorkflowsView instance from a string or object.
      */
     static createFrom($$source: any = {}): WorkflowsView {
-        const $$createField0_0 = $$createType35;
+        const $$createField0_0 = $$createType44;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Files" in $$parsedSource) {
             $$parsedSource["Files"] = $$createField0_0($$parsedSource["Files"]);
@@ -914,8 +1246,17 @@ const $$createType27 = Details.createFrom;
 const $$createType28 = $Create.Nullable($$createType27);
 const $$createType29 = Finding.createFrom;
 const $$createType30 = $Create.Array($$createType29);
-const $$createType31 = Point.createFrom;
+const $$createType31 = SecurityFinding.createFrom;
 const $$createType32 = $Create.Array($$createType31);
-const $$createType33 = act$0.Steps.createFrom;
-const $$createType34 = FileView.createFrom;
+const $$createType33 = $Create.Map($Create.Any, $Create.Any);
+const $$createType34 = SecuritySection.createFrom;
 const $$createType35 = $Create.Array($$createType34);
+const $$createType36 = ToolView.createFrom;
+const $$createType37 = $Create.Array($$createType36);
+const $$createType38 = LicenseView.createFrom;
+const $$createType39 = $Create.Array($$createType38);
+const $$createType40 = Point.createFrom;
+const $$createType41 = $Create.Array($$createType40);
+const $$createType42 = act$0.Steps.createFrom;
+const $$createType43 = FileView.createFrom;
+const $$createType44 = $Create.Array($$createType43);

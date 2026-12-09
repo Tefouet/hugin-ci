@@ -7,11 +7,12 @@ import { initStrings, t } from "./i18n";
 import { overviewView } from "./overview";
 import { projectsView } from "./projects";
 import { qualityView } from "./quality";
+import { securityView } from "./security";
 import { workflowsView } from "./workflows";
 import { button, el, errorText, icon, notice, segmented, tickClocks, toast } from "./ui";
 
 const main = document.querySelector("main")!;
-const pages = ["live", "history", "projects", "workflows", "quality"] as const;
+const pages = ["live", "history", "projects", "workflows", "quality", "security"] as const;
 type Page = typeof pages[number];
 
 // The saved theme overrides the system appearance; no value follows the system.
@@ -20,7 +21,7 @@ function applyTheme(theme: string) {
   else delete document.documentElement.dataset.theme;
 }
 
-const navOrder: Page[] = ["live", "history", "workflows", "quality", "projects"];
+const navOrder: Page[] = ["live", "history", "workflows", "quality", "security", "projects"];
 
 async function start() {
   const [strings, canStop, prefs] = await Promise.all([App.Strings(), App.CanStop(), App.Preferences()]);
@@ -35,6 +36,7 @@ async function start() {
   let projects: ReturnType<typeof projectsView> | undefined;
   let workflows: ReturnType<typeof workflowsView> | undefined;
   let quality: ReturnType<typeof qualityView> | undefined;
+  let security: ReturnType<typeof securityView> | undefined;
 
   const openRun = (id: string) => open("history", id);
 
@@ -45,6 +47,8 @@ async function start() {
     workflows?.close();
     quality?.close();
     quality = undefined;
+    security?.close();
+    security = undefined;
     workflows = undefined;
     history = undefined;
     projects = undefined;
@@ -57,6 +61,7 @@ async function start() {
     else if (page === "projects") projects = projectsView(main, canStop, snapshot, openRun);
     else if (page === "workflows") workflows = workflowsView(main, canStop, snapshot, openRun);
     else if (page === "quality") quality = qualityView(main);
+    else if (page === "security") security = securityView(main);
     else overview = overviewView(main, snapshot, openRun);
     // A short settle when the screen changes; live refreshes of the same screen stay still.
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -65,7 +70,7 @@ async function start() {
     }
   }
 
-  const groups: [string, Page[]][] = [["runs", ["live", "history"]], ["analysis", ["workflows", "quality"]],
+  const groups: [string, Page[]][] = [["runs", ["live", "history"]], ["analysis", ["workflows", "quality", "security"]],
     ["setup", ["projects"]]];
   const foot = document.querySelector<HTMLElement>(".sidebar-foot")!;
   const cliState = el("span", "cli-state");
@@ -136,7 +141,7 @@ async function start() {
   void refreshCLI();
   open("live");
 
-  // ⌘1 to ⌘5 follow the sidebar; ⌘F reaches the screen's search field.
+  // ⌘1 to ⌘6 follow the sidebar; ⌘F reaches the screen's search field.
   document.addEventListener("keydown", event => {
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
     const index = Number(event.key) - 1;
@@ -172,6 +177,7 @@ async function start() {
     void projects?.refresh();
     void workflows?.refresh();
     void quality?.refresh();
+    void security?.refresh();
   });
   // Subscribe first. A newer event can arrive while the initial call is pending.
   const initial = await App.Live();

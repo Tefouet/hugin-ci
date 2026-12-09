@@ -10,6 +10,7 @@ export {
     HistoryPage,
     LaunchKind,
     LaunchState,
+    LicenseView,
     LiveState,
     LogChunk,
     Point,
@@ -18,8 +19,12 @@ export {
     RunRow,
     ScanView,
     Section,
+    SecurityFinding,
+    SecuritySection,
+    SecurityView,
     Series,
     StepsView,
+    ToolView,
     TrendView,
     WorkflowsView
 } from "./models.js";

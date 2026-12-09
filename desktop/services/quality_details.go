@@ -44,11 +44,14 @@ type Criterion struct {
 	Gaps     []GapView
 }
 
-// GapView is why a part, or one language of it, was not measured, with the
-// command that installs the missing tool when one applies.
+// GapView is why a part, or one language of it, was not measured, or which
+// security tool is missing, with the command that installs the missing tool
+// when one applies.
 type GapView struct {
 	Lang, Kind, Tool string
 	Install          string
+	// Site is where to get a security tool that has no install command.
+	Site string
 }
 
 type TrendView struct {
@@ -300,6 +303,9 @@ const installOutputLimit = 4000
 func InstallTool(ctx context.Context, tool, root string, env []string) error {
 	cmd, ok := quality.InstallCommand(tool, root, exec.LookPath)
 	if !ok {
+		if site := quality.ToolSite(tool); site != "" {
+			return errors.New(i18n.T("app.err.nobrew", tool, site))
+		}
 		return errors.New(i18n.T("app.err.tool", tool))
 	}
 	var out bytes.Buffer

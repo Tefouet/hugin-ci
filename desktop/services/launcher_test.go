@@ -14,6 +14,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/notify"
 	"github.com/Tefouet/hugin-ci/internal/paths"
 	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/security"
 )
 
 func fakeLauncher(t *testing.T, script string) (*Launcher, string, *notify.Recorder, <-chan struct{}) {
@@ -307,6 +308,38 @@ echo full-id > "$5"
 	}
 }
 
+func TestLauncherScanSecurity(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		test string
+	}{
+		{"with profile", []string{"quick", "--security"}, `[ "$#" -eq 6 ] && [ "$1 $2 $3 $4 $5" = 'scan --profile quick --security --id-file' ]`},
+		{"project profile", []string{"", "--security"}, `[ "$#" -eq 4 ] && [ "$1 $2 $3" = 'scan --security --id-file' ]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l, root, _, changes := fakeLauncher(t, tc.test+` || exit 2
+eval "id_file=\${$#}"
+echo sec-id > "$id_file"
+`)
+			if err := l.Start(root, "scan", tc.args...); err != nil {
+				t.Fatal(err)
+			}
+			awaitChanges(t, changes, 2, 3*time.Second)
+			awaitLaunchExit(t, l, root)
+			if s := l.State(root); s.ScanID != "sec-id" || s.ExitCode == nil || *s.ExitCode != 0 {
+				t.Fatalf("state %+v", s)
+			}
+		})
+	}
+	l, root, _, _ := fakeLauncher(t, "exit 2\n")
+	for _, args := range [][]string{{"quick", "--no-security"}, {"quick", "--security", "--security"}, {"quick", ""}} {
+		if err := l.Start(root, "scan", args...); err == nil {
+			t.Fatalf("accepted %q", args)
+		}
+	}
+}
+
 func TestLauncherPassesWindowLanguage(t *testing.T) {
 	l, root, _, changes := fakeLauncher(t, `
 [ "${HUGIN_CI_LANG:-}" = fr ] || exit 2
@@ -324,13 +357,22 @@ echo fr-id > "$3"
 }
 
 func TestLauncherScanNotifiesScore(t *testing.T) {
+	severe := writeJSON(t, map[string]any{"schema": 2, "security": security.Result{Findings: []security.Finding{
+		{Severity: security.Critical, New: true},
+		{Severity: security.High, New: true},
+		{Severity: security.High, New: true, Status: "accepted_risk"},
+		{Severity: security.Medium, New: true},
+		{Severity: security.Critical},
+	}}})
 	for _, tc := range []struct {
 		name  string
 		score *float64
+		json  string
 		body  string
 	}{
-		{"score", new(84.0), "score 84"},
-		{"unmeasured", nil, "scan done"},
+		{"score", new(84.0), "", "score 84"},
+		{"unmeasured", nil, "", "scan done"},
+		{"new severe findings", new(84.0), severe, "score 84 · 2 new high or critical security findings"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l, root, notes, _ := fakeLauncher(t, `
@@ -342,7 +384,7 @@ echo mine > "$3"
 				t.Fatal(err)
 			}
 			s := openWriter(t, dir)
-			row := record.ScanRow{ID: "mine", Project: record.ProjectID(root), Profile: "full", At: time.Now(), Score: tc.score}
+			row := record.ScanRow{ID: "mine", Project: record.ProjectID(root), Profile: "full", At: time.Now(), Score: tc.score, JSONPath: tc.json}
 			if err := s.AddScan(row); err != nil {
 				t.Fatal(err)
 			}
