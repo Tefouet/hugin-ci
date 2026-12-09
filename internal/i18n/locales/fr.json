@@ -721,5 +721,9 @@
   "security.html.mapping.licenses": "Licences : info, ou moyenne si listée dans security.licenses.deny.",
   "security.notrun.deps.notools": "%s : non examiné : ni osv-scanner ni Trivy n'est installé ; installez l'un des deux",
   "security.notrun.semgrep.norules": "%s : %s non exécuté : le projet n'a pas ses propres règles (.semgrep.yml, .semgrep.yaml ou un dossier .semgrep), et les règles du registre demandent le réseau",
-  "security.notrun.missing": "%s : %s non exécuté : il n'est pas installé, voir %s"
+  "security.notrun.missing": "%s : %s non exécuté : il n'est pas installé, voir %s",
+  "security.notrun.licenses.notrivy": "%s : non examiné, et pas de SBOM : Trivy n'est pas installé, voir %s",
+  "security.notrun.sbom": "%s : SBOM non écrit : %v",
+  "security.notrun.sbom.inrepo": "%s : SBOM non écrit : le dossier du rapport %s est dans le dépôt, et le scan n'écrit jamais dans le projet",
+  "security.licenses.denied": "La licence %s est refusée par security.licenses.deny"
 }

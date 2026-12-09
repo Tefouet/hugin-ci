@@ -7,6 +7,7 @@ Captured from the real tool:
 - `hadolint/results.json`: Hadolint 2.15.1, `hadolint -f json Dockerfile` on a deliberately weak Dockerfile (`FROM ubuntu:latest`, unpinned `apt-get install`, `cd` and a piped `curl | sh` in `RUN`). Pretty-printed, otherwise unchanged.
 - `zizmor/results.json`: zizmor 1.33.1, `zizmor --offline --format json .` on a project whose only workflow uses `pull_request_target`, an unpinned `actions/checkout@v4` and `${{ github.event.pull_request.title }}` in `run`. Unchanged (stdout only).
 - `trivy/config.json`: Trivy 0.77.0, `trivy config --format json --quiet --skip-check-update .` on the same project (the Dockerfile above and a privileged Kubernetes `deploy/pod.yaml`), offline with Trivy's embedded checks. Unchanged.
+- `trivy/license.json`: Trivy 0.77.0, `trivy fs --scanners license --format json --quiet --skip-db-update .` on the same project with an npm `package-lock.json` (v3) whose two dependencies declare `AGPL-3.0-only` and `WTFPL`. Unchanged; it needed no download.
 
 Written from the tool's documented JSON format (the tool was not installed, or, for Trivy's vulnerability scan, it would have downloaded its database):
 

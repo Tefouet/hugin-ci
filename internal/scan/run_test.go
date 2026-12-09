@@ -479,3 +479,33 @@ func TestRunSecurityNeverShowsSecrets(t *testing.T) {
 		}
 	}
 }
+
+// The SBOM goes next to the reports, with --out and in the data folder,
+// never into the repository.
+func TestRunSecuritySBOMNextToReports(t *testing.T) {
+	i18n.Init("en")
+	dir := goRepo(t)
+	look := fakeTools(t, map[string]string{
+		"trivy": `case "$*" in *cyclonedx*) echo '{"bomFormat":"CycloneDX"}' > "$5";; *) echo '{}';; esac`,
+	})
+	out := t.TempDir()
+	dataDir := t.TempDir()
+	for _, c := range []struct{ out, want string }{
+		{out, filepath.Join(out, "sbom.cdx.json")},
+		{"", filepath.Join(dataDir, "scans", record.ProjectID(openRepo(t, dir).Root), "sbom.cdx.json")},
+	} {
+		o := quickOptions(&bytes.Buffer{})
+		o.LookPath, o.Out, o.Security = look, c.out, true
+		res, _, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), nil, dataDir, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Security == nil || res.Security.SBOM != c.want {
+			t.Fatalf("out %q: security = %+v", c.out, res.Security)
+		}
+		mustExist(t, c.want)
+		if status := testutil.Git(t, dir, "status", "--porcelain", "--ignored"); strings.TrimSpace(status) != "" {
+			t.Fatalf("the scan wrote into the repository:\n%s", status)
+		}
+	}
+}

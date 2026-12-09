@@ -721,5 +721,9 @@
   "security.html.mapping.licenses": "Licenses: info, or medium when listed in security.licenses.deny.",
   "security.notrun.deps.notools": "%s: not examined: neither osv-scanner nor Trivy is installed; install one of them",
   "security.notrun.semgrep.norules": "%s: %s not run: the project has no rules of its own (.semgrep.yml, .semgrep.yaml or a .semgrep folder), and registry rules need the network",
-  "security.notrun.missing": "%s: %s not run: it is not installed, see %s"
+  "security.notrun.missing": "%s: %s not run: it is not installed, see %s",
+  "security.notrun.licenses.notrivy": "%s: not examined, and no SBOM: Trivy is not installed, see %s",
+  "security.notrun.sbom": "%s: SBOM not written: %v",
+  "security.notrun.sbom.inrepo": "%s: SBOM not written: the report folder %s is inside the repository, and the scan never writes into the project",
+  "security.licenses.denied": "License %s is denied by security.licenses.deny"
 }
