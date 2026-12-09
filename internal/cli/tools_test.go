@@ -28,7 +28,26 @@ func fakeBin(t *testing.T, scripts map[string]string) string {
 	}
 	t.Setenv("PATH", bin)
 	chdir(t, t.TempDir())
+	userConfig(t, "")
 	return bin
+}
+
+// userConfig points installTools at a user config dir of the test holding
+// body as hugin-ci/config.yml (nothing when body is empty).
+func userConfig(t *testing.T, body string) {
+	t.Helper()
+	dir := t.TempDir()
+	if body != "" {
+		if err := os.MkdirAll(filepath.Join(dir, "hugin-ci"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "hugin-ci", "config.yml"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saved := toolConfigDir
+	t.Cleanup(func() { toolConfigDir = saved })
+	toolConfigDir = func() string { return dir }
 }
 
 func TestInstallToolsWithPipx(t *testing.T) {
@@ -224,6 +243,29 @@ func TestInstallToolsFetchesPinned(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(bin, "gosec")); err == nil {
 		t.Error("gosec must not be installed by go install")
+	}
+}
+
+// tools.download: false in the user config forbids every download: a pinned
+// tool goes through its installer.
+func TestInstallToolsHonorsDownloadOff(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell scripts stand in for the installers")
+	}
+	fakeBin(t, map[string]string{"pipx": installer, "go": installer, "brew": installer})
+	userConfig(t, "tools:\n  download: false\n")
+	fakeDownloads(t, func(context.Context, string, io.Writer) (string, error) {
+		t.Fatal("downloads are off: nothing must be fetched")
+		return "", nil
+	}, "gosec", "trivy")
+	var out bytes.Buffer
+	if err := installTools(context.Background(), &out); err != nil {
+		t.Fatalf("install failed: %v\n%s", err, out.String())
+	}
+	for _, want := range []string{"go install github.com/securego/gosec/v2/cmd/gosec@v", "brew install trivy"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output should show %q:\n%s", want, out.String())
+		}
 	}
 }
 

@@ -213,3 +213,26 @@ func TestSecurityGapForDownloadableToolShowsTheDownload(t *testing.T) {
 		t.Fatalf("gaps %+v, %v", view.Gaps, err)
 	}
 }
+
+func TestSecurityGapShowsInstallerWhenDownloadsOff(t *testing.T) {
+	saved := toolDownloadable
+	t.Cleanup(func() { toolDownloadable = saved })
+	toolDownloadable = func(tool string) bool { return tool == "gosec" }
+	downloadsOff(t)
+	dir, root := t.TempDir(), t.TempDir()
+	result := security.Result{
+		Tools:  []security.ToolRun{{Name: "gosec", Category: "sast"}},
+		NotRun: []string{"Code: gosec not run: not found in PATH"},
+	}
+	path := writeJSON(t, map[string]any{"schema": 2, "security": result})
+	row := record.ScanRow{ID: "off", JSONPath: path, Project: record.ProjectID(root), At: time.Unix(1, 0)}
+	if err := openWriter(t, dir).AddScan(row); err != nil {
+		t.Fatal(err)
+	}
+	sec := NewSecurity(dir)
+	sec.lookPath = fakeLook("go")
+	view, err := sec.Load(root)
+	if err != nil || len(view.Gaps) != 1 || !strings.HasPrefix(view.Gaps[0].Install, "go install github.com/securego/gosec") {
+		t.Fatalf("gaps %+v, %v", view.Gaps, err)
+	}
+}

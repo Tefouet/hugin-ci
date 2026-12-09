@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
+	"github.com/Tefouet/hugin-ci/internal/config"
 	"github.com/Tefouet/hugin-ci/internal/gitx"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/quality"
@@ -23,6 +24,7 @@ var (
 	toolLocate       = toolget.Locate
 	toolFetch        = toolget.Fetch
 	toolBinaryPath   = toolget.BinaryPath
+	toolConfigDir    = configDirOrEmpty // the user config, which may turn downloads off
 )
 
 // installTools installs the optional quality tools missing from PATH
@@ -30,11 +32,16 @@ var (
 // osv-scanner, bandit, semgrep, trivy, hadolint and zizmor). Go-installed
 // tools are skipped without Go, Homebrew tools without brew. A tool with a
 // pinned download for this platform is fetched and verified instead of
-// installed; it is left alone when a verified copy is already on disk. It prints each
+// installed, unless tools.download is false in the user config; it is left
+// alone when a verified copy is already on disk. It prints each
 // command before running it, keeps going after a failure and reports one at
 // the end. knip belongs to each project: it is only suggested, for the
 // current one.
 func installTools(ctx context.Context, out io.Writer) error {
+	cfg, err := config.Load("", toolConfigDir())
+	if err != nil {
+		return err
+	}
 	failed := false
 	ran := 0
 	tools := append(append([]string{}, quality.GlobalTools...), quality.SecurityTools...)
@@ -42,7 +49,7 @@ func installTools(ctx context.Context, out io.Writer) error {
 		if _, err := toolLookPath(tool); err == nil {
 			continue
 		}
-		if toolDownloadable(tool) {
+		if cfg.Tools.Download && toolDownloadable(tool) {
 			if _, st := toolLocate(tool); st == toolget.OK {
 				continue
 			}

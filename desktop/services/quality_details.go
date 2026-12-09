@@ -13,7 +13,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Tefouet/hugin-ci/internal/config"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
+	"github.com/Tefouet/hugin-ci/internal/paths"
 	"github.com/Tefouet/hugin-ci/internal/quality"
 	"github.com/Tefouet/hugin-ci/internal/scan"
 	"github.com/Tefouet/hugin-ci/internal/toolget"
@@ -299,17 +301,33 @@ func installCommand(tool, root string) string {
 var (
 	toolDownloadable = toolget.Downloadable
 	toolFetch        = toolget.Fetch
+	userConfigDir    = paths.ConfigDir // the user config, which may turn downloads off
 )
 
 // installOutputLimit keeps the end of a failed installer's output.
 const installOutputLimit = 4000
 
+// downloadAllowed reports whether tool is fetched rather than installed: it
+// has a pinned download for this platform and tools.download is not false in
+// the user config. A user config that cannot be read allows no download.
+func downloadAllowed(tool string) bool {
+	if !toolDownloadable(tool) {
+		return false
+	}
+	dir, err := userConfigDir()
+	if err != nil {
+		dir = ""
+	}
+	cfg, err := config.Load("", dir)
+	return err == nil && cfg.Tools.Download
+}
+
 // InstallTool installs one optional quality tool for the project at root,
 // with env as the installer's environment, and returns the end of the
 // installer's output when it fails. A tool with a pinned download for this
-// platform is fetched and verified instead.
+// platform is fetched and verified instead, unless downloads are off.
 func InstallTool(ctx context.Context, tool, root string, env []string) error {
-	if toolDownloadable(tool) {
+	if downloadAllowed(tool) {
 		var out bytes.Buffer
 		if _, err := toolFetch(ctx, tool, &out); err != nil {
 			return fmt.Errorf("%s\n%w", i18n.T("app.quality.installfailed", tool), err)

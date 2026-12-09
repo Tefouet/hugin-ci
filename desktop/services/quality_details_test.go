@@ -205,6 +205,25 @@ func TestInstallToolFetchesPinned(t *testing.T) {
 	}
 }
 
+// tools.download: false in the user config forbids the download: the
+// installer runs instead.
+func TestInstallToolHonorsDownloadOff(t *testing.T) {
+	i18n.Init("en")
+	savedD, savedF := toolDownloadable, toolFetch
+	t.Cleanup(func() { toolDownloadable, toolFetch = savedD, savedF })
+	toolDownloadable = func(tool string) bool { return tool == "trivy" }
+	toolFetch = func(context.Context, string, io.Writer) (string, error) {
+		t.Fatal("downloads are off: nothing must be fetched")
+		return "", nil
+	}
+	downloadsOff(t)
+	t.Setenv("PATH", t.TempDir()) // no brew: the installer cannot run
+	err := InstallTool(context.Background(), "trivy", t.TempDir(), nil)
+	if err == nil || !strings.Contains(err.Error(), "brew") {
+		t.Fatalf("the installer path must be taken, got %v", err)
+	}
+}
+
 func TestSourcePath(t *testing.T) {
 	i18n.Init("en")
 	root := t.TempDir()
