@@ -4,6 +4,7 @@ import type { Criterion, Details, Finding, ScanView, Section, Series } from "../
 import { marks, segments, timeRange } from "./chart";
 import { exitText, launchLabel, t } from "./i18n";
 import { installRow, installTool } from "./install";
+import { scanProgress } from "./scan-progress";
 import { type Message, gapMessage, langName, location, matches, trendKey, wantsFullProfile } from "./quality-model";
 import { button, cardHead, el, empty, errorText, iconButton, notice, pageHead, projectOptions, segmented, toast } from "./ui";
 
@@ -312,8 +313,9 @@ export function qualityView(panel: HTMLElement) {
   actions.append(profile, run, open);
   const message = notice("");
   const launchInfo = el("div");
+  const progress = scanProgress();
   const content = el("div");
-  panel.replaceChildren(heading, actions, message, launchInfo, content);
+  panel.replaceChildren(heading, actions, message, launchInfo, progress.element, content);
 
   let project: ProjectView | undefined;
   let latest: ScanView | null = null;
@@ -329,10 +331,12 @@ export function qualityView(panel: HTMLElement) {
     profile.disabled = launching || saving || !project;
     open.disabled = !latest?.HTMLExists;
     launchInfo.replaceChildren();
+    progress.track(project?.Root ?? "", project?.Launch);
     if (!project) return;
     const launch = project.Launch;
     if (!project.CLIFound) launchInfo.append(notice(t("app.err.nocli")));
-    if (launch.Active) {
+    // A running scan shows its progress card instead.
+    if (launch.Active && launch.Kind !== "scan") {
       launchInfo.append(notice(t("app.project.active", launchLabel(launch.Kind, launch.File))));
     } else if (launch.Kind === "scan" && !launch.ScanID) {
       if (launch.ExitCode != null) launchInfo.append(el("p", "meta", exitText(launch.ExitCode)));
@@ -477,5 +481,5 @@ export function qualityView(panel: HTMLElement) {
 
   controls();
   void refresh();
-  return { refresh, close() { closed = true; ++version; } };
+  return { refresh, close() { closed = true; ++version; progress.close(); } };
 }

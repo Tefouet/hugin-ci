@@ -217,6 +217,12 @@ func (a *App) RunScan(root string) error {
 	return a.start(root, services.LaunchScan, args...)
 }
 
+// ScanProgress is the phase-by-phase progress of the project's scan, kept
+// after it ends until the next launch.
+func (a *App) ScanProgress(root string) services.ScanProgressView {
+	return a.launcher.ScanProgress(root)
+}
+
 // ScanSecurity tells whether the window's scans of a project include the
 // security part.
 func (a *App) ScanSecurity(root string) bool { return a.projects.ScanSecurity(root) }

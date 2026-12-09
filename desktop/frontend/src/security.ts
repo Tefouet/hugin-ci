@@ -4,6 +4,7 @@ import type { SecurityFinding, SecuritySection, SecurityView } from "../bindings
 import { commandRow } from "./copy";
 import { exitText, launchLabel, t } from "./i18n";
 import { installRow, installTool } from "./install";
+import { scanProgress } from "./scan-progress";
 import { location } from "./quality-model";
 import {
   type Message, categoryKey, gapMessage, matches, packageText, severityCounts, severityKey,
@@ -268,8 +269,9 @@ export function securityView(panel: HTMLElement) {
   actions.append(run, open, toggle);
   const message = notice("");
   const launchInfo = el("div");
+  const progress = scanProgress();
   const content = el("div");
-  panel.replaceChildren(heading, actions, message, launchInfo, content);
+  panel.replaceChildren(heading, actions, message, launchInfo, progress.element, content);
 
   let project: ProjectView | undefined;
   let view: SecurityView | null = null;
@@ -285,10 +287,12 @@ export function securityView(panel: HTMLElement) {
     input.disabled = launching || saving || !project;
     open.disabled = !view?.Scan?.HTMLExists;
     launchInfo.replaceChildren();
+    progress.track(project?.Root ?? "", project?.Launch);
     if (!project) return;
     const launch = project.Launch;
     if (!project.CLIFound) launchInfo.append(notice(t("app.err.nocli")));
-    if (launch.Active) {
+    // A running scan shows its progress card instead.
+    if (launch.Active && launch.Kind !== "scan") {
       launchInfo.append(notice(t("app.project.active", launchLabel(launch.Kind, launch.File))));
     } else if (launch.Kind === "scan" && !launch.ScanID) {
       if (launch.ExitCode != null) launchInfo.append(el("p", "meta", exitText(launch.ExitCode)));
@@ -299,11 +303,14 @@ export function securityView(panel: HTMLElement) {
 
   function show(next: SecurityView, root: string) {
     // A refresh for a launch event keeps the screen, its tab and filter, when the scan is the same.
-    const key = `${root}|${next.Scan?.ID ?? ""}|${next.Older}|${next.Gaps.map(gap => gap.Tool).join(",")}`;
+    // While a scan runs, its progress card stands in for the empty state.
+    const scanning = progress.busy;
+    const key = `${root}|${next.Scan?.ID ?? ""}|${next.Older}|${next.Gaps.map(gap => gap.Tool).join(",")}|${!next.Scan && scanning}`;
     if (key === shown) return;
     shown = key;
     if (!next.Scan) {
-      content.replaceChildren(empty(t("app.security.empty"), "shield"));
+      if (scanning) content.replaceChildren();
+      else content.replaceChildren(empty(t("app.security.empty"), "shield"));
       return;
     }
     const cards: HTMLElement[] = [summary(next), findings(root, next.Sections, findingState)];
@@ -422,5 +429,5 @@ export function securityView(panel: HTMLElement) {
 
   controls();
   void refresh();
-  return { refresh, close() { closed = true; ++version; } };
+  return { refresh, close() { closed = true; ++version; progress.close(); } };
 }
