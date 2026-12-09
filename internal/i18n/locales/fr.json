@@ -584,6 +584,7 @@
   "quality.accepted.err.version": "version %d non prise en charge (attendu : 1)",
   "scan.notrun.complexity": "complexité des fichiers %s non mesurée : installez lizard",
   "scan.notrun.complexity.off": "complexité laissée hors du score : quality.complexity vaut 0 (règle désactivée)",
+  "scan.progress.off": "désactivé par %s",
   "scan.notrun.coverage": "aucun rapport de couverture pour %s : lancez les tests ou utilisez `--profile full`",
   "scan.notrun.deadcode": "code mort des fichiers %s non mesuré : installez %s",
   "scan.notrun.check": "contrôle du projet %s non exécuté : %s",

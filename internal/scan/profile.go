@@ -28,6 +28,12 @@ import (
 // any step (nothing to run) add a translated notRun line, and so does every
 // NotRun step.
 func RunChecks(ctx context.Context, repo gitx.Repo, cfg config.Config, log io.Writer, col *flaky.Collector) (steps []checks.StepResult, notRun []string, extraReports []string, cleanup func()) {
+	return runChecks(ctx, repo, cfg, log, col, nil)
+}
+
+// runChecks is RunChecks calling onCheck, when not nil, with the title of
+// each check before it runs.
+func runChecks(ctx context.Context, repo gitx.Repo, cfg config.Config, log io.Writer, col *flaky.Collector, onCheck func(title string)) (steps []checks.StepResult, notRun []string, extraReports []string, cleanup func()) {
 	dir, err := os.MkdirTemp("", "hugin-scan-*")
 	if err != nil {
 		dir = ""
@@ -49,6 +55,9 @@ func RunChecks(ctx context.Context, repo gitx.Repo, cfg config.Config, log io.Wr
 	for _, c := range checks.PrePushIn(repo, cfg, checks.Workspace{Artifacts: dir}) {
 		if c.ID == "quality" || c.ID == "gitleaks" {
 			continue
+		}
+		if onCheck != nil {
+			onCheck(c.Title)
 		}
 		before, start := len(steps), time.Now()
 		o := c.Run(ctx, log)

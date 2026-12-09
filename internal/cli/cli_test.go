@@ -3,10 +3,12 @@ package cli
 import (
 	"bytes"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -699,5 +701,50 @@ func TestScanSummarySecurity(t *testing.T) {
 	writeScanSummary(&out, scan.Result{Profile: "quick", Security: &security.Result{Counts: map[security.Severity]int{}}}, 10, "report.html")
 	if strings.Contains(out.String(), i18n.T("scan.summary.security.unchecked", 0)) {
 		t.Errorf("summary lists zero unchecked findings:\n%s", out.String())
+	}
+}
+
+func TestScanProgressFile(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	isolate(t)
+	hideSecurityTools(t)
+	testutil.Commit(t, dir, map[string]string{"go.mod": "module example.com/a\n\ngo 1.22\n", "a.go": "package a\n\n// TODO: x\n"})
+	chdir(t, dir)
+	if help := runCLI(t, "", "scan", "--help"); help.code != 0 || strings.Contains(help.stdout, "--progress-file") {
+		t.Fatal(help)
+	}
+	path := filepath.Join(t.TempDir(), "progress.jsonl")
+	if err := os.WriteFile(path, []byte("stale line that must go\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := runCLI(t, "", "scan", "--profile", "quick", "--security", "--out", t.TempDir(), "--progress-file", path)
+	if r.code != 0 {
+		t.Fatalf("code %d\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+	var events []scan.Event
+	for _, line := range lines {
+		var e scan.Event
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatalf("line %q: %v", line, err)
+		}
+		events = append(events, e)
+	}
+	plan := scan.Plan("quick", true)
+	if len(events) <= len(plan) || events[0].Phase != plan[0] || events[0].Status != scan.StatusPending {
+		t.Fatalf("events %+v", events)
+	}
+	if last := events[len(events)-1]; last.Phase != scan.PhaseReport || last.Status != scan.StatusDone {
+		t.Fatalf("last event %+v", last)
+	}
+	if st, err := os.Stat(path); err == nil && runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v", st.Mode().Perm())
+	}
+	if r := runCLI(t, "", "scan", "--progress-file", filepath.Join(path, "sub")); r.code != 1 || r.stderr == "" {
+		t.Fatalf("unwritable progress file: %+v", r)
 	}
 }

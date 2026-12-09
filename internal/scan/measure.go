@@ -51,6 +51,12 @@ var deadTools = map[string]string{"deadcode": "go", "knip": "js", "vulture": "py
 // false. A part that cannot be measured adds a translated NotRun line; an
 // error is returned only when git fails.
 func Measure(ctx context.Context, repo gitx.Repo, cfg config.Config, extraReports []string, now time.Time, lookPath func(string) (string, error), env []string) (Measures, error) {
+	return measureWith(ctx, repo, cfg, extraReports, now, lookPath, env, nil)
+}
+
+// measureWith is Measure telling p when each part starts and ends: history,
+// complexity, duplication, deadcode, coverage, then todos.
+func measureWith(ctx context.Context, repo gitx.Repo, cfg config.Config, extraReports []string, now time.Time, lookPath func(string) (string, error), env []string, p *progress) (Measures, error) {
 	q := cfg.Quality
 	root := repo.Root
 	m := Measures{
@@ -58,6 +64,7 @@ func Measure(ctx context.Context, repo gitx.Repo, cfg config.Config, extraReport
 		Coverage: map[string]FileCoverage{}, CovLangs: map[string]bool{}, Todos: map[string]int{},
 		Churn: map[string]int{},
 	}
+	p.start(PhaseHistory)
 	tracked, err := quality.TrackedFiles(ctx, repo)
 	if err != nil {
 		return m, err
@@ -70,25 +77,7 @@ func Measure(ctx context.Context, repo gitx.Repo, cfg config.Config, extraReport
 		in[f] = true
 		codeLines[f] = countCodeLines(src[f])
 		m.CodeLines[Lang(f)] += codeLines[f]
-		if n := CountTodos(src[f], f); n > 0 {
-			m.Todos[f] = n
-		}
 	}
-
-	m.measureComplexity(ctx, src, lookPath, env)
-	if q.Duplication > 0 {
-		m.Duplicates = quality.AllDuplicates(src, q.Duplication)
-		m.DupLines = dupLines(m.Duplicates)
-	} else {
-		m.Gaps = append(m.Gaps, Gap{Part: "duplication", Kind: "off"})
-	}
-	if q.DeadCode {
-		m.measureDeadCode(ctx, root, tracked, in, lookPath, env)
-	} else {
-		m.Gaps = append(m.Gaps, Gap{Part: "deadcode", Kind: "off"})
-	}
-	m.measureCoverage(root, q.CoverageReports, extraReports, codeLines)
-
 	churn, err := Churn(ctx, repo, now.Add(-cfg.Scan.Period))
 	if err != nil {
 		return m, err
@@ -98,6 +87,58 @@ func Measure(ctx context.Context, repo gitx.Repo, cfg config.Config, extraReport
 			m.Churn[f] = n
 		}
 	}
+	p.done(PhaseHistory, len(m.Churn))
+
+	p.start(PhaseComplexity)
+	m.measureComplexity(ctx, src, lookPath, env)
+	p.done(PhaseComplexity, aboveThreshold(&m, q))
+
+	if q.Duplication > 0 {
+		p.start(PhaseDuplication)
+		m.Duplicates = quality.AllDuplicates(src, q.Duplication)
+		m.DupLines = dupLines(m.Duplicates)
+		p.done(PhaseDuplication, len(m.Duplicates))
+	} else {
+		m.Gaps = append(m.Gaps, Gap{Part: "duplication", Kind: "off"})
+		p.skip(PhaseDuplication, []string{i18n.T("scan.progress.off", "quality.duplication: 0")})
+	}
+
+	if q.DeadCode {
+		p.start(PhaseDeadCode)
+		before := len(m.NotRun)
+		m.measureDeadCode(ctx, root, tracked, in, lookPath, env)
+		ran := false
+		for _, ok := range m.DeadRan {
+			ran = ran || ok
+		}
+		if ran || len(m.Unused) > 0 {
+			p.done(PhaseDeadCode, len(m.Unused))
+		} else {
+			p.skip(PhaseDeadCode, m.NotRun[before:])
+		}
+	} else {
+		m.Gaps = append(m.Gaps, Gap{Part: "deadcode", Kind: "off"})
+		p.skip(PhaseDeadCode, []string{i18n.T("scan.progress.off", "quality.deadcode: false")})
+	}
+
+	p.start(PhaseCoverage)
+	before := len(m.NotRun)
+	m.measureCoverage(root, q.CoverageReports, extraReports, codeLines)
+	if len(m.Reports) > 0 {
+		p.done(PhaseCoverage, len(m.Reports))
+	} else {
+		p.skip(PhaseCoverage, m.NotRun[before:])
+	}
+
+	p.start(PhaseTodos)
+	total := 0
+	for _, f := range m.Files {
+		if n := CountTodos(src[f], f); n > 0 {
+			m.Todos[f] = n
+			total += n
+		}
+	}
+	p.done(PhaseTodos, total)
 	return m, nil
 }
 

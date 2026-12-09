@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/config"
 	"github.com/Tefouet/hugin-ci/internal/flaky"
 	"github.com/Tefouet/hugin-ci/internal/gitx"
@@ -48,6 +49,7 @@ type Options struct {
 	Env      []string                     // environment of the analysis tools (offline outside release)
 	Log      io.Writer                    // network notice and the project checks' output; nil discards
 	Security bool                         // include the security part (always in release)
+	Progress func(Event)                  // told the plan, then each phase as it starts and ends; nil is silent
 }
 
 // Run scans the project at repo.Root, writes the HTML and JSON reports and
@@ -79,6 +81,8 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 		fmt.Fprintln(log, i18n.T("scan.network"))
 	}
 	withSecurity := o.Security || release
+	p := newProgress(o.Progress)
+	p.plan(Plan(o.Profile, withSecurity))
 	var secOpts security.Options
 	if withSecurity {
 		secOpts = security.Options{
@@ -86,6 +90,7 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 			Ignore:       append(append([]string{}, cfg.Quality.Ignore...), cfg.Security.Ignore...),
 			DenyLicenses: cfg.Security.Licenses.Deny,
 			LookPath:     lookPath, Env: o.Env, Log: log,
+			Progress: p.security(),
 		}
 		for _, a := range cfg.Security.Accept {
 			secOpts.Accept = append(secOpts.Accept, security.Accept{Fingerprint: a.Fingerprint, Status: a.Status, Reason: a.Reason})
@@ -113,9 +118,21 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 				col = &flaky.Collector{}
 			}
 		}
-		steps, notRun, reports, cleanup := RunChecks(ctx, repo, cfg, log, col)
+		p.start(PhaseChecks)
+		steps, notRun, reports, cleanup := runChecks(ctx, repo, cfg, log, col, func(title string) { p.step(PhaseChecks, title) })
 		defer cleanup()
 		res.Steps, extra = steps, reports
+		failed := 0
+		for _, s := range steps {
+			if s.Status == checks.Failed {
+				failed++
+			}
+		}
+		if failed > 0 {
+			p.send(PhaseChecks, StatusFailed, "", failed)
+		} else {
+			p.done(PhaseChecks, 0)
+		}
 		res.NotRun = append(res.NotRun, notRun...)
 		if col != nil {
 			if err := flaky.Record(store, res.Project, key, col, now); err != nil {
@@ -129,8 +146,9 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 	if !release {
 		measureEnv = offlineEnv(o.Env)
 	}
-	m, err := Measure(ctx, repo, cfg, extra, now, lookPath, measureEnv)
+	m, err := measureWith(ctx, repo, cfg, extra, now, lookPath, measureEnv, p)
 	if err != nil {
+		p.fail(err)
 		return Result{}, "", err
 	}
 	if len(m.Files) == 0 {
@@ -146,9 +164,11 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 		res.Gaps = append(res.Gaps, Gap{Part: "checks", Kind: "profile"})
 	}
 	if release {
+		p.start(PhaseOutdated)
 		deps, notRun := FindOutdated(ctx, repo.Root, lookPath, o.Env)
 		res.Outdated = deps
 		res.NotRun = append(res.NotRun, notRun...)
+		p.send(PhaseOutdated, StatusDone, strings.Join(notRun, "; "), len(deps))
 	}
 
 	if withSecurity {
@@ -158,6 +178,7 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 		res.Security = &sec
 	}
 
+	p.start(PhaseReport)
 	res.Score, res.Parts = Score(m, res.Steps, cfg.Quality.Complexity, ranChecks, cfg.Quality.Duplication > 0)
 	res.Hotspots = Hotspots(m, cfg.Scan.Hotspots)
 	fillSections(&res, m, cfg.Quality.Complexity, headTime)
@@ -180,6 +201,7 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 
 	htmlPath, jsonPath, err := writeReports(res, dataDir, o.Out, now)
 	if err != nil {
+		p.fail(err)
 		return Result{}, "", err
 	}
 	if store != nil {
@@ -202,6 +224,7 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 			res.NotRun = append(res.NotRun, i18n.T("scan.notrun.history.save", err))
 		}
 	}
+	p.done(PhaseReport, 0)
 	return res, htmlPath, nil
 }
 
