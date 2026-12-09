@@ -62,7 +62,7 @@ func TestRunQuickWritesFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Schema != 1 || res.Profile != "quick" || res.Commit == "" || res.Score == nil {
+	if res.Schema != 2 || res.Profile != "quick" || res.Commit == "" || res.Score == nil {
 		t.Fatalf("result = %+v", res)
 	}
 	if res.TodoTotal != 1 {
@@ -83,8 +83,11 @@ func TestRunQuickWritesFiles(t *testing.T) {
 		t.Fatalf("scans dir mode = %v", st.Mode().Perm())
 	}
 	b, _ := os.ReadFile(jsonPath)
-	if !strings.Contains(string(b), `"schema": 1`) {
+	if !strings.Contains(string(b), `"schema": 2`) {
 		t.Fatalf("json lacks schema:\n%s", b)
+	}
+	if res.Security != nil || strings.Contains(string(b), `"security"`) {
+		t.Fatalf("a scan without --security must have no security part:\n%s", b)
 	}
 	row, ok, err := store.LastScan(record.ProjectID(repo.Root), "quick")
 	if err != nil || !ok {
@@ -341,5 +344,61 @@ func TestRunDeadcodeOffline(t *testing.T) {
 		if offline != (profile != "release") {
 			t.Fatalf("%s: deadcode env = %q", profile, env)
 		}
+	}
+}
+
+func TestRunSecurity(t *testing.T) {
+	i18n.Init("en")
+	dir := goRepo(t)
+	cfg := loadConfig(t, dir)
+	var log bytes.Buffer
+	o := quickOptions(&log)
+	o.Out = t.TempDir()
+	o.Security = true
+	res, _, err := Run(context.Background(), openRepo(t, dir), cfg, nil, "", o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Security == nil {
+		t.Fatal("no security part")
+	}
+	b, err := os.ReadFile(filepath.Join(o.Out, "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"security": {`) {
+		t.Fatalf("json lacks security:\n%s", b)
+	}
+	h, _ := os.ReadFile(filepath.Join(o.Out, "report.html"))
+	if !strings.Contains(string(h), `id="security"`) {
+		t.Fatal("html lacks the security section")
+	}
+	if !strings.Contains(log.String(), "osv-scanner") {
+		t.Fatalf("no network notice:\n%s", log.String())
+	}
+
+	// Offline: no tool may download, so no notice.
+	log.Reset()
+	cfg.Security.Offline = true
+	o.Out = t.TempDir()
+	if _, _, err := Run(context.Background(), openRepo(t, dir), cfg, nil, "", o); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(log.String(), "osv-scanner") {
+		t.Fatalf("offline scan announces downloads:\n%s", log.String())
+	}
+}
+
+func TestRunReleaseIncludesSecurity(t *testing.T) {
+	i18n.Init("en")
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{"README.md": "# x\n"})
+	o := Options{Profile: "release", Out: t.TempDir(), LookPath: noTools, Env: os.Environ(), Log: &bytes.Buffer{}}
+	res, _, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), nil, "", o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Security == nil {
+		t.Fatal("release must include the security part")
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/record"
 	"github.com/Tefouet/hugin-ci/internal/scan"
+	"github.com/Tefouet/hugin-ci/internal/security"
 )
 
 // summaryHotspots is how many hotspots the terminal summary lists.
@@ -26,27 +27,37 @@ var openReport = openWithOS
 
 func newScanCmd() *cobra.Command {
 	var profile, out, idFile string
-	var open bool
+	var open, withSec, noSec bool
 	c := &cobra.Command{
 		Use:   "scan",
 		Short: i18n.T("scan.short"),
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return codeErr(runScan(cmd, profile, cmd.Flags().Changed("profile"), out, idFile, open))
+			sec := securityFlag{set: withSec || noSec, on: withSec}
+			if withSec && noSec {
+				fmt.Fprintln(cmd.ErrOrStderr(), i18n.T("scan.err.securityflags"))
+				return codeErr(1)
+			}
+			return codeErr(runScan(cmd, profile, cmd.Flags().Changed("profile"), out, idFile, open, sec))
 		},
 	}
 	c.Flags().StringVar(&profile, "profile", "", i18n.T("scan.flag.profile"))
 	c.Flags().StringVar(&out, "out", "", i18n.T("scan.flag.out"))
 	c.Flags().BoolVar(&open, "open", false, i18n.T("scan.flag.open"))
+	c.Flags().BoolVar(&withSec, "security", false, i18n.T("scan.flag.security"))
+	c.Flags().BoolVar(&noSec, "no-security", false, i18n.T("scan.flag.nosecurity"))
 	c.Flags().StringVar(&idFile, "id-file", "", "")
 	_ = c.Flags().MarkHidden("id-file")
 	return c
 }
 
+// securityFlag is --security (on) or --no-security (off) when set.
+type securityFlag struct{ set, on bool }
+
 // runScan returns 0 on success and 1 when hugin-ci itself fails: an unknown
 // profile, not a Git repository, an unreadable config or unwritable reports.
 // What the scan finds never changes the exit code.
-func runScan(cmd *cobra.Command, profile string, profileSet bool, out, idFile string, open bool) int {
+func runScan(cmd *cobra.Command, profile string, profileSet bool, out, idFile string, open bool, sec securityFlag) int {
 	stdout, stderr := cmd.OutOrStdout(), cmd.ErrOrStderr()
 	if profileSet && !scan.ValidProfile(profile) {
 		fmt.Fprintln(stderr, i18n.T("scan.err.profile", profile))
@@ -77,6 +88,10 @@ func runScan(cmd *cobra.Command, profile string, profileSet bool, out, idFile st
 	if !profileSet {
 		profile = cfg.Scan.Profile
 	}
+	withSecurity := cfg.Scan.Security
+	if sec.set {
+		withSecurity = sec.on
+	}
 
 	// The history is best effort: without it the scan runs with no trend.
 	dataDir, _ := DataDir()
@@ -89,7 +104,7 @@ func runScan(cmd *cobra.Command, profile string, profileSet bool, out, idFile st
 	}
 	res, htmlPath, err := scan.Run(ctx, repo, cfg, store, dataDir, scan.Options{
 		Profile: profile, Out: out, IDFile: idFile, LookPath: exec.LookPath,
-		Env: checks.CleanEnv(os.Environ()), Log: stdout,
+		Env: checks.CleanEnv(os.Environ()), Log: stdout, Security: withSecurity,
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -170,6 +185,9 @@ func writeScanSummary(w io.Writer, r scan.Result, threshold int, htmlPath string
 	if r.Profile == "release" {
 		fmt.Fprintln(w, i18n.T("scan.summary.outdated", len(r.Outdated)))
 	}
+	if r.Security != nil {
+		writeSecuritySummary(w, r.Security)
+	}
 
 	if len(r.NotRun) > 0 {
 		fmt.Fprintln(w, i18n.T("scan.summary.notrun"))
@@ -190,4 +208,20 @@ func writeScanSummary(w io.Writer, r scan.Result, threshold int, htmlPath string
 		}
 	}
 	fmt.Fprintln(w, i18n.T("scan.summary.report", htmlPath))
+}
+
+// writeSecuritySummary prints one line per severity that has findings, or
+// one line saying there is none, then the count of new findings.
+func writeSecuritySummary(w io.Writer, s *security.Result) {
+	found := false
+	for _, sev := range security.Severities {
+		if n := s.Counts[sev]; n > 0 {
+			fmt.Fprintln(w, i18n.T("scan.summary.security.severity", security.SeverityLabel(sev), n))
+			found = true
+		}
+	}
+	if !found {
+		fmt.Fprintln(w, i18n.T("scan.summary.security.none"))
+	}
+	fmt.Fprintln(w, i18n.T("scan.summary.security.new", s.New))
 }

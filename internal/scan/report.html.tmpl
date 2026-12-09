@@ -91,6 +91,42 @@ pre{background:rgba(127,127,127,.12);padding:.5rem;overflow:auto;margin:.25rem 0
 {{range .Outdated}}<tr><td>{{.Ecosystem}}</td><td><code>{{.Name}}</code></td><td>{{.Current}}</td><td>{{.Latest}}</td></tr>
 {{end}}</tbody></table>{{else}}<p class="mut">{{t "scan.html.empty"}}</p>{{end}}
 
+{{with .Security}}
+<h2 id="security">{{t "security.html.title"}}</h2>
+<p class="mut">{{t "security.html.intro"}}</p>
+<table><thead><tr>{{range sevs}}<th>{{sev .}}</th>{{end}}<th>{{t "security.html.new"}}</th><th>{{t "security.html.fixed"}}</th></tr></thead><tbody>
+<tr>{{$c := .Counts}}{{range sevs}}<td class="{{if and (index $c .) (ge (rank .) 3)}}bad{{end}}">{{index $c .}}</td>{{end}}<td>{{.New}}</td><td>{{.Fixed}}</td></tr>
+</tbody></table>
+{{if .Unchecked}}<p class="mut">{{t "security.html.unchecked" .Unchecked}}</p>{{end}}
+{{if .ByCategory}}<ul>{{range $k, $v := .ByCategory}}<li>{{cat $k}}: {{$v}}</li>{{end}}</ul>{{end}}
+<h3>{{t "security.html.findings"}}</h3>
+{{if .Findings}}<table class="sortable"><thead><tr><th class="s" data-sort="text">{{t "security.html.col.severity"}}</th><th class="s" data-sort="text">{{t "security.html.col.category"}}</th><th class="s" data-sort="text">{{t "security.html.col.tool"}}</th><th class="s" data-sort="text">{{t "security.html.col.finding"}}</th><th class="s" data-sort="text">{{t "scan.html.col.location"}}</th><th class="s" data-sort="text">{{t "security.html.col.fingerprint"}}</th></tr></thead><tbody>
+{{range .Findings}}<tr{{if .Status}} class="mut"{{end}}><td class="{{if and (not .Status) (ge (rank .Severity) 3)}}bad{{end}}">{{sev .Severity}}{{if .New}} <strong>{{t "security.html.new"}}</strong>{{end}}{{if .Status}}<br>{{t (print "security.status." .Status)}}{{end}}</td><td>{{cat .Category}}</td><td>{{.Tool}}</td><td><code>{{.Rule}}</code>{{if .Title}}<br>{{.Title}}{{end}}{{if .Package}}<br><code>{{.Package}}</code> {{.Version}}{{if .Fixed}} → {{.Fixed}}{{end}}{{end}}{{if .Redacted}}<pre>{{.Redacted}}</pre>{{end}}</td><td>{{if .File}}<code>{{.File}}{{if .Line}}:{{.Line}}{{end}}</code>{{end}}</td><td><code>{{shortKey .Fingerprint}}</code></td></tr>
+{{end}}</tbody></table>{{else}}<p class="mut">{{t "security.html.nofindings"}}</p>{{end}}
+<h3>{{t "security.html.tools"}}</h3>
+{{if .Tools}}<table><thead><tr><th>{{t "security.html.col.tool"}}</th><th>{{t "security.html.col.category"}}</th><th>{{t "security.html.col.version"}}</th><th>{{t "security.html.col.dbdate"}}</th><th>{{t "scan.html.col.status"}}</th></tr></thead><tbody>
+{{range .Tools}}<tr><td>{{.Name}}</td><td>{{cat .Category}}</td><td>{{.Version}}</td><td>{{.DBDate}}</td><td class="{{if not .Ran}}bad{{end}}">{{if .Ran}}{{t "security.html.ran"}}{{else}}{{t "security.html.notran"}}{{end}}</td></tr>
+{{end}}</tbody></table>{{else}}<p class="mut">{{t "security.html.notools"}}</p>{{end}}
+{{with notExamined .}}<p><strong>{{t "security.html.notexamined"}}</strong> {{t "security.html.notexamined.note"}}</p>
+<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .NotRun}}<ul>{{range .NotRun}}<li>{{.}}</li>{{end}}</ul>{{end}}
+<h3>{{t "security.html.licenses"}}</h3>
+{{if .Licenses}}<table class="sortable"><thead><tr><th class="s" data-sort="text">{{t "scan.html.col.package"}}</th><th class="s" data-sort="text">{{t "security.html.col.version"}}</th><th class="s" data-sort="text">{{t "security.html.col.license"}}</th></tr></thead><tbody>
+{{range .Licenses}}<tr><td><code>{{.Package}}</code></td><td>{{.Version}}</td><td class="{{if .Denied}}bad{{end}}">{{.Name}}{{if .Denied}} ({{t "security.html.denied"}}){{end}}</td></tr>
+{{end}}</tbody></table>{{else}}<p class="mut">{{t "security.html.nolicenses"}}</p>{{end}}
+{{if .SBOM}}<p>{{t "security.html.sbom"}} <code>{{.SBOM}}</code></p>{{end}}
+<h3>{{t "security.html.mapping.title"}}</h3>
+<ul>
+<li>{{t "security.html.mapping.deps"}}</li>
+<li>{{t "security.html.mapping.sast"}}</li>
+<li>{{t "security.html.mapping.semgrep"}}</li>
+<li>{{t "security.html.mapping.hadolint"}}</li>
+<li>{{t "security.html.mapping.zizmor"}}</li>
+<li>{{t "security.html.mapping.secrets"}}</li>
+<li>{{t "security.html.mapping.licenses"}}</li>
+</ul>
+{{end}}
+
 <h2 id="formula">{{t "scan.html.formula.title"}}</h2>
 <p>{{t "scan.html.formula.intro"}}</p>
 <table><thead><tr><th>{{t "scan.html.col.part"}}</th><th>{{t "scan.html.col.weight"}}</th><th>{{t "scan.html.col.formula"}}</th></tr></thead><tbody>
