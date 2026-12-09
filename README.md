@@ -542,6 +542,39 @@ choose with a flag:
 The outils-ci history is not imported, and the outils-ci app gets no new data
 once its hooks are replaced.
 
+## Verify a release
+
+Each release is signed and attested. From a directory holding the archive,
+`checksums.txt` and `checksums.txt.sigstore.json`:
+
+```sh
+cosign verify-blob --bundle checksums.txt.sigstore.json \
+  --certificate-identity-regexp '^https://github.com/Tefouet/hugin-ci/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  checksums.txt
+sha256sum --ignore-missing -c checksums.txt
+gh attestation verify <archive> --repo Tefouet/hugin-ci
+```
+
+The first command checks that the checksums were signed by this repository's
+release workflow, the second that your archive matches them, the third the
+build provenance. Each archive also comes with an SBOM (`*.sbom.json`).
+
+## Downloaded tools
+
+Some checks use external tools (OSV-Scanner, gosec, Trivy, Hadolint). When one
+is missing from the project and from your `PATH`, hugin-ci can download the
+pinned version from the tool's GitHub releases. The SHA-256 of the binary is
+checked on every run, and the tools are kept in the data directory, under
+`tools/`. Hooks never download. If a tool cannot be fetched, the check is
+reported as not run.
+
+Turn downloads off with `tools.download: false` in your user configuration,
+`security.offline`, or `hugin-ci scan --no-download`. `hugin-ci install --tools`
+fetches them ahead of time, and `hugin-ci doctor --verbose` shows the source,
+license, SHA-256 and URL of each one. zizmor is not downloaded, because its
+releases publish no checksums: install it with Homebrew.
+
 ## Uninstall
 
 ```sh

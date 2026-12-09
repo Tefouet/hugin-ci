@@ -576,6 +576,42 @@ choisissez avec une option :
 L'historique d'outils-ci n'est pas importé, et l'app d'outils-ci ne reçoit
 plus de données une fois ses hooks remplacés.
 
+## Vérifier une version
+
+Chaque version est signée et attestée. Depuis un dossier contenant l'archive,
+`checksums.txt` et `checksums.txt.sigstore.json` :
+
+```sh
+cosign verify-blob --bundle checksums.txt.sigstore.json \
+  --certificate-identity-regexp '^https://github.com/Tefouet/hugin-ci/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  checksums.txt
+sha256sum --ignore-missing -c checksums.txt
+gh attestation verify <archive> --repo Tefouet/hugin-ci
+```
+
+La première commande vérifie que les sommes de contrôle ont été signées par le
+workflow de publication de ce dépôt, la deuxième que votre archive y
+correspond, la troisième la provenance du build. Chaque archive est aussi
+livrée avec un SBOM (`*.sbom.json`).
+
+## Outils téléchargés
+
+Certaines vérifications utilisent des outils externes (OSV-Scanner, gosec,
+Trivy, Hadolint). Quand l'un d'eux manque dans le projet et dans votre `PATH`,
+hugin-ci peut télécharger la version épinglée depuis les releases GitHub de
+l'outil. Le SHA-256 du binaire est vérifié à chaque exécution, et les outils
+sont conservés dans le répertoire de données, sous `tools/`. Les hooks ne
+téléchargent jamais. Si un outil ne peut pas être récupéré, la vérification est
+signalée comme non exécutée.
+
+Désactivez les téléchargements avec `tools.download: false` dans votre
+configuration utilisateur, `security.offline`, ou `hugin-ci scan --no-download`.
+`hugin-ci install --tools` les récupère à l'avance, et
+`hugin-ci doctor --verbose` affiche la source, la licence, le SHA-256 et l'URL
+de chacun. zizmor n'est pas téléchargé, car ses releases ne publient pas de
+sommes de contrôle : installez-le avec Homebrew.
+
 ## Désinstallation
 
 ```sh
