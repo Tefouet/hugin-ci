@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -26,7 +27,7 @@ const summaryHotspots = 5
 var openReport = openWithOS
 
 func newScanCmd() *cobra.Command {
-	var profile, out, idFile string
+	var profile, out, idFile, progressFile string
 	var open, withSec, noSec bool
 	c := &cobra.Command{
 		Use:   "scan",
@@ -38,7 +39,8 @@ func newScanCmd() *cobra.Command {
 				fmt.Fprintln(cmd.ErrOrStderr(), i18n.T("scan.err.securityflags"))
 				return codeErr(1)
 			}
-			return codeErr(runScan(cmd, profile, cmd.Flags().Changed("profile"), out, idFile, open, sec))
+			files := sideFiles{id: idFile, progress: progressFile}
+			return codeErr(runScan(cmd, profile, cmd.Flags().Changed("profile"), out, files, open, sec))
 		},
 	}
 	c.Flags().StringVar(&profile, "profile", "", i18n.T("scan.flag.profile"))
@@ -48,6 +50,8 @@ func newScanCmd() *cobra.Command {
 	c.Flags().BoolVar(&noSec, "no-security", false, i18n.T("scan.flag.nosecurity"))
 	c.Flags().StringVar(&idFile, "id-file", "", "")
 	_ = c.Flags().MarkHidden("id-file")
+	c.Flags().StringVar(&progressFile, "progress-file", "", "")
+	_ = c.Flags().MarkHidden("progress-file")
 	return c
 }
 
@@ -55,17 +59,51 @@ func newScanCmd() *cobra.Command {
 // so that none runs for real.
 var scanLookPath = exec.LookPath
 
+// sideFiles are the hidden outputs for the desktop app: the stored scan ID
+// and the progress, one JSON event per line.
+type sideFiles struct{ id, progress string }
+
+// progressWriter appends each scan event to f as one JSON line. A write
+// error stops the writing, never the scan.
+type progressWriter struct {
+	f      *os.File
+	failed bool
+}
+
+func (w *progressWriter) write(e scan.Event) {
+	if w.failed {
+		return
+	}
+	b, err := json.Marshal(e)
+	if err == nil {
+		_, err = w.f.Write(append(b, '\n'))
+	}
+	if err != nil {
+		w.failed = true
+	}
+}
+
 // securityFlag is --security (on) or --no-security (off) when set.
 type securityFlag struct{ set, on bool }
 
 // runScan returns 0 on success and 1 when hugin-ci itself fails: an unknown
 // profile, not a Git repository, an unreadable config or unwritable reports.
 // What the scan finds never changes the exit code.
-func runScan(cmd *cobra.Command, profile string, profileSet bool, out, idFile string, open bool, sec securityFlag) int {
+func runScan(cmd *cobra.Command, profile string, profileSet bool, out string, files sideFiles, open bool, sec securityFlag) int {
 	stdout, stderr := cmd.OutOrStdout(), cmd.ErrOrStderr()
 	if profileSet && !scan.ValidProfile(profile) {
 		fmt.Fprintln(stderr, i18n.T("scan.err.profile", profile))
 		return 1
+	}
+	var progress func(scan.Event)
+	if files.progress != "" {
+		f, err := os.OpenFile(files.progress, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		defer f.Close()
+		progress = (&progressWriter{f: f}).write
 	}
 	dir, err := os.Getwd()
 	if err != nil {
@@ -107,8 +145,8 @@ func runScan(cmd *cobra.Command, profile string, profileSet bool, out, idFile st
 		}
 	}
 	res, htmlPath, err := scan.Run(ctx, repo, cfg, store, dataDir, scan.Options{
-		Profile: profile, Out: out, IDFile: idFile, LookPath: scanLookPath,
-		Env: checks.CleanEnv(os.Environ()), Log: stdout, Security: withSecurity,
+		Profile: profile, Out: out, IDFile: files.id, LookPath: scanLookPath,
+		Env: checks.CleanEnv(os.Environ()), Log: stdout, Security: withSecurity, Progress: progress,
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, err)

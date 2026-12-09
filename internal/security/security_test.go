@@ -234,3 +234,48 @@ func TestNetworkTools(t *testing.T) {
 		t.Fatalf("offline NetworkTools = %v", got)
 	}
 }
+
+func TestRunReportsProgress(t *testing.T) {
+	i18n.Init("en")
+	fixed := func(out Output) func(context.Context, gitx.Repo, Options) Output {
+		return func(context.Context, gitx.Repo, Options) Output { return out }
+	}
+	// Registered out of report order: Run still goes secrets, deps, sast, licenses.
+	withRunners(t,
+		runner{Category: CategoryLicenses, Run: fixed(Output{NotRun: []string{"trivy missing"}})},
+		runner{Category: CategorySAST, Run: func(context.Context, gitx.Repo, Options) Output { panic("boom") }},
+		runner{Category: CategoryDeps, Run: fixed(Output{
+			Tools:    []ToolRun{{Name: "osv-scanner", Ran: true}},
+			Findings: []Finding{{Category: CategoryDeps, File: "go.mod"}, {Category: CategoryDeps, File: "vendor/x.go"}},
+		})},
+		runner{Category: CategorySecrets, Run: fixed(Output{})},
+	)
+	if got := strings.Join(Plan(), ","); got != "secrets,deps,sast,licenses" {
+		t.Fatalf("plan %s", got)
+	}
+	var steps []Step
+	Run(context.Background(), gitx.Repo{Root: t.TempDir()}, Options{Ignore: []string{"vendor/**"}, Progress: func(s Step) { steps = append(steps, s) }})
+	want := []Step{
+		{Category: CategorySecrets, Status: StepRunning}, {Category: CategorySecrets, Status: StepSkipped},
+		{Category: CategoryDeps, Status: StepRunning}, {Category: CategoryDeps, Status: StepDone, Count: 1},
+		{Category: CategorySAST, Status: StepRunning}, {Category: CategorySAST, Status: StepFailed},
+		{Category: CategoryLicenses, Status: StepRunning}, {Category: CategoryLicenses, Status: StepSkipped, Detail: "trivy missing"},
+	}
+	if len(steps) != len(want) {
+		t.Fatalf("steps %+v", steps)
+	}
+	for i := range want {
+		got := steps[i]
+		if i == 5 {
+			if !strings.Contains(got.Detail, "boom") {
+				t.Errorf("failed step lacks the panic: %+v", got)
+			}
+			got.Detail = ""
+		}
+		if got != want[i] {
+			t.Errorf("step %d = %+v, want %+v", i, got, want[i])
+		}
+	}
+	// A nil callback stays silent.
+	Run(context.Background(), gitx.Repo{Root: t.TempDir()}, Options{})
+}

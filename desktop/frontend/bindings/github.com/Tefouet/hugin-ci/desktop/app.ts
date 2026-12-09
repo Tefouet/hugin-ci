@@ -180,6 +180,16 @@ export function ScanProfile(root: string): $CancellablePromise<string> {
 }
 
 /**
+ * ScanProgress is the phase-by-phase progress of the project's scan, kept
+ * after it ends until the next launch.
+ */
+export function ScanProgress(root: string): $CancellablePromise<services$0.ScanProgressView> {
+    return $Call.ByID(1231785539, root).then(($result: any) => {
+        return $$createType11($result);
+    });
+}
+
+/**
  * ScanSecurity tells whether the window's scans of a project include the
  * security part.
  */
@@ -192,7 +202,7 @@ export function ScanSecurity(root: string): $CancellablePromise<boolean> {
  */
 export function Security(root: string): $CancellablePromise<services$0.SecurityView> {
     return $Call.ByID(1788465923, root).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType12($result);
     });
 }
 
@@ -235,7 +245,7 @@ export function SetScanSecurity(root: string, on: boolean): $CancellablePromise<
  */
 export function Steps(id: string): $CancellablePromise<services$0.StepsView> {
     return $Call.ByID(140294732, id).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType13($result);
     });
 }
 
@@ -255,7 +265,7 @@ export function WorkflowRun(root: string, file: string): $CancellablePromise<str
 
 export function Workflows(root: string): $CancellablePromise<services$0.WorkflowsView> {
     return $Call.ByID(1215623801, root).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType14($result);
     });
 }
 
@@ -271,6 +281,7 @@ const $$createType7 = $Create.Map($Create.Any, $Create.Any);
 const $$createType8 = $models.ProjectView.createFrom;
 const $$createType9 = $Create.Array($$createType8);
 const $$createType10 = services$0.QualityView.createFrom;
-const $$createType11 = services$0.SecurityView.createFrom;
-const $$createType12 = services$0.StepsView.createFrom;
-const $$createType13 = services$0.WorkflowsView.createFrom;
+const $$createType11 = services$0.ScanProgressView.createFrom;
+const $$createType12 = services$0.SecurityView.createFrom;
+const $$createType13 = services$0.StepsView.createFrom;
+const $$createType14 = services$0.WorkflowsView.createFrom;

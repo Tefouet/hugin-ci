@@ -538,6 +538,52 @@ export class LogChunk {
     }
 }
 
+/**
+ * PhaseView is one phase of a scan: pending, running, done, skipped, failed
+ * or, when the scan stopped during it, interrupted. Started and Ended are
+ * Unix milliseconds, 0 when the phase has not started or ended.
+ */
+export class PhaseView {
+    "Phase": string;
+    "Status": string;
+    "Detail": string;
+    "Count": number;
+    "Started": number;
+    "Ended": number;
+
+    /** Creates a new PhaseView instance. */
+    constructor($$source: Partial<PhaseView> = {}) {
+        if (!("Phase" in $$source)) {
+            this["Phase"] = "";
+        }
+        if (!("Status" in $$source)) {
+            this["Status"] = "";
+        }
+        if (!("Detail" in $$source)) {
+            this["Detail"] = "";
+        }
+        if (!("Count" in $$source)) {
+            this["Count"] = 0;
+        }
+        if (!("Started" in $$source)) {
+            this["Started"] = 0;
+        }
+        if (!("Ended" in $$source)) {
+            this["Ended"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PhaseView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PhaseView {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PhaseView($$parsedSource as Partial<PhaseView>);
+    }
+}
+
 export class Point {
     "At": string;
     "Score": number | null;
@@ -686,6 +732,55 @@ export class RunRow {
     }
 }
 
+/**
+ * ScanProgressView is the progress of the last scan launched for a project:
+ * every phase of its plan, in order. Done counts the phases that ended.
+ */
+export class ScanProgressView {
+    "Active": boolean;
+    "Phases": PhaseView[];
+    "Done": number;
+    "Total": number;
+    "Started": number;
+    "Ended": number;
+
+    /** Creates a new ScanProgressView instance. */
+    constructor($$source: Partial<ScanProgressView> = {}) {
+        if (!("Active" in $$source)) {
+            this["Active"] = false;
+        }
+        if (!("Phases" in $$source)) {
+            this["Phases"] = [];
+        }
+        if (!("Done" in $$source)) {
+            this["Done"] = 0;
+        }
+        if (!("Total" in $$source)) {
+            this["Total"] = 0;
+        }
+        if (!("Started" in $$source)) {
+            this["Started"] = 0;
+        }
+        if (!("Ended" in $$source)) {
+            this["Ended"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ScanProgressView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ScanProgressView {
+        const $$createField1_0 = $$createType26;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("Phases" in $$parsedSource) {
+            $$parsedSource["Phases"] = $$createField1_0($$parsedSource["Phases"]);
+        }
+        return new ScanProgressView($$parsedSource as Partial<ScanProgressView>);
+    }
+}
+
 export class ScanView {
     "ID": string;
     "Profile": string;
@@ -746,8 +841,8 @@ export class ScanView {
      * Creates a new ScanView instance from a string or object.
      */
     static createFrom($$source: any = {}): ScanView {
-        const $$createField3_0 = $$createType26;
-        const $$createField8_0 = $$createType28;
+        const $$createField3_0 = $$createType28;
+        const $$createField8_0 = $$createType30;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Parts" in $$parsedSource) {
             $$parsedSource["Parts"] = $$createField3_0($$parsedSource["Parts"]);
@@ -789,7 +884,7 @@ export class Section {
      * Creates a new Section instance from a string or object.
      */
     static createFrom($$source: any = {}): Section {
-        const $$createField2_0 = $$createType30;
+        const $$createField2_0 = $$createType32;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Rows" in $$parsedSource) {
             $$parsedSource["Rows"] = $$createField2_0($$parsedSource["Rows"]);
@@ -913,7 +1008,7 @@ export class SecuritySection {
      * Creates a new SecuritySection instance from a string or object.
      */
     static createFrom($$source: any = {}): SecuritySection {
-        const $$createField2_0 = $$createType32;
+        const $$createField2_0 = $$createType34;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Rows" in $$parsedSource) {
             $$parsedSource["Rows"] = $$createField2_0($$parsedSource["Rows"]);
@@ -1012,12 +1107,12 @@ export class SecurityView {
      */
     static createFrom($$source: any = {}): SecurityView {
         const $$createField0_0 = $$createType22;
-        const $$createField2_0 = $$createType33;
-        const $$createField4_0 = $$createType35;
-        const $$createField5_0 = $$createType37;
+        const $$createField2_0 = $$createType35;
+        const $$createField4_0 = $$createType37;
+        const $$createField5_0 = $$createType39;
         const $$createField6_0 = $$createType0;
         const $$createField7_0 = $$createType2;
-        const $$createField8_0 = $$createType39;
+        const $$createField8_0 = $$createType41;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Scan" in $$parsedSource) {
             $$parsedSource["Scan"] = $$createField0_0($$parsedSource["Scan"]);
@@ -1064,7 +1159,7 @@ export class Series {
      * Creates a new Series instance from a string or object.
      */
     static createFrom($$source: any = {}): Series {
-        const $$createField1_0 = $$createType41;
+        const $$createField1_0 = $$createType43;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Points" in $$parsedSource) {
             $$parsedSource["Points"] = $$createField1_0($$parsedSource["Points"]);
@@ -1098,7 +1193,7 @@ export class StepsView {
      * Creates a new StepsView instance from a string or object.
      */
     static createFrom($$source: any = {}): StepsView {
-        const $$createField1_0 = $$createType42;
+        const $$createField1_0 = $$createType44;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Steps" in $$parsedSource) {
             $$parsedSource["Steps"] = $$createField1_0($$parsedSource["Steps"]);
@@ -1205,7 +1300,7 @@ export class WorkflowsView {
      * Creates a new WorkflowsView instance from a string or object.
      */
     static createFrom($$source: any = {}): WorkflowsView {
-        const $$createField0_0 = $$createType44;
+        const $$createField0_0 = $$createType46;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Files" in $$parsedSource) {
             $$parsedSource["Files"] = $$createField0_0($$parsedSource["Files"]);
@@ -1240,23 +1335,25 @@ const $$createType21 = ScanView.createFrom;
 const $$createType22 = $Create.Nullable($$createType21);
 const $$createType23 = watch$0.CheckView.createFrom;
 const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = scan$0.PartView.createFrom;
+const $$createType25 = PhaseView.createFrom;
 const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = Details.createFrom;
-const $$createType28 = $Create.Nullable($$createType27);
-const $$createType29 = Finding.createFrom;
-const $$createType30 = $Create.Array($$createType29);
-const $$createType31 = SecurityFinding.createFrom;
+const $$createType27 = scan$0.PartView.createFrom;
+const $$createType28 = $Create.Array($$createType27);
+const $$createType29 = Details.createFrom;
+const $$createType30 = $Create.Nullable($$createType29);
+const $$createType31 = Finding.createFrom;
 const $$createType32 = $Create.Array($$createType31);
-const $$createType33 = $Create.Map($Create.Any, $Create.Any);
-const $$createType34 = SecuritySection.createFrom;
-const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = ToolView.createFrom;
+const $$createType33 = SecurityFinding.createFrom;
+const $$createType34 = $Create.Array($$createType33);
+const $$createType35 = $Create.Map($Create.Any, $Create.Any);
+const $$createType36 = SecuritySection.createFrom;
 const $$createType37 = $Create.Array($$createType36);
-const $$createType38 = LicenseView.createFrom;
+const $$createType38 = ToolView.createFrom;
 const $$createType39 = $Create.Array($$createType38);
-const $$createType40 = Point.createFrom;
+const $$createType40 = LicenseView.createFrom;
 const $$createType41 = $Create.Array($$createType40);
-const $$createType42 = act$0.Steps.createFrom;
-const $$createType43 = FileView.createFrom;
-const $$createType44 = $Create.Array($$createType43);
+const $$createType42 = Point.createFrom;
+const $$createType43 = $Create.Array($$createType42);
+const $$createType44 = act$0.Steps.createFrom;
+const $$createType45 = FileView.createFrom;
+const $$createType46 = $Create.Array($$createType45);

@@ -10,6 +10,7 @@ import (
 	"io"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/Tefouet/hugin-ci/internal/gitx"
 	"github.com/Tefouet/hugin-ci/internal/glob"
@@ -122,6 +123,7 @@ type Options struct {
 	Log          io.Writer                    // progress; nil discards
 	ReportDir    string                       // where the SBOM goes; empty means no SBOM
 	Accept       []Accept                     // triaged findings, by fingerprint
+	Progress     func(Step)                   // told when each category starts and ends; nil is silent
 
 	root string // repository root, set by Run: the tools' working directory
 }
@@ -149,6 +151,23 @@ type Output struct {
 	SBOM     string
 }
 
+// The states a Step reports.
+const (
+	StepRunning = "running"
+	StepDone    = "done"
+	StepSkipped = "skipped" // no tool of the category ran; Detail says why, empty when nothing applies
+	StepFailed  = "failed"  // the runner panicked
+)
+
+// Step is the progress of one category: it starts running, then ends done
+// (Count is its findings), skipped or failed.
+type Step struct {
+	Category string
+	Status   string
+	Detail   string
+	Count    int
+}
+
 // runner measures one category.
 type runner struct {
 	Category string
@@ -168,6 +187,32 @@ func NetworkTools(o Options) []string {
 	return []string{"osv-scanner", "trivy"}
 }
 
+// Plan lists the categories Run goes through, in order.
+func Plan() []string {
+	rs := ordered()
+	out := make([]string, len(rs))
+	for i, r := range rs {
+		out[i] = r.Category
+	}
+	return out
+}
+
+// ordered returns the registry in report order (Categories), whatever the
+// order the init functions registered the runners in.
+func ordered() []runner {
+	rank := func(c string) int {
+		for i, x := range Categories {
+			if x == c {
+				return i
+			}
+		}
+		return len(Categories)
+	}
+	rs := append([]runner(nil), runners...)
+	sort.SliceStable(rs, func(i, j int) bool { return rank(rs[i].Category) < rank(rs[j].Category) })
+	return rs
+}
+
 // Run runs every category runner in sequence and returns their findings,
 // worst first, with the counts. It never fails: a runner that cannot run, or
 // that panics, becomes a not-run line.
@@ -180,13 +225,22 @@ func Run(ctx context.Context, repo gitx.Repo, o Options) Result {
 		Findings: []Finding{}, Tools: []ToolRun{}, NotRun: []string{}, Licenses: []License{},
 		Counts: map[Severity]int{}, ByCategory: map[string]int{},
 	}
-	for _, r := range runners {
-		out := runOne(ctx, repo, o, r)
+	tell := func(st Step) {
+		if o.Progress != nil {
+			o.Progress(st)
+		}
+	}
+	for _, r := range ordered() {
+		tell(Step{Category: r.Category, Status: StepRunning})
+		out, panicked := runOne(ctx, repo, o, r)
+		kept := 0
 		for _, f := range out.Findings {
 			if !ignored(f.File, o.Ignore) {
 				res.Findings = append(res.Findings, f)
+				kept++
 			}
 		}
+		tell(endStep(r.Category, out, kept, panicked))
 		res.Tools = append(res.Tools, out.Tools...)
 		res.NotRun = append(res.NotRun, out.NotRun...)
 		res.Licenses = append(res.Licenses, out.Licenses...)
@@ -204,13 +258,33 @@ func Run(ctx context.Context, repo gitx.Repo, o Options) Result {
 }
 
 // runOne runs r, turning a panic into a not-run line.
-func runOne(ctx context.Context, repo gitx.Repo, o Options, r runner) (out Output) {
+func runOne(ctx context.Context, repo gitx.Repo, o Options, r runner) (out Output, panicked bool) {
 	defer func() {
 		if p := recover(); p != nil {
 			out = Output{NotRun: []string{i18n.T("security.notrun.category", CategoryLabel(r.Category), fmt.Sprint(p))}}
+			panicked = true
 		}
 	}()
-	return r.Run(ctx, repo, o)
+	return r.Run(ctx, repo, o), false
+}
+
+// endStep is how a category ended: failed when its runner panicked, skipped
+// when none of its tools ran (with the not-run lines as the reason), done
+// otherwise with its findings counted.
+func endStep(category string, out Output, findings int, panicked bool) Step {
+	detail := strings.Join(out.NotRun, "; ")
+	if panicked {
+		return Step{Category: category, Status: StepFailed, Detail: detail}
+	}
+	for _, t := range out.Tools {
+		if t.Ran {
+			return Step{Category: category, Status: StepDone, Detail: detail, Count: findings}
+		}
+	}
+	if findings > 0 {
+		return Step{Category: category, Status: StepDone, Detail: detail, Count: findings}
+	}
+	return Step{Category: category, Status: StepSkipped, Detail: detail}
 }
 
 func ignored(file string, globs []string) bool {

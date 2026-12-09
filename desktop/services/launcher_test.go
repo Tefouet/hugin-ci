@@ -5,6 +5,7 @@ package services
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -292,7 +293,8 @@ echo host-id > "$9"
 
 func TestLauncherScanProfile(t *testing.T) {
 	l, root, _, changes := fakeLauncher(t, `
-[ "$#" -eq 5 ] && [ "$1 $2 $3 $4" = 'scan --profile full --id-file' ] || exit 2
+[ "$#" -eq 7 ] && [ "$1 $2 $3 $4 $6" = 'scan --profile full --id-file --progress-file' ] || exit 2
+[ "$(dirname "$7")" = "$(dirname "$5")" ] && [ "$(basename "$7")" = progress.jsonl ] || exit 3
 echo full-id > "$5"
 `)
 	if err := l.Start(root, "scan", "full"); err != nil {
@@ -314,12 +316,12 @@ func TestLauncherScanSecurity(t *testing.T) {
 		args []string
 		test string
 	}{
-		{"with profile", []string{"quick", "--security"}, `[ "$#" -eq 6 ] && [ "$1 $2 $3 $4 $5" = 'scan --profile quick --security --id-file' ]`},
-		{"project profile", []string{"", "--security"}, `[ "$#" -eq 4 ] && [ "$1 $2 $3" = 'scan --security --id-file' ]`},
+		{"with profile", []string{"quick", "--security"}, `[ "$#" -eq 8 ] && [ "$1 $2 $3 $4 $5 $7" = 'scan --profile quick --security --id-file --progress-file' ]`},
+		{"project profile", []string{"", "--security"}, `[ "$#" -eq 6 ] && [ "$1 $2 $3 $5" = 'scan --security --id-file --progress-file' ]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l, root, _, changes := fakeLauncher(t, tc.test+` || exit 2
-eval "id_file=\${$#}"
+eval "id_file=\${$(($# - 2))}"
 echo sec-id > "$id_file"
 `)
 			if err := l.Start(root, "scan", tc.args...); err != nil {
@@ -376,7 +378,7 @@ func TestLauncherScanNotifiesScore(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l, root, notes, _ := fakeLauncher(t, `
-[ "$#" -eq 3 ] && [ "$1 $2" = 'scan --id-file' ] || exit 2
+[ "$#" -eq 5 ] && [ "$1 $2 $4" = 'scan --id-file --progress-file' ] || exit 2
 echo mine > "$3"
 `)
 			dir, err := paths.DataDir()
@@ -404,5 +406,127 @@ echo mine > "$3"
 				t.Fatalf("notifications %v", notes.Calls)
 			}
 		})
+	}
+}
+
+// The fake scan writes its plan, starts a phase, then waits: the view shows
+// the plan with the running phase, and keeps the final reading after exit.
+func TestLauncherScanProgress(t *testing.T) {
+	l, root, _, changes := fakeLauncher(t, `
+[ "$4" = --progress-file ] || exit 2
+p="$5"
+at() { printf '"at":"2026-12-09T10:00:0%sZ"' "$1"; }
+{
+  for ph in history complexity security.deps report; do
+    printf '{"phase":"%s","status":"pending","count":0,%s}\n' "$ph" "$(at 0)"
+  done
+  printf '{"phase":"history","status":"running","count":0,%s}\n' "$(at 1)"
+  printf '{"phase":"history","status":"done","count":4,%s}\n' "$(at 2)"
+  printf '{"phase":"complexity","status":"running","count":0,%s}\n' "$(at 2)"
+  printf 'not json\n'
+  printf '{"phase":"security.deps","status":"skip'
+} >> "$p"
+touch ready
+while [ ! -f finish ]; do sleep 0.05; done
+{
+  printf 'ped","detail":"osv-scanner not found","count":0,%s}\n' "$(at 3)"
+  printf '{"phase":"complexity","status":"done","count":2,%s}\n' "$(at 4)"
+  printf '{"phase":"report","status":"running","count":0,%s}\n' "$(at 5)"
+} >> "$p"
+echo scan-id > "$3"
+`)
+	if v := l.ScanProgress(root); v.Active || len(v.Phases) != 0 {
+		t.Fatalf("before any launch: %+v", v)
+	}
+	if err := l.Start(root, "scan"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if _, err := os.Stat(filepath.Join(root, "ready")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("fake scan never became ready")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	ms := func(s int) int64 { return time.Date(2026, 12, 9, 10, 0, s, 0, time.UTC).UnixMilli() }
+	v := l.ScanProgress(root)
+	want := []PhaseView{
+		{Phase: "history", Status: "done", Count: 4, Started: ms(1), Ended: ms(2)},
+		{Phase: "complexity", Status: "running", Started: ms(2)},
+		{Phase: "security.deps", Status: "pending"},
+		{Phase: "report", Status: "pending"},
+	}
+	if !v.Active || v.Done != 1 || v.Total != 4 || v.Started != ms(0) || v.Ended != 0 || !slices.Equal(v.Phases, want) {
+		t.Fatalf("running view %+v", v)
+	}
+	if err := os.WriteFile(filepath.Join(root, "finish"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	awaitChanges(t, changes, 1, 3*time.Second)
+	awaitLaunchExit(t, l, root)
+	v = l.ScanProgress(root)
+	if v.Active || v.Done != 3 || v.Total != 4 || v.Ended == 0 {
+		t.Fatalf("final view %+v", v)
+	}
+	if p := v.Phases[2]; p.Status != "skipped" || p.Detail != "osv-scanner not found" || p.Ended != ms(3) {
+		t.Fatalf("skipped phase %+v", p)
+	}
+	if p := v.Phases[1]; p.Status != "done" || p.Count != 2 {
+		t.Fatalf("complexity %+v", p)
+	}
+	if p := v.Phases[3]; p.Status != "interrupted" || p.Started != ms(5) || p.Ended == 0 {
+		t.Fatalf("report %+v", p)
+	}
+	if s := l.State(root); s.ScanID != "scan-id" {
+		t.Fatalf("state %+v", s)
+	}
+	// The launch dir is gone, the reading stays until the next launch.
+	if again := l.ScanProgress(root); !slices.Equal(again.Phases, v.Phases) {
+		t.Fatalf("second reading %+v", again)
+	}
+	l.cliPath = func() string { return "" }
+	if err := l.Start(root, "scan"); err == nil {
+		t.Fatal("started without a CLI")
+	}
+	if v := l.ScanProgress(root); len(v.Phases) != 0 || v.Active {
+		t.Fatalf("the next launch must clear the progress: %+v", v)
+	}
+}
+
+func TestLauncherVerifyHasNoProgress(t *testing.T) {
+	l, root, _, _ := fakeLauncher(t, `[ "$#" -eq 5 ] || exit 2
+echo id > "$5"`)
+	if err := l.Start(root, "verify"); err != nil {
+		t.Fatal(err)
+	}
+	awaitLaunchExit(t, l, root)
+	if s := l.State(root); s.RunID != "id" {
+		t.Fatalf("state %+v", s)
+	}
+	if v := l.ScanProgress(root); v.Active || len(v.Phases) != 0 {
+		t.Fatalf("verify progress %+v", v)
+	}
+}
+
+func TestBuildProgressPartialLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ProgressFileName)
+	if v := readProgress(path); v.Total != 0 {
+		t.Fatalf("missing file %+v", v)
+	}
+	if err := os.WriteFile(path, []byte(`{"phase":"todos","status":"pending","count":0,"at":"2026-12-09T10:00:00Z"}`+"\n"+`{"phase":"todos","sta`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	v := readProgress(path)
+	if v.Total != 1 || v.Done != 0 || v.Phases[0].Status != "pending" {
+		t.Fatalf("partial line %+v", v)
+	}
+	if err := os.WriteFile(path, []byte(`{"phase":"todos","sta`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if v := readProgress(path); v.Total != 0 {
+		t.Fatalf("only a partial line %+v", v)
 	}
 }

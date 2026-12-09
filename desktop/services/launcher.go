@@ -43,6 +43,9 @@ type launch struct {
 	process   *os.Process
 	done      chan struct{}
 	killTimer *time.Timer
+	// A scan's progress file while it runs, and its last reading.
+	progressFile string
+	progress     ScanProgressView
 }
 
 type Launcher struct {
@@ -152,6 +155,10 @@ func (l *Launcher) start(root string, r *launch, args []string) error {
 	}
 	idFile := filepath.Join(dir, "run-id")
 	command = append(command, "--id-file", idFile)
+	if r.state.Kind == LaunchScan {
+		r.progressFile = filepath.Join(dir, ProgressFileName)
+		command = append(command, "--progress-file", r.progressFile)
+	}
 	if r.state.Kind == LaunchAct {
 		// A workflow filename can begin with a dash.
 		command = append(command, "--", r.state.File)
@@ -168,6 +175,7 @@ func (l *Launcher) start(root string, r *launch, args []string) error {
 	started := time.Now()
 	if err := cmd.Start(); err != nil {
 		os.Remove(dir)
+		r.progressFile = ""
 		return errors.New(i18n.T("app.err.launch", err))
 	}
 	r.state.Active = true
@@ -187,6 +195,11 @@ func (l *Launcher) wait(root string, r *launch, cmd *exec.Cmd, started time.Time
 	id := l.pollID(r, idFile, exited)
 	code := cmd.ProcessState.ExitCode()
 	elapsed := time.Since(started)
+	var progress ScanProgressView
+	if r.progressFile != "" {
+		progress = readProgress(r.progressFile).finish(time.Now())
+		os.Remove(r.progressFile)
+	}
 	os.Remove(idFile)
 	os.Remove(filepath.Dir(idFile))
 
@@ -195,6 +208,9 @@ func (l *Launcher) wait(root string, r *launch, cmd *exec.Cmd, started time.Time
 		r.killTimer.Stop()
 	}
 	r.process = nil
+	if r.progressFile != "" {
+		r.progress, r.progressFile = progress, ""
+	}
 	r.state.Active, r.state.Stopping = false, false
 	r.state.ExitCode, r.state.Output = &code, output.String()
 	r.state.setID(id)
