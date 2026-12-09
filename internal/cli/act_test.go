@@ -4,18 +4,54 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/Tefouet/hugin-ci/internal/act"
+	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/record"
 	"github.com/Tefouet/hugin-ci/internal/testutil"
 )
+
+// The run's steps file holds act's step lines, next to the log, for the app's
+// step view; job-level lines stay in the log only.
+func TestHookActRecordsSteps(t *testing.T) {
+	_, data := actFixture(t, `echo '{"jobID":"a","job":"CI/a","step":"Set up job","stepid":["--setup-job"],"msg":"⭐ Run Set up job","time":"2026-12-09T10:00:00Z"}'
+echo '{"jobID":"a","job":"CI/a","step":"Set up job","stepid":["--setup-job"],"stepResult":"success","msg":"  ✅  Success - Set up job","time":"2026-12-09T10:00:01Z"}'
+printf '%s\n' '{"jobID":"a","job":"CI/a","stage":"Main","step":"make","stepID":["0"],"raw_output":true,"msg":"compiled\n","time":"2026-12-09T10:00:02Z"}'
+echo '{"jobID":"a","job":"CI/a","stage":"Main","step":"make","stepID":["0"],"stepResult":"failure","executionTime":2000000000,"msg":"  ❌  Failure - Main make","time":"2026-12-09T10:00:03Z"}'
+echo '{"jobID":"a","job":"CI/a","jobResult":"failure","msg":"🏁  Job failed","time":"2026-12-09T10:00:03Z"}'
+echo '{"jobID":"b","job":"CI/b","jobResult":"success","msg":"🏁  Job succeeded","time":"2026-12-09T10:00:03Z"}'
+exit 1`, `exit 0`)
+	if r := runCLI(t, "", "act", "ci.yml"); r.code != 1 {
+		t.Fatalf("CLI %+v", r)
+	}
+	row, _ := actHistory(t, data, 1)
+	f, err := os.Open(filepath.Join(data, "logs", row.ID+".steps.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	steps := act.ReadSteps(f)
+	if len(steps.Jobs) != 1 || steps.Jobs[0].ID != "a" || len(steps.Jobs[0].Variants) != 1 {
+		t.Fatalf("steps %+v", steps)
+	}
+	got := steps.Jobs[0].Variants[0].Steps
+	if len(got) != 2 || got[0].Result != "success" || got[1].Name != "make" || got[1].Result != "failure" ||
+		got[1].DurationMS != 2000 || got[1].Lines[0].Text != "compiled" || !got[1].Lines[0].Raw {
+		t.Fatalf("steps %+v", got)
+	}
+}
 
 func actFixture(t *testing.T, act, docker string) (dir, data string) {
 	t.Helper()
@@ -77,7 +113,7 @@ func actHistory(t *testing.T, data string, code int) (record.RunInfo, []record.E
 }
 
 func TestHookActRecordsJobs(t *testing.T) {
-	_, data := actFixture(t, `[ "$#" = 4 ] && [ "$*" = 'pull_request -W .github/workflows/ci.yml --json' ] && [ -f .github/workflows/ci.yml ] || exit 8
+	_, data := actFixture(t, `[ "$#" = 6 ] && [ "$*" = 'pull_request -W .github/workflows/ci.yml --json --action-offline-mode --pull=false' ] && [ -f .github/workflows/ci.yml ] || exit 8
 echo '{"jobID":"a","msg":"compiled","jobResult":"success"}'
 echo '{"jobID":"inner","msg":"called job","jobResult":"failure"}'
 echo 'plain diagnostic' >&2
@@ -102,6 +138,69 @@ exit 17`, `[ "$*" = info ]`)
 	log, err := os.ReadFile(filepath.Join(data, "logs", row.ID+".log"))
 	if err != nil || !strings.Contains(string(log), "[a] compiled\n[inner] called job\nplain diagnostic\n[b] tests failed") {
 		t.Fatalf("log %q, err %v", log, err)
+	}
+}
+
+// A host port already held stops the run before act: every job is not run,
+// and the log says who holds the port and how to free it.
+func TestHookActRefusesABusyPort(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if errors.Is(err, syscall.EPERM) {
+		t.Skip("this sandbox forbids listening on a local port")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+	dir, data := actFixture(t, `exit 8`, `exit 0`)
+	testutil.Write(t, dir, map[string]string{".github/workflows/ci.yml": `on: push
+jobs:
+  a:
+    runs-on: linux
+    services:
+      db:
+        image: postgres:16
+        ports: ["` + port + `:5432"]
+    steps:
+      - run: test
+`})
+	r := runCLI(t, "", "act", "ci.yml")
+	if r.code != 2 {
+		t.Fatalf("CLI %+v", r)
+	}
+	row, events := actHistory(t, data, 2)
+	if len(events) != 2 || events[1].Status != record.StatusNotRun {
+		t.Fatalf("events %+v", events)
+	}
+	log, err := os.ReadFile(filepath.Join(data, "logs", row.ID+".log"))
+	if err != nil || !strings.Contains(string(log), port) || !strings.Contains(string(log), "lsof -nP -iTCP:"+port) {
+		t.Fatalf("log %q, err %v", log, err)
+	}
+	// On this machine's own runner no container publishes the port.
+	if r := runCLI(t, "", "act", "ci.yml", "--runner", "host"); r.code == 2 {
+		t.Fatalf("host runner refused a busy port: %+v", r)
+	}
+}
+
+// On the host runner act gets the labels mapped to this machine, and the run
+// neither asks Docker nor needs it.
+func TestHookActOnHostSkipsDocker(t *testing.T) {
+	_, data := actFixture(t, `case "$*" in *"-P ubuntu-latest=-self-hosted"*"-P linux=-self-hosted"*) ;; *) exit 8 ;; esac
+case "$*" in *--pull*) exit 9 ;; esac
+echo '{"jobID":"a","msg":"compiled","jobResult":"success"}'
+echo '{"jobID":"b","msg":"done","jobResult":"success"}'`, `exit 7`)
+	r := runCLI(t, "", "act", "ci.yml", "--runner", "host")
+	if r.code != 0 {
+		t.Fatalf("CLI %+v", r)
+	}
+	row, _ := actHistory(t, data, 0)
+	log, err := os.ReadFile(filepath.Join(data, "logs", row.ID+".log"))
+	if err != nil || !strings.Contains(string(log), i18n.T("act.host")) {
+		t.Fatalf("log %q, err %v", log, err)
+	}
+	if r := runCLI(t, "", "act", "ci.yml", "--runner", "vm"); r.code != 2 {
+		t.Fatalf("unknown runner %+v", r)
 	}
 }
 

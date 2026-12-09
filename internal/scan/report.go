@@ -63,6 +63,7 @@ type Result struct {
 	Steps       []checks.StepResult
 	Outdated    []Outdated
 	NotRun      []string
+	Gaps        []Gap
 }
 
 type jsonPart struct {
@@ -172,6 +173,7 @@ type jsonResult struct {
 	Steps       []jsonStep       `json:"checks"`
 	Outdated    []jsonOutdated   `json:"outdated"`
 	NotRun      []string         `json:"not_run"`
+	Gaps        []Gap            `json:"gaps"`
 }
 
 func statusString(s checks.Status) string {
@@ -196,6 +198,7 @@ func (r Result) toJSON() jsonResult {
 		Reports:  append([]ReportRef{}, r.Reports...),
 		Todos:    append([]FileCount{}, r.Todos...),
 		NotRun:   append([]string{}, r.NotRun...),
+		Gaps:     append([]Gap{}, r.Gaps...),
 	}
 	for _, p := range r.Parts {
 		j.Parts = append(j.Parts, jsonPart{p.Name, p.Weight, p.Value, append([]string{}, p.Langs...)})

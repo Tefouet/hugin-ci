@@ -254,8 +254,51 @@ func TestRunComplexityOff(t *testing.T) {
 	if !slices.Contains(res.NotRun, i18n.T("scan.notrun.complexity.off")) {
 		t.Fatalf("not run = %q", res.NotRun)
 	}
+	if !slices.Contains(res.Gaps, Gap{Part: "complexity", Kind: "off"}) {
+		t.Fatalf("gaps = %+v", res.Gaps)
+	}
 	if len(res.Hotspots) != 1 || res.Hotspots[0].Complexity < 2 {
 		t.Fatalf("hotspots = %+v", res.Hotspots)
+	}
+}
+
+// A quick scan says, part by part, what it left out of the score and why:
+// the app shows these instead of a bare score.
+func TestRunQuickRecordsGaps(t *testing.T) {
+	i18n.Init("en")
+	dir := goRepo(t)
+	o := quickOptions(&bytes.Buffer{})
+	o.Out = t.TempDir()
+	res, _, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), nil, "", o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []Gap{
+		{Part: "checks", Kind: "profile"},
+		{Part: "coverage", Lang: "go", Kind: "noreport"},
+	} {
+		if !slices.Contains(res.Gaps, want) {
+			t.Errorf("gaps = %+v, want %+v", res.Gaps, want)
+		}
+	}
+	names := map[string]bool{}
+	for _, c := range Criteria {
+		names[c.Name] = true
+	}
+	for _, g := range res.Gaps {
+		if !names[g.Part] {
+			t.Errorf("gap %+v names no criterion", g)
+		}
+	}
+}
+
+func TestCriteriaWeighOneHundred(t *testing.T) {
+	sum := 0.0
+	for _, c := range Criteria {
+		sum += c.Weight
+	}
+	if sum != 100 {
+		t.Fatalf("weights sum to %v", sum)
 	}
 }
 

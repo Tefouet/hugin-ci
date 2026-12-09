@@ -6,6 +6,7 @@ import { checks, status } from "./live";
 import { SelectedRun } from "./selected-run";
 import { historyRowState } from "./history-row";
 import { logWriter } from "./log";
+import { stepsPanel } from "./run-steps";
 import { button, clock, duration, el, empty, errorText, iconButton, notice, pageHead, segmented, toast } from "./ui";
 
 // A finished check or scan can be launched again on the same project.
@@ -29,11 +30,30 @@ function rerunButton(row: RunRow, onError: (message: string) => void) {
   return control;
 }
 
-function detailHeader({ Row: row, Checks }: RunDetail, rerun?: HTMLElement) {
+// Saves the run's full log where the user chooses, through the native dialog.
+function exportButton(row: RunRow, onError: (message: string) => void) {
+  const control = iconButton("download", t("app.log.export"), async () => {
+    control.disabled = true;
+    try {
+      const path = await App.ExportLog(row.ID);
+      if (path) toast(t("app.log.exported", path), "good");
+    } catch (error) {
+      onError(errorText(error));
+    } finally {
+      control.disabled = false;
+    }
+  }, "export-log");
+  return control;
+}
+
+function detailHeader({ Row: row, Checks }: RunDetail, rerun?: HTMLElement, exporter?: HTMLElement) {
   const header = el("header");
   const top = el("div", "row");
   top.append(el("h2", "project-name", row.Project), status(row.State));
-  if (rerun) top.append(rerun);
+  const actions = el("span", "detail-actions");
+  if (exporter) actions.append(exporter);
+  if (rerun) actions.append(rerun);
+  if (actions.childElementCount) top.append(actions);
   const fields = el("dl", "fields");
   function field(key: string, value: string | HTMLElement) {
     const entry = el("dd");
@@ -80,6 +100,8 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
   let debounce: number | undefined;
   let selected: SelectedRun | undefined;
   let selectedID = "";
+  let steps: ReturnType<typeof stepsPanel> | undefined;
+  let stepsActive = false;
   let paged = false;
 
   function runButton(row: RunRow) {
@@ -145,6 +167,8 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
 
   function select(id: string) {
     selected?.close();
+    steps?.close();
+    steps = undefined;
     selectedID = id;
     list.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === id)));
     const header = el("div");
@@ -154,16 +178,40 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
     const write = logWriter(log);
     const missing = notice("");
     detailError = notice("");
-    pane.replaceChildren(header, el("h3", "", t("app.field.log")), log, missing, detailError);
+    // A workflow run with recorded steps shows them first; its flat log then
+    // folds behind a toggle, one click away.
+    const logBlock = el("div", "log-block");
+    logBlock.append(el("h3", "", t("app.field.log")), log, missing);
+    const logToggle = button(t("app.steps.showlog"), () => {
+      logBlock.hidden = !logBlock.hidden;
+      logToggle.textContent = t(logBlock.hidden ? "app.steps.showlog" : "app.steps.hidelog");
+    }, "quiet log-toggle");
+    logToggle.hidden = true;
+    const stepsSlot = el("div");
+    pane.replaceChildren(header, stepsSlot, logToggle, logBlock, detailError);
     selected = new SelectedRun({
       detail: () => App.Detail(id),
       log: offset => App.Log(id, offset),
       show: detail => {
-        header.replaceChildren(detailHeader(detail, rerunButton(detail.Row, text => {
+        const fail = (text: string) => {
           detailError.textContent = text;
           toast(text, "bad");
-        })));
+        };
+        header.replaceChildren(detailHeader(detail, rerunButton(detail.Row, fail), exportButton(detail.Row, fail)));
         detailError.textContent = "";
+        if (detail.Row.Kind !== "workflow" || selectedID !== id) return;
+        stepsActive = detail.Row.State === "running";
+        if (!steps) {
+          steps = stepsPanel(id, present => {
+            logToggle.hidden = !present;
+            logBlock.hidden = present;
+            logToggle.textContent = t(present ? "app.steps.showlog" : "app.steps.hidelog");
+          });
+          stepsSlot.replaceChildren(steps.element);
+        }
+        void steps.update(stepsActive, detail.Checks ?? []).catch(error => {
+          if (selectedID === id) detailError.textContent = errorText(error);
+        });
       },
       append: text => {
         const atBottom = log.scrollHeight - log.clientHeight - log.scrollTop <= 2;
@@ -189,6 +237,8 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
     message.textContent = "";
     selected?.close();
     selected = undefined;
+    steps?.close();
+    steps = undefined;
     selectedID = "";
     pane.replaceChildren(empty(t("app.history.select"), "history"));
     window.clearTimeout(debounce);
@@ -219,7 +269,11 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
       updateVisibleStates(state);
       if (!paged && debounce === undefined) void page(null);
     },
-    logTick() { refresh(false); },
+    logTick() {
+      refresh(false);
+      // While a workflow runs, its steps follow the log's pace.
+      if (stepsActive) void steps?.update(true).catch(() => undefined);
+    },
     close() { invalidate(); },
   };
 }

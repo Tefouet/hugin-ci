@@ -230,11 +230,12 @@ func TestQualityToolSuggestionsFollowTheRepository(t *testing.T) {
 		return out
 	}
 	js := suggested(map[string]string{"package.json": "{}", "a.ts": "export {}\n"}, "")
-	if len(js) != 2 || !strings.Contains(js["knip"], "npm install --save-dev knip") || js["lizard"] != "pipx install lizard" {
+	// lizard and vulture come from pipx, or uv when only uv is installed.
+	if len(js) != 2 || !strings.Contains(js["knip"], "npm install --save-dev knip") || !strings.HasSuffix(js["lizard"], " install lizard") {
 		t.Fatalf("JS/TS wants knip and lizard, got %v", js)
 	}
 	py := suggested(map[string]string{"main.py": "x = 1\n"}, "")
-	if len(py) != 2 || py["vulture"] != "pipx install vulture" || py["lizard"] == "" {
+	if len(py) != 2 || !strings.HasSuffix(py["vulture"], " install vulture") || py["lizard"] == "" {
 		t.Fatalf("Python wants vulture and lizard, got %v", py)
 	}
 	rs := suggested(map[string]string{"Cargo.toml": "[package]\n", "src/lib.rs": "\n"}, "")

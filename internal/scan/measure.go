@@ -32,6 +32,7 @@ type Measures struct {
 	Todos      map[string]int          // per file, files with at least one marker
 	Churn      map[string]int          // per file, commits in the period
 	NotRun     []string                // translated reasons
+	Gaps       []Gap                   // why a score part, or a language of it, was not measured
 }
 
 // FileCoverage is a file's covered and instrumented line counts.
@@ -78,9 +79,13 @@ func Measure(ctx context.Context, repo gitx.Repo, cfg config.Config, extraReport
 	if q.Duplication > 0 {
 		m.Duplicates = quality.AllDuplicates(src, q.Duplication)
 		m.DupLines = dupLines(m.Duplicates)
+	} else {
+		m.Gaps = append(m.Gaps, Gap{Part: "duplication", Kind: "off"})
 	}
 	if q.DeadCode {
 		m.measureDeadCode(ctx, root, tracked, in, lookPath, env)
+	} else {
+		m.Gaps = append(m.Gaps, Gap{Part: "deadcode", Kind: "off"})
 	}
 	m.measureCoverage(root, q.CoverageReports, extraReports, codeLines)
 
@@ -146,6 +151,7 @@ func (m *Measures) measureComplexity(ctx context.Context, src map[string][]byte,
 	for _, lang := range sortedKeys(missing) {
 		if !m.Measured[lang] {
 			m.NotRun = append(m.NotRun, i18n.T("scan.notrun.complexity", lang))
+			m.Gaps = append(m.Gaps, Gap{Part: "complexity", Lang: lang, Kind: "tool", Tool: "lizard"})
 		}
 	}
 }
@@ -179,9 +185,11 @@ func (m *Measures) measureDeadCode(ctx context.Context, root string, tracked []s
 	for _, tool := range res.NotApplicable {
 		m.DeadRan[deadTools[tool]] = false
 		m.NotRun = append(m.NotRun, i18n.T("quality.na."+tool))
+		m.Gaps = append(m.Gaps, Gap{Part: "deadcode", Lang: deadTools[tool], Kind: "na", Tool: tool})
 	}
 	for _, tool := range res.Missing {
 		m.NotRun = append(m.NotRun, i18n.T("scan.notrun.deadcode", deadTools[tool], tool))
+		m.Gaps = append(m.Gaps, Gap{Part: "deadcode", Lang: deadTools[tool], Kind: "tool", Tool: tool})
 	}
 	if err != nil {
 		m.NotRun = append(m.NotRun, i18n.T("quality.notrun.deadcode.err", err))
@@ -246,6 +254,7 @@ func (m *Measures) measureCoverage(root string, reports, extra []string, codeLin
 	for _, l := range sortedKeys(detected) {
 		if detected[l] && !m.CovLangs[l] {
 			m.NotRun = append(m.NotRun, i18n.T("scan.notrun.coverage", l))
+			m.Gaps = append(m.Gaps, Gap{Part: "coverage", Lang: l, Kind: "noreport"})
 		}
 	}
 }

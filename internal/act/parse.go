@@ -18,8 +18,18 @@ type Line struct {
 	JobResult string         `json:"jobResult"`
 	Level     string         `json:"level"`
 	Matrix    map[string]any `json:"matrix"`
-	JSON      bool           `json:"-"`
-	Raw       string         `json:"-"`
+	// Step fields, on the lines act writes while a step runs.
+	Time       string `json:"time"`
+	Stage      string `json:"stage"`
+	Step       string `json:"step"`
+	StepResult string `json:"stepResult"`
+	RawOutput  bool   `json:"raw_output"`
+	// Read leniently (see stepID and nanoseconds): a type change in act must
+	// not make the whole line fail to decode and lose its job result.
+	StepID        json.RawMessage `json:"stepID"`
+	ExecutionTime json.RawMessage `json:"executionTime"`
+	JSON          bool            `json:"-"`
+	Raw           string          `json:"-"`
 }
 
 func ParseLine(b []byte) Line {
@@ -52,12 +62,14 @@ type variantID struct {
 type jobState struct {
 	status   record.Status
 	matrix   bool
+	called   bool // calls a workflow: its variants are the called jobs
 	variants map[variantID]string
 }
 
 type Tracker struct {
-	ids  []string
-	jobs map[string]*jobState
+	ids     []string
+	jobs    map[string]*jobState
+	callers callers
 }
 
 func NewTracker(jobIDs []string) *Tracker {
@@ -69,7 +81,14 @@ func NewTracker(jobIDs []string) *Tracker {
 }
 
 func (t *Tracker) Feed(l Line) []Change {
-	job := t.jobs[l.JobID]
+	// A line of a called workflow's job belongs to the job that calls it,
+	// whatever its own ID: a called job may even reuse the caller's ID.
+	id := l.JobID
+	caller := t.callers.of(l.Job)
+	if caller != "" {
+		id = caller
+	}
+	job := t.jobs[id]
 	if !l.JSON || job == nil || job.status == record.StatusFailed {
 		return nil
 	}
@@ -77,15 +96,20 @@ func (t *Tracker) Feed(l Line) []Change {
 	set := func(status record.Status) {
 		if job.status != status {
 			job.status = status
-			changes = append(changes, Change{JobID: l.JobID, Status: status})
+			changes = append(changes, Change{JobID: id, Status: status})
 		}
 	}
 	if job.status == "" {
 		set(record.StatusStarted)
 	}
+	if caller != "" {
+		job.called = true
+	}
 	if l.JobResult == "failure" {
 		set(record.StatusFailed)
-	} else if job.matrix || len(l.Matrix) > 0 {
+	} else if job.called && caller == "" {
+		// The calling job's own lines say nothing its called jobs do not.
+	} else if job.called || job.matrix || len(l.Matrix) > 0 {
 		job.matrix = true
 		job.observeVariant(l)
 	} else {
@@ -140,14 +164,21 @@ func (j *jobState) matrixResult(code int) record.Status {
 		return record.StatusNotRun
 	}
 	status := record.StatusPassed
+	ran := false
 	for _, result := range j.variants {
 		switch result {
 		case "success":
+			ran = true
 		case "skipped":
 			status = record.StatusNotApplicable
 		default:
 			return record.StatusNotRun
 		}
+	}
+	// A called workflow often skips a job (one for pull requests only): it
+	// passed when the jobs that ran passed.
+	if j.called && ran {
+		status = record.StatusPassed
 	}
 	if status == record.StatusPassed && code != 0 {
 		return record.StatusNotRun

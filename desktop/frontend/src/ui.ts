@@ -113,6 +113,7 @@ const shapes: Record<string, string> = {
   auto: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/>',
   folder: '<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2h7.4a2 2 0 0 1 2 2V11"/><path d="M3.5 7.5v10a2 2 0 0 0 2 2h12.3a2 2 0 0 0 1.9-1.4l1.6-5a1.5 1.5 0 0 0-1.4-2H8.2a2 2 0 0 0-1.9 1.4L4 19"/>',
   stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
+  download: '<path d="M12 4.5v10M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 15.5v2.5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-2.5"/>',
   search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 4.5 4.5"/>',
   passed: '<circle cx="8" cy="8" r="6.25"/><path d="m5.4 8.3 1.8 1.8 3.4-3.7"/>',
   failed: '<circle cx="8" cy="8" r="6.25"/><path d="m5.9 5.9 4.2 4.2m0-4.2-4.2 4.2"/>',

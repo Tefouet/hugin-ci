@@ -11,7 +11,7 @@ import (
 )
 
 func newActCmd() *cobra.Command {
-	var event, source, idFile string
+	var event, source, idFile, runner string
 	c := &cobra.Command{
 		Use:   i18n.T("act.use"),
 		Short: i18n.T("act.short"),
@@ -24,13 +24,19 @@ func newActCmd() *cobra.Command {
 				fmt.Fprintln(cmd.ErrOrStderr(), i18n.T("verify.err.source", source))
 				return codeErr(2)
 			}
+			if runner != "docker" && runner != "host" {
+				fmt.Fprintln(cmd.ErrOrStderr(), i18n.T("act.err.runner", runner))
+				return codeErr(2)
+			}
 			return runHook(cmd, func(ctx context.Context, e hook.Env) int {
 				e.Source, e.IDFile = source, idFile
+				e.ActHost = runner == "host"
 				return hook.Act(ctx, e, args[0], event)
 			})
 		},
 	}
 	c.Flags().StringVar(&event, "event", "push", i18n.T("act.flag.event"))
+	c.Flags().StringVar(&runner, "runner", "docker", i18n.T("act.flag.runner"))
 	c.Flags().StringVar(&source, "source", "", "")
 	c.Flags().StringVar(&idFile, "id-file", "", "")
 	_ = c.Flags().MarkHidden("source")

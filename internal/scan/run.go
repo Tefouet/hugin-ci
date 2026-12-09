@@ -119,8 +119,13 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 		res.NotRun = append(res.NotRun, i18n.T("scan.notrun.nosource"))
 	}
 	res.NotRun = append(res.NotRun, m.NotRun...)
+	res.Gaps = append(res.Gaps, m.Gaps...)
 	if cfg.Quality.Complexity <= 0 {
 		res.NotRun = append(res.NotRun, i18n.T("scan.notrun.complexity.off"))
+		res.Gaps = append(res.Gaps, Gap{Part: "complexity", Kind: "off"})
+	}
+	if !ranChecks {
+		res.Gaps = append(res.Gaps, Gap{Part: "checks", Kind: "profile"})
 	}
 	if release {
 		deps, notRun := FindOutdated(ctx, repo.Root, lookPath, o.Env)

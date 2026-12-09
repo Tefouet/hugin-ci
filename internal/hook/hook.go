@@ -35,6 +35,7 @@ type Env struct {
 	Dir, DataDir, ConfigDir string
 	Source                  string // overrides the mode’s default source when set
 	IDFile                  string // receives the run ID immediately after Begin
+	ActHost                 bool   // act runs the jobs on this machine, without Docker
 	Stdin                   io.Reader
 	Stdout, Stderr          io.Writer
 	Notifier                notify.Notifier
@@ -157,6 +158,9 @@ func Act(ctx context.Context, e Env, file, event string) int {
 	}
 
 	reason, ok := act.Preflight(ctx, exec.LookPath, func(ctx context.Context) error {
+		if e.ActHost {
+			return nil // no container to start
+		}
 		cmd := exec.CommandContext(ctx, "docker", "info")
 		cmd.Dir = repo.Root
 		return cmd.Run()
@@ -174,6 +178,32 @@ func Act(ctx context.Context, e Env, file, event string) int {
 		}
 		h.finish(code)
 		return code
+	}
+	// A host port something already holds makes the job that publishes it
+	// fail in "Set up job": say who holds it and how to free it, instead.
+	if !e.ActHost {
+		if uses := act.BusyPorts(ctx, w.HostPorts()); len(uses) > 0 {
+			var ports []string
+			for _, u := range uses {
+				ports = append(ports, u.Port)
+				fmt.Fprintln(out, i18n.T("act.port.busy", u.Port, u.Owner()))
+				if u.Stop != "" {
+					fmt.Fprintln(out, i18n.T("act.port.stop", u.Stop))
+				}
+				fmt.Fprintln(out, i18n.T("act.port.inspect", u.Inspect))
+			}
+			msg := i18n.T("act.reason.port", strings.Join(ports, ", "))
+			for _, job := range w.Jobs {
+				h.event(job.ID, record.StatusNotRun, msg)
+			}
+			h.finish(2)
+			return 2
+		}
+	}
+	w.Steps = h.steps()
+	w.Host = e.ActHost
+	if w.Host {
+		fmt.Fprintln(out, i18n.T("act.host"))
 	}
 	code, err = w.Run(ctx, event, out, func(c act.Change) {
 		reason := c.Reason
@@ -569,6 +599,14 @@ func (h *history) output() io.Writer {
 		return io.Discard
 	}
 	return h.run.Output()
+}
+
+// steps returns the run's steps file writer, or nil without a history.
+func (h *history) steps() io.Writer {
+	if h.run == nil {
+		return nil
+	}
+	return h.run.Steps()
 }
 
 func (h *history) withStore(f func(*record.Store)) {

@@ -68,6 +68,14 @@ func TestDetectOrder(t *testing.T) {
 			t.Fatalf("Lang() = %q, want fr", got)
 		}
 	})
+	t.Run("HUGIN_CI_LANG beats the locale", func(t *testing.T) {
+		t.Setenv(EnvVar, "fr")
+		t.Setenv("LC_ALL", "en_US.UTF-8")
+		Init("")
+		if got := Lang(); got != "fr" {
+			t.Fatalf("Lang() = %q, want fr", got)
+		}
+	})
 	t.Run("override beats env", func(t *testing.T) {
 		t.Setenv("LC_ALL", "")
 		t.Setenv("LANG", "en_US")

@@ -7,6 +7,9 @@ import { Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as act$0 from "../../internal/act/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as record$0 from "../../internal/record/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -17,6 +20,128 @@ import * as watch$0 from "../../internal/watch/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as workflows$0 from "../../internal/workflows/models.js";
+
+/**
+ * Criterion is one part of the score: measured, with its value, or not,
+ * with why.
+ */
+export class Criterion {
+    "Name": string;
+    "Weight": number;
+    "Measured": boolean;
+    "Value": number;
+    "Langs": string[];
+    "Gaps": GapView[];
+
+    /** Creates a new Criterion instance. */
+    constructor($$source: Partial<Criterion> = {}) {
+        if (!("Name" in $$source)) {
+            this["Name"] = "";
+        }
+        if (!("Weight" in $$source)) {
+            this["Weight"] = 0;
+        }
+        if (!("Measured" in $$source)) {
+            this["Measured"] = false;
+        }
+        if (!("Value" in $$source)) {
+            this["Value"] = 0;
+        }
+        if (!("Langs" in $$source)) {
+            this["Langs"] = [];
+        }
+        if (!("Gaps" in $$source)) {
+            this["Gaps"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Criterion instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Criterion {
+        const $$createField4_0 = $$createType0;
+        const $$createField5_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("Langs" in $$parsedSource) {
+            $$parsedSource["Langs"] = $$createField4_0($$parsedSource["Langs"]);
+        }
+        if ("Gaps" in $$parsedSource) {
+            $$parsedSource["Gaps"] = $$createField5_0($$parsedSource["Gaps"]);
+        }
+        return new Criterion($$parsedSource as Partial<Criterion>);
+    }
+}
+
+/**
+ * Details is what a scan found, read from its JSON report.
+ */
+export class Details {
+    "Criteria": Criterion[];
+
+    /**
+     * share of the score's weight that was measured, 0-100
+     */
+    "Measured": number;
+    "Trend": TrendView;
+    "Sections": Section[];
+    "NotRun": string[];
+
+    /**
+     * GapsKnown is false for a report written before the scan recorded why
+     * each part is missing: the window then lists NotRun instead.
+     */
+    "GapsKnown": boolean;
+
+    /** Creates a new Details instance. */
+    constructor($$source: Partial<Details> = {}) {
+        if (!("Criteria" in $$source)) {
+            this["Criteria"] = [];
+        }
+        if (!("Measured" in $$source)) {
+            this["Measured"] = 0;
+        }
+        if (!("Trend" in $$source)) {
+            this["Trend"] = (new TrendView());
+        }
+        if (!("Sections" in $$source)) {
+            this["Sections"] = [];
+        }
+        if (!("NotRun" in $$source)) {
+            this["NotRun"] = [];
+        }
+        if (!("GapsKnown" in $$source)) {
+            this["GapsKnown"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Details instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Details {
+        const $$createField0_0 = $$createType4;
+        const $$createField2_0 = $$createType5;
+        const $$createField3_0 = $$createType7;
+        const $$createField4_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("Criteria" in $$parsedSource) {
+            $$parsedSource["Criteria"] = $$createField0_0($$parsedSource["Criteria"]);
+        }
+        if ("Trend" in $$parsedSource) {
+            $$parsedSource["Trend"] = $$createField2_0($$parsedSource["Trend"]);
+        }
+        if ("Sections" in $$parsedSource) {
+            $$parsedSource["Sections"] = $$createField3_0($$parsedSource["Sections"]);
+        }
+        if ("NotRun" in $$parsedSource) {
+            $$parsedSource["NotRun"] = $$createField4_0($$parsedSource["NotRun"]);
+        }
+        return new Details($$parsedSource as Partial<Details>);
+    }
+}
 
 export class FileView {
     "File": workflows$0.File;
@@ -50,11 +175,11 @@ export class FileView {
      * Creates a new FileView instance from a string or object.
      */
     static createFrom($$source: any = {}): FileView {
-        const $$createField0_0 = $$createType0;
-        const $$createField1_0 = $$createType2;
-        const $$createField2_0 = $$createType1;
-        const $$createField3_0 = $$createType5;
-        const $$createField4_0 = $$createType4;
+        const $$createField0_0 = $$createType8;
+        const $$createField1_0 = $$createType9;
+        const $$createField2_0 = $$createType0;
+        const $$createField3_0 = $$createType12;
+        const $$createField4_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("File" in $$parsedSource) {
             $$parsedSource["File"] = $$createField0_0($$parsedSource["File"]);
@@ -72,6 +197,125 @@ export class FileView {
             $$parsedSource["FileIssues"] = $$createField4_0($$parsedSource["FileIssues"]);
         }
         return new FileView($$parsedSource as Partial<FileView>);
+    }
+}
+
+/**
+ * Finding is one row of a section; each section uses the fields it needs:
+ * duplication File..EndLine, Value (tokens), Other, OtherLine; complexity
+ * Name, File, Line, Value; deadcode Name, Kind, File, Line; coverage File,
+ * Value (percent), A (covered), B (total); todo File, Value; hotspots File,
+ * Value, A (commits), B (complexity); checks Name, Kind (status), Reason,
+ * A (milliseconds), Tail; flaky Name, Other (check), A (fails), B (passes);
+ * outdated Name, Kind (ecosystem), From, To.
+ */
+export class Finding {
+    "File": string;
+    "Line": number;
+    "EndLine": number;
+    "Name": string;
+    "Kind": string;
+    "Value": number;
+    "A": number;
+    "B": number;
+    "Other": string;
+    "OtherLine": number;
+    "From": string;
+    "To": string;
+    "Reason": string;
+    "Tail": string;
+
+    /** Creates a new Finding instance. */
+    constructor($$source: Partial<Finding> = {}) {
+        if (!("File" in $$source)) {
+            this["File"] = "";
+        }
+        if (!("Line" in $$source)) {
+            this["Line"] = 0;
+        }
+        if (!("EndLine" in $$source)) {
+            this["EndLine"] = 0;
+        }
+        if (!("Name" in $$source)) {
+            this["Name"] = "";
+        }
+        if (!("Kind" in $$source)) {
+            this["Kind"] = "";
+        }
+        if (!("Value" in $$source)) {
+            this["Value"] = 0;
+        }
+        if (!("A" in $$source)) {
+            this["A"] = 0;
+        }
+        if (!("B" in $$source)) {
+            this["B"] = 0;
+        }
+        if (!("Other" in $$source)) {
+            this["Other"] = "";
+        }
+        if (!("OtherLine" in $$source)) {
+            this["OtherLine"] = 0;
+        }
+        if (!("From" in $$source)) {
+            this["From"] = "";
+        }
+        if (!("To" in $$source)) {
+            this["To"] = "";
+        }
+        if (!("Reason" in $$source)) {
+            this["Reason"] = "";
+        }
+        if (!("Tail" in $$source)) {
+            this["Tail"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Finding instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Finding {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Finding($$parsedSource as Partial<Finding>);
+    }
+}
+
+/**
+ * GapView is why a part, or one language of it, was not measured, with the
+ * command that installs the missing tool when one applies.
+ */
+export class GapView {
+    "Lang": string;
+    "Kind": string;
+    "Tool": string;
+    "Install": string;
+
+    /** Creates a new GapView instance. */
+    constructor($$source: Partial<GapView> = {}) {
+        if (!("Lang" in $$source)) {
+            this["Lang"] = "";
+        }
+        if (!("Kind" in $$source)) {
+            this["Kind"] = "";
+        }
+        if (!("Tool" in $$source)) {
+            this["Tool"] = "";
+        }
+        if (!("Install" in $$source)) {
+            this["Install"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GapView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GapView {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GapView($$parsedSource as Partial<GapView>);
     }
 }
 
@@ -95,8 +339,8 @@ export class HistoryPage {
      * Creates a new HistoryPage instance from a string or object.
      */
     static createFrom($$source: any = {}): HistoryPage {
-        const $$createField0_0 = $$createType7;
-        const $$createField1_0 = $$createType9;
+        const $$createField0_0 = $$createType14;
+        const $$createField1_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Runs" in $$parsedSource) {
             $$parsedSource["Runs"] = $$createField0_0($$parsedSource["Runs"]);
@@ -207,8 +451,8 @@ export class LiveState {
      * Creates a new LiveState instance from a string or object.
      */
     static createFrom($$source: any = {}): LiveState {
-        const $$createField2_0 = $$createType11;
-        const $$createField2_1 = $$createType11;
+        const $$createField2_0 = $$createType18;
+        const $$createField2_1 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Running" in $$parsedSource) {
             $$parsedSource["Running"] = $$createField2_0($$parsedSource["Running"]);
@@ -298,8 +542,8 @@ export class QualityView {
      * Creates a new QualityView instance from a string or object.
      */
     static createFrom($$source: any = {}): QualityView {
-        const $$createField0_0 = $$createType13;
-        const $$createField1_0 = $$createType15;
+        const $$createField0_0 = $$createType20;
+        const $$createField1_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Series" in $$parsedSource) {
             $$parsedSource["Series"] = $$createField0_0($$parsedSource["Series"]);
@@ -331,8 +575,8 @@ export class RunDetail {
      * Creates a new RunDetail instance from a string or object.
      */
     static createFrom($$source: any = {}): RunDetail {
-        const $$createField0_0 = $$createType6;
-        const $$createField1_0 = $$createType17;
+        const $$createField0_0 = $$createType13;
+        const $$createField1_0 = $$createType24;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Row" in $$parsedSource) {
             $$parsedSource["Row"] = $$createField0_0($$parsedSource["Row"]);
@@ -409,6 +653,11 @@ export class ScanView {
     "HTMLPath": string;
     "HTMLExists": boolean;
 
+    /**
+     * Details is nil when the scan's JSON report is missing or unreadable.
+     */
+    "Details": Details | null;
+
     /** Creates a new ScanView instance. */
     constructor($$source: Partial<ScanView> = {}) {
         if (!("ID" in $$source)) {
@@ -441,6 +690,9 @@ export class ScanView {
         if (!("HTMLExists" in $$source)) {
             this["HTMLExists"] = false;
         }
+        if (!("Details" in $$source)) {
+            this["Details"] = null;
+        }
 
         Object.assign(this, $$source);
     }
@@ -449,12 +701,55 @@ export class ScanView {
      * Creates a new ScanView instance from a string or object.
      */
     static createFrom($$source: any = {}): ScanView {
-        const $$createField3_0 = $$createType19;
+        const $$createField3_0 = $$createType26;
+        const $$createField8_0 = $$createType28;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Parts" in $$parsedSource) {
             $$parsedSource["Parts"] = $$createField3_0($$parsedSource["Parts"]);
         }
+        if ("Details" in $$parsedSource) {
+            $$parsedSource["Details"] = $$createField8_0($$parsedSource["Details"]);
+        }
         return new ScanView($$parsedSource as Partial<ScanView>);
+    }
+}
+
+/**
+ * Section lists the findings of one kind, worst first, at most findingLimit.
+ */
+export class Section {
+    /**
+     * duplication, complexity, deadcode, coverage, todo, hotspots, checks, flaky, outdated
+     */
+    "Name": string;
+    "Total": number;
+    "Rows": Finding[];
+
+    /** Creates a new Section instance. */
+    constructor($$source: Partial<Section> = {}) {
+        if (!("Name" in $$source)) {
+            this["Name"] = "";
+        }
+        if (!("Total" in $$source)) {
+            this["Total"] = 0;
+        }
+        if (!("Rows" in $$source)) {
+            this["Rows"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Section instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Section {
+        const $$createField2_0 = $$createType30;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("Rows" in $$parsedSource) {
+            $$parsedSource["Rows"] = $$createField2_0($$parsedSource["Rows"]);
+        }
+        return new Section($$parsedSource as Partial<Section>);
     }
 }
 
@@ -478,12 +773,87 @@ export class Series {
      * Creates a new Series instance from a string or object.
      */
     static createFrom($$source: any = {}): Series {
-        const $$createField1_0 = $$createType21;
+        const $$createField1_0 = $$createType32;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Points" in $$parsedSource) {
             $$parsedSource["Points"] = $$createField1_0($$parsedSource["Points"]);
         }
         return new Series($$parsedSource as Partial<Series>);
+    }
+}
+
+/**
+ * StepsView is the step tree of a workflow run. Missing means the run has no
+ * steps file: it predates the step view, recorded no step, or was pruned.
+ * The view then falls back to the flat log.
+ */
+export class StepsView {
+    "Missing": boolean;
+    "Steps": act$0.Steps;
+
+    /** Creates a new StepsView instance. */
+    constructor($$source: Partial<StepsView> = {}) {
+        if (!("Missing" in $$source)) {
+            this["Missing"] = false;
+        }
+        if (!("Steps" in $$source)) {
+            this["Steps"] = (new act$0.Steps());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StepsView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StepsView {
+        const $$createField1_0 = $$createType33;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("Steps" in $$parsedSource) {
+            $$parsedSource["Steps"] = $$createField1_0($$parsedSource["Steps"]);
+        }
+        return new StepsView($$parsedSource as Partial<StepsView>);
+    }
+}
+
+export class TrendView {
+    "HasPrevious": boolean;
+    "Comparable": boolean;
+    "Delta": number;
+    "TodoDelta": number;
+    "Changes": string[];
+
+    /** Creates a new TrendView instance. */
+    constructor($$source: Partial<TrendView> = {}) {
+        if (!("HasPrevious" in $$source)) {
+            this["HasPrevious"] = false;
+        }
+        if (!("Comparable" in $$source)) {
+            this["Comparable"] = false;
+        }
+        if (!("Delta" in $$source)) {
+            this["Delta"] = 0;
+        }
+        if (!("TodoDelta" in $$source)) {
+            this["TodoDelta"] = 0;
+        }
+        if (!("Changes" in $$source)) {
+            this["Changes"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TrendView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TrendView {
+        const $$createField3_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("Changes" in $$parsedSource) {
+            $$parsedSource["Changes"] = $$createField3_0($$parsedSource["Changes"]);
+        }
+        return new TrendView($$parsedSource as Partial<TrendView>);
     }
 }
 
@@ -503,7 +873,7 @@ export class WorkflowsView {
      * Creates a new WorkflowsView instance from a string or object.
      */
     static createFrom($$source: any = {}): WorkflowsView {
-        const $$createField0_0 = $$createType23;
+        const $$createField0_0 = $$createType35;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Files" in $$parsedSource) {
             $$parsedSource["Files"] = $$createField0_0($$parsedSource["Files"]);
@@ -513,27 +883,39 @@ export class WorkflowsView {
 }
 
 // Private type creation functions
-const $$createType0 = workflows$0.File.createFrom;
-const $$createType1 = $Create.Array($Create.Any);
+const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = GapView.createFrom;
 const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = workflows$0.Issue.createFrom;
+const $$createType3 = Criterion.createFrom;
 const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = $Create.Map($Create.Any, $$createType4);
-const $$createType6 = RunRow.createFrom;
+const $$createType5 = TrendView.createFrom;
+const $$createType6 = Section.createFrom;
 const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = record$0.Cursor.createFrom;
-const $$createType9 = $Create.Nullable($$createType8);
-const $$createType10 = watch$0.RunView.createFrom;
+const $$createType8 = workflows$0.File.createFrom;
+const $$createType9 = $Create.Array($$createType0);
+const $$createType10 = workflows$0.Issue.createFrom;
 const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = Series.createFrom;
-const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = ScanView.createFrom;
-const $$createType15 = $Create.Nullable($$createType14);
-const $$createType16 = watch$0.CheckView.createFrom;
-const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = scan$0.PartView.createFrom;
-const $$createType19 = $Create.Array($$createType18);
-const $$createType20 = Point.createFrom;
-const $$createType21 = $Create.Array($$createType20);
-const $$createType22 = FileView.createFrom;
-const $$createType23 = $Create.Array($$createType22);
+const $$createType12 = $Create.Map($Create.Any, $$createType11);
+const $$createType13 = RunRow.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = record$0.Cursor.createFrom;
+const $$createType16 = $Create.Nullable($$createType15);
+const $$createType17 = watch$0.RunView.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = Series.createFrom;
+const $$createType20 = $Create.Array($$createType19);
+const $$createType21 = ScanView.createFrom;
+const $$createType22 = $Create.Nullable($$createType21);
+const $$createType23 = watch$0.CheckView.createFrom;
+const $$createType24 = $Create.Array($$createType23);
+const $$createType25 = scan$0.PartView.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = Details.createFrom;
+const $$createType28 = $Create.Nullable($$createType27);
+const $$createType29 = Finding.createFrom;
+const $$createType30 = $Create.Array($$createType29);
+const $$createType31 = Point.createFrom;
+const $$createType32 = $Create.Array($$createType31);
+const $$createType33 = act$0.Steps.createFrom;
+const $$createType34 = FileView.createFrom;
+const $$createType35 = $Create.Array($$createType34);

@@ -157,13 +157,13 @@ func toolItems(ctx context.Context, repo gitx.Repo, configDir string) []Diagnosi
 	return append(out, qualityToolItems(ctx, repo, cfg)...)
 }
 
-// qualityToolHints says what each optional quality tool enables and how to
-// get it. hugin-ci never installs them.
-var qualityToolHints = map[string]struct{ enables, fix string }{
-	"lizard":   {"doctor.quality.lizard", "pipx install lizard"},
-	"deadcode": {"doctor.quality.deadcode", "go install golang.org/x/tools/cmd/deadcode@latest"},
-	"knip":     {"doctor.quality.knip", "npm install --save-dev knip"},
-	"vulture":  {"doctor.quality.vulture", "pipx install vulture"},
+// qualityToolHints says what each optional quality tool enables. doctor only
+// suggests the install command; `hugin-ci install --tools` runs it.
+var qualityToolHints = map[string]string{
+	"lizard":   "doctor.quality.lizard",
+	"deadcode": "doctor.quality.deadcode",
+	"knip":     "doctor.quality.knip",
+	"vulture":  "doctor.quality.vulture",
 }
 
 // qualityToolItems suggests the optional quality tools that apply to the
@@ -175,8 +175,8 @@ func qualityToolItems(ctx context.Context, repo gitx.Repo, cfg config.Config) []
 	tracked, _ := quality.TrackedFiles(ctx, repo)
 	var out []Diagnosis
 	for _, tool := range quality.MissingTools(repo.Root, tracked, cfg.Quality, exec.LookPath) {
-		h := qualityToolHints[tool]
-		out = append(out, item(Info, i18n.T("doctor.quality.missing", tool, i18n.T(h.enables)), h.fix))
+		fix, _ := quality.InstallCommand(tool, repo.Root, exec.LookPath)
+		out = append(out, item(Info, i18n.T("doctor.quality.missing", tool, i18n.T(qualityToolHints[tool])), fix.String()))
 	}
 	return out
 }

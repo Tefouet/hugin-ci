@@ -140,6 +140,66 @@ func TestLastProjectSurvivesReopenAndClearsOnRemoval(t *testing.T) {
 	}
 }
 
+func TestRunnerPerProject(t *testing.T) {
+	i18n.Init("en")
+	p := NewProjects(t.TempDir())
+	root, err := p.Add(tempRepo(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Runner(root); got != "docker" {
+		t.Fatalf("default runner %q", got)
+	}
+	if err := p.SetRunner(root, RunnerHost); err != nil || p.Runner(root) != RunnerHost {
+		t.Fatalf("host: %v, %q", err, p.Runner(root))
+	}
+	if p.SetRunner(root, "vm") == nil || p.SetRunner("/not/added", RunnerHost) == nil {
+		t.Fatal("accepted an unknown runner or project")
+	}
+	if err := p.SetRunner(root, "docker"); err != nil || p.Runner(root) != "docker" {
+		t.Fatalf("back to docker: %v", err)
+	}
+	if err := p.SetRunner(root, RunnerHost); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Remove(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Add(root); err != nil || p.Runner(root) != "docker" {
+		t.Fatalf("a removed project kept its runner: %v", err)
+	}
+}
+
+func TestScanProfilePerProject(t *testing.T) {
+	i18n.Init("en")
+	p := NewProjects(t.TempDir())
+	root, err := p.Add(tempRepo(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.ScanProfile(root); got != "" {
+		t.Fatalf("default profile %q", got)
+	}
+	if err := p.SetScanProfile(root, "full"); err != nil || p.ScanProfile(root) != "full" {
+		t.Fatalf("full: %v, %q", err, p.ScanProfile(root))
+	}
+	if p.SetScanProfile(root, "deep") == nil || p.SetScanProfile("/not/added", "full") == nil {
+		t.Fatal("accepted an unknown profile or project")
+	}
+	if err := p.SetScanProfile(root, ""); err != nil || p.ScanProfile(root) != "" {
+		t.Fatalf("back to the default: %v", err)
+	}
+	if err := p.SetScanProfile(root, "release"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Remove(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Add(root); err != nil || p.ScanProfile(root) != "" {
+		t.Fatalf("a removed project kept its profile: %v", err)
+	}
+}
+
 func TestPrefsRoundTripAndValidation(t *testing.T) {
 	i18n.Init("en")
 	dir := t.TempDir()

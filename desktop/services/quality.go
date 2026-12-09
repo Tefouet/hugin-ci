@@ -41,6 +41,8 @@ type ScanView struct {
 	TodoTotal           int
 	HTMLPath            string
 	HTMLExists          bool
+	// Details is nil when the scan's JSON report is missing or unreadable.
+	Details *Details
 }
 
 func (q *Quality) Load(root string) (QualityView, error) {
@@ -68,6 +70,7 @@ func (q *Quality) Load(root string) (QualityView, error) {
 		Parts: parts, PartsOK: ok, TodoTotal: last.TodoTotal,
 		HTMLPath: last.HTMLPath, HTMLExists: reportExists(last.HTMLPath),
 	}
+	view.Latest.Details, _ = readDetails(last.JSONPath, root)
 
 	byProfile := make(map[string][]record.ScanRow)
 	for _, row := range slices.Backward(rows) {

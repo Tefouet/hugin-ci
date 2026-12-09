@@ -111,19 +111,29 @@ func (l *Launcher) start(root string, r *launch, args []string) error {
 	var command []string
 	switch r.state.Kind {
 	case LaunchAct:
-		if len(args) != 2 {
+		// file, event and, optionally, the runner ("host" runs without Docker).
+		if len(args) != 2 && len(args) != 3 {
 			return errors.New(i18n.T("app.err.launchargs"))
 		}
 		r.state.File = args[0]
 		command = []string{"act", "--event", args[1], "--source", "app"}
-	case LaunchScan, LaunchVerify:
-		if len(args) != 0 {
+		if len(args) == 3 && args[2] == RunnerHost {
+			command = append(command, "--runner", RunnerHost)
+		}
+	case LaunchScan:
+		// Optionally, the profile; none keeps the project's scan.profile.
+		if len(args) > 1 {
 			return errors.New(i18n.T("app.err.launchargs"))
 		}
 		command = []string{string(r.state.Kind)}
-		if r.state.Kind == LaunchVerify {
-			command = append(command, "--source", "app")
+		if len(args) == 1 && args[0] != "" {
+			command = append(command, "--profile", args[0])
 		}
+	case LaunchVerify:
+		if len(args) != 0 {
+			return errors.New(i18n.T("app.err.launchargs"))
+		}
+		command = []string{string(r.state.Kind), "--source", "app"}
 	default:
 		return errors.New(i18n.T("app.err.launchargs"))
 	}
@@ -140,7 +150,9 @@ func (l *Launcher) start(root string, r *launch, args []string) error {
 	}
 	cmd := exec.Command(cli, command...)
 	cmd.Dir = root
-	cmd.Env = l.env
+	// The CLI writes its messages and the scan report in the window's language,
+	// not in the one the app inherited from its launcher (often English).
+	cmd.Env = append(slices.Clone(l.env), i18n.EnvVar+"="+i18n.Lang())
 	output := new(outputTail)
 	cmd.Stdout, cmd.Stderr = output, output
 	// A descendant may retain the pipe after the CLI exits.

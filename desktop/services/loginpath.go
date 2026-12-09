@@ -57,11 +57,12 @@ func ChildEnv(base []string, loginPath string, ok bool, home string) []string {
 	}
 	// The usual install directories come last, even after a login PATH: a
 	// login shell reads ~/.zprofile but not ~/.zshrc, where many users add
-	// ~/go/bin, the default target of `go install`.
+	// ~/go/bin, the default target of `go install`, or ~/.local/bin, where
+	// pipx and uv put lizard and vulture.
 	paths := filepath.SplitList(path)
 	extras := []string{"/opt/homebrew/bin", "/usr/local/bin"}
 	if home != "" {
-		extras = append(extras, filepath.Join(home, "go", "bin"), filepath.Join(home, ".cargo", "bin"))
+		extras = append(extras, filepath.Join(home, "go", "bin"), filepath.Join(home, ".cargo", "bin"), filepath.Join(home, ".local", "bin"))
 	}
 	for _, dir := range extras {
 		if !slices.Contains(paths, dir) {

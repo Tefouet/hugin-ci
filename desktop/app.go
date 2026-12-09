@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/url"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Tefouet/hugin-ci/desktop/services"
+	"github.com/Tefouet/hugin-ci/internal/act"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/notify"
 	"github.com/Tefouet/hugin-ci/internal/record"
@@ -35,6 +37,8 @@ type App struct {
 	quality        *services.Quality
 	projects       *services.Projects
 	launcher       *services.Launcher
+	env            []string // the children's environment, with the login PATH
+	installing     sync.Map // tool names being installed
 	projectChanges chan struct{}
 
 	// Serialize new launches with removal and the decision to quit.
@@ -65,6 +69,7 @@ func newApp(dataDir string) *App {
 			}
 		}
 	}
+	a.env = env
 	a.launcher = services.NewLauncher(a.cliPath, env, notify.System(), a.projectsChanged)
 	return a
 }
@@ -96,6 +101,29 @@ func (a *App) Log(id string, offset int64) (services.LogChunk, error) {
 
 // LogTail returns the last lines of a run's log, for a failure summary.
 func (a *App) LogTail(id string) ([]string, error) { return a.history.LogTail(id, 14) }
+
+// Steps returns the step tree of a workflow run, for the step-by-step view.
+func (a *App) Steps(id string) (services.StepsView, error) { return a.history.Steps(id) }
+
+// ExportLog asks where to save a run's full log and writes it there. It
+// returns the saved path, or "" when the user cancelled.
+func (a *App) ExportLog(id string) (string, error) {
+	detail, err := a.history.Detail(id)
+	if err != nil {
+		return "", err
+	}
+	dest, err := a.native.Dialog.SaveFile().AttachToWindow(a.window).
+		SetMessage(i18n.T("app.log.export")).SetButtonText(i18n.T("app.log.exportbutton")).
+		SetFilename(services.LogExportName(detail.Row)).CanCreateDirectories(true).
+		PromptForSingleSelection()
+	if err != nil {
+		return "", errors.New(i18n.T("app.err.export", err))
+	}
+	if dest == "" {
+		return "", nil
+	}
+	return dest, a.history.ExportLog(id, dest)
+}
 
 func (a *App) Strings() map[string]string { return services.Strings() }
 
@@ -147,10 +175,89 @@ func (a *App) RunCheck(root string) error {
 }
 
 func (a *App) RunWorkflow(root, file, event string) error {
-	return a.start(root, services.LaunchAct, file, event)
+	return a.start(root, services.LaunchAct, file, event, a.projects.Runner(root))
 }
 
-func (a *App) RunScan(root string) error { return a.start(root, services.LaunchScan) }
+// BusyPorts lists the host ports a workflow publishes that something on this
+// machine already holds, with who holds them and how to free them. On the
+// host runner no container publishes a port: the list is empty.
+func (a *App) BusyPorts(root, file string) ([]act.PortUse, error) {
+	if a.projects.Runner(root) == services.RunnerHost {
+		return []act.PortUse{}, nil
+	}
+	w, err := act.LoadWorkflow(root, file)
+	if err != nil {
+		return nil, err
+	}
+	uses := act.BusyPorts(a.native.Context(), w.HostPorts())
+	if uses == nil {
+		uses = []act.PortUse{}
+	}
+	return uses, nil
+}
+
+// CopyText puts text on the clipboard; false when the system refused it.
+func (a *App) CopyText(text string) bool { return a.native.Clipboard.SetText(text) }
+
+// ActRunner tells where a project's workflows run: "docker" or "host".
+func (a *App) ActRunner(root string) string { return a.projects.Runner(root) }
+
+// SetActRunner chooses where a project's workflows run: "docker" or "host".
+func (a *App) SetActRunner(root, runner string) error { return a.projects.SetRunner(root, runner) }
+
+// RunScan scans a project with the profile chosen for it, if any.
+func (a *App) RunScan(root string) error {
+	return a.start(root, services.LaunchScan, a.projects.ScanProfile(root))
+}
+
+// ScanProfile tells the scan profile chosen for a project: "" keeps its
+// scan.profile, otherwise "quick", "full" or "release".
+func (a *App) ScanProfile(root string) string { return a.projects.ScanProfile(root) }
+
+// SetScanProfile chooses the scan profile of a project; "" forgets it.
+func (a *App) SetScanProfile(root, profile string) error {
+	return a.projects.SetScanProfile(root, profile)
+}
+
+// InstallTool installs an optional quality tool a scan said was missing, for a
+// known project: lizard, deadcode or vulture for the user, knip in the
+// project. It returns when the installer ends; the next scan measures it.
+func (a *App) InstallTool(root, tool string) error {
+	roots, err := a.projects.List()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(roots, root) {
+		return errors.New(i18n.T("app.err.unknownproject"))
+	}
+	if _, busy := a.installing.LoadOrStore(tool, true); busy {
+		return nil
+	}
+	defer a.installing.Delete(tool)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	return services.InstallTool(ctx, tool, root, a.env)
+}
+
+// OpenSource opens a file a scan reported, relative to a known project, with
+// the system's default application for it.
+func (a *App) OpenSource(root, file string) error {
+	roots, err := a.projects.List()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(roots, root) {
+		return errors.New(i18n.T("app.err.unknownproject"))
+	}
+	path, err := services.SourcePath(root, file)
+	if err != nil {
+		return err
+	}
+	if err := a.native.Browser.OpenURL(fileURL(path)); err != nil {
+		return errors.New(i18n.T("app.err.opensource", err))
+	}
+	return nil
+}
 
 func (a *App) start(root string, kind services.LaunchKind, args ...string) error {
 	a.mu.Lock()
