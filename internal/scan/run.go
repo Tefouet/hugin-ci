@@ -24,6 +24,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/record"
 	"github.com/Tefouet/hugin-ci/internal/security"
+	"github.com/Tefouet/hugin-ci/internal/toolget"
 )
 
 // Profiles lists the scan profiles, from the lightest.
@@ -41,15 +42,16 @@ func ValidProfile(p string) bool {
 
 // Options are the inputs of one scan besides the repository and config.
 type Options struct {
-	IDFile   string                       // when set, publish the stored scan ID here before pruning
-	Profile  string                       // quick, full or release
-	Out      string                       // when set, write report.html/json here instead of the data dir
-	Now      time.Time                    // scan time; zero means time.Now()
-	LookPath func(string) (string, error) // nil means exec.LookPath
-	Env      []string                     // environment of the analysis tools (offline outside release)
-	Log      io.Writer                    // network notice and the project checks' output; nil discards
-	Security bool                         // include the security part (always in release)
-	Progress func(Event)                  // told the plan, then each phase as it starts and ends; nil is silent
+	IDFile   string                                                              // when set, publish the stored scan ID here before pruning
+	Profile  string                                                              // quick, full or release
+	Out      string                                                              // when set, write report.html/json here instead of the data dir
+	Now      time.Time                                                           // scan time; zero means time.Now()
+	LookPath func(string) (string, error)                                        // nil means exec.LookPath
+	Env      []string                                                            // environment of the analysis tools (offline outside release)
+	Log      io.Writer                                                           // network notice and the project checks' output; nil discards
+	Security bool                                                                // include the security part (always in release)
+	Progress func(Event)                                                         // told the plan, then each phase as it starts and ends; nil is silent
+	Fetch    func(ctx context.Context, tool string, w io.Writer) (string, error) // downloads a pinned tool; nil means no download
 }
 
 // Run scans the project at repo.Root, writes the HTML and JSON reports and
@@ -71,10 +73,11 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 	if now.IsZero() {
 		now = time.Now()
 	}
-	lookPath := o.LookPath
-	if lookPath == nil {
-		lookPath = exec.LookPath
+	base := o.LookPath
+	if base == nil {
+		base = exec.LookPath
 	}
+	lookPath := toolget.LookPath(base)
 	release := o.Profile == "release"
 	ranChecks := o.Profile == "full" || release
 	if release {
@@ -173,7 +176,12 @@ func Run(ctx context.Context, repo gitx.Repo, cfg config.Config, store *record.S
 
 	if withSecurity {
 		secOpts.ReportDir = reportDir(res.Project, dataDir, o.Out)
+		var fetchNotRun []string
+		if o.Fetch != nil {
+			fetchNotRun = fetchNeeded(ctx, repo, secOpts, o.Fetch, log)
+		}
 		sec := security.Run(ctx, repo, secOpts)
+		sec.NotRun = append(sec.NotRun, fetchNotRun...)
 		sec.New, sec.Fixed, sec.Unchecked = security.Compare(previousSecurity(store, res.Project), &sec)
 		res.Security = &sec
 	}

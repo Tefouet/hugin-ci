@@ -3,6 +3,9 @@ package scan
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,6 +19,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/record"
 	"github.com/Tefouet/hugin-ci/internal/security"
 	"github.com/Tefouet/hugin-ci/internal/testutil"
+	"github.com/Tefouet/hugin-ci/internal/toolget"
 )
 
 const runGoMod = "module example.com/a\n\ngo 1.22\n"
@@ -633,5 +637,94 @@ func TestRunSecurityAccept(t *testing.T) {
 		if !strings.Contains(string(h), want) {
 			t.Errorf("html lacks %q", want)
 		}
+	}
+}
+
+// fakePins makes the given tools downloadable for the test.
+func fakePins(t *testing.T, tools map[string]toolget.Pin) {
+	t.Helper()
+	old := pinFor
+	pinFor = func(tool string) (toolget.Pin, toolget.Asset, bool) {
+		p, ok := tools[tool]
+		return p, toolget.Asset{Size: 150_000_000}, ok
+	}
+	t.Cleanup(func() { pinFor = old })
+}
+
+func fetchOptions(log *bytes.Buffer, fetch func(context.Context, string, io.Writer) (string, error)) Options {
+	o := quickOptions(log)
+	o.Security = true
+	o.Fetch = fetch
+	return o
+}
+
+func TestRunFetchesNeededTools(t *testing.T) {
+	i18n.Init("en")
+	fakePins(t, map[string]toolget.Pin{"trivy": {Tool: "trivy", Version: "0.9"}}) // gosec is not downloadable
+	dir := goRepo(t)
+	var log bytes.Buffer
+	var fetched []string
+	o := fetchOptions(&log, func(_ context.Context, tool string, w io.Writer) (string, error) {
+		fetched = append(fetched, tool)
+		fmt.Fprintln(w, "progress of "+tool)
+		return "/fake/" + tool, nil
+	})
+	o.Out = t.TempDir()
+	res, _, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), nil, "", o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(fetched, ",") != "trivy" {
+		t.Fatalf("fetched %v", fetched)
+	}
+	if want := i18n.T("scan.download.plan", "trivy 0.9 (150 MB)"); !strings.Contains(log.String(), want) {
+		t.Fatalf("log lacks %q:\n%s", want, log.String())
+	}
+	if !strings.Contains(log.String(), "progress of trivy") {
+		t.Fatalf("fetch output not in the log:\n%s", log.String())
+	}
+	for _, n := range res.Security.NotRun {
+		if strings.Contains(n, "progress") {
+			t.Fatalf("unexpected not-run line %q", n)
+		}
+	}
+}
+
+func TestRunFetchFailureIsNotRun(t *testing.T) {
+	i18n.Init("en")
+	fakePins(t, map[string]toolget.Pin{"trivy": {Tool: "trivy", Version: "0.9"}})
+	dir := goRepo(t)
+	var log bytes.Buffer
+	o := fetchOptions(&log, func(context.Context, string, io.Writer) (string, error) {
+		return "", errors.New("proxy cut the connection")
+	})
+	o.Out = t.TempDir()
+	res, _, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), nil, "", o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, n := range res.Security.NotRun {
+		if strings.Contains(n, "trivy") && strings.Contains(n, "proxy cut the connection") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("not-run lacks the fetch error: %v", res.Security.NotRun)
+	}
+}
+
+func TestRunNoFetchWhenNil(t *testing.T) {
+	i18n.Init("en")
+	fakePins(t, map[string]toolget.Pin{"trivy": {Tool: "trivy", Version: "0.9"}})
+	dir := goRepo(t)
+	var log bytes.Buffer
+	o := fetchOptions(&log, nil)
+	o.Out = t.TempDir()
+	if _, _, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), nil, "", o); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(log.String(), "downloading") {
+		t.Fatalf("download announced without Fetch:\n%s", log.String())
 	}
 }

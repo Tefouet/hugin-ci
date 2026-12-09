@@ -751,6 +751,8 @@
   "tests.flaky.times.other": "%d fois",
   "scan.flag.security": "inclure la partie sécurité (secrets, dépendances, code, Dockerfiles, workflows, licences)",
   "scan.flag.nosecurity": "laisser la partie sécurité de côté, même avec scan.security: true",
+  "scan.flag.nodownload": "ne pas télécharger les outils épinglés, même avec tools.download: true",
+  "scan.download.plan": "réseau : téléchargement de %s (vérifié par un SHA-256 épinglé)",
   "scan.err.securityflags": "--security et --no-security ne peuvent pas être utilisés ensemble",
   "scan.security.network": "réseau : %s peuvent télécharger une base de vulnérabilités dans leur propre cache (security.offline: true l'interdit)",
   "scan.summary.security.severity": "Sécurité, %s : %d",

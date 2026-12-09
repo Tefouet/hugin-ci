@@ -33,6 +33,13 @@ type Config struct {
 	Scan     Scan                `json:"-"` // hugin-ci scan settings; never part of Hash
 	Tests    Tests               `json:"-"` // report discovery does not affect how tests run
 	Security Security            `json:"-"` // scan only; never part of Hash
+	Tools    Tools               `json:"-"` // user file only; never part of Hash
+}
+
+// Tools holds the settings of the pinned tool downloads. They are read from
+// the user file only: a project cannot make hugin-ci download anything.
+type Tools struct {
+	Download bool // fetch the pinned tools the scan needs, default true
 }
 
 // Security holds the settings of the security part of the scan.
@@ -139,6 +146,9 @@ type fileConfig struct {
 	Tests *struct {
 		JUnit *[]string `yaml:"junit"`
 	} `yaml:"tests"`
+	Tools *struct {
+		Download *bool `yaml:"download"`
+	} `yaml:"tools"`
 }
 
 func defaults() Config {
@@ -148,6 +158,7 @@ func defaults() Config {
 		Disabled: map[string]bool{},
 		Commands: map[string][]string{},
 		Timeout:  15 * time.Minute,
+		Tools:    Tools{Download: true},
 		Scan:     Scan{Period: 182 * 24 * time.Hour, Hotspots: 10, Profile: "quick"},
 		Quality: Quality{
 			Coverage:    80,
@@ -163,22 +174,21 @@ func defaults() Config {
 // fine; an empty repoRoot or userConfigDir skips that layer.
 func Load(repoRoot, userConfigDir string) (Config, error) {
 	cfg := defaults()
-	var paths []string
 	if userConfigDir != "" {
-		paths = append(paths, filepath.Join(userConfigDir, "hugin-ci", "config.yml"))
+		if err := apply(&cfg, filepath.Join(userConfigDir, "hugin-ci", "config.yml"), true); err != nil {
+			return Config{}, err
+		}
 	}
 	if repoRoot != "" {
-		paths = append(paths, filepath.Join(repoRoot, ".hugin-ci.yml"))
-	}
-	for _, p := range paths {
-		if err := apply(&cfg, p); err != nil {
+		if err := apply(&cfg, filepath.Join(repoRoot, ".hugin-ci.yml"), false); err != nil {
 			return Config{}, err
 		}
 	}
 	return cfg, nil
 }
 
-func apply(cfg *Config, path string) error {
+// apply merges one file into cfg. The tools key counts only in the user file.
+func apply(cfg *Config, path string, user bool) error {
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -305,6 +315,9 @@ func apply(cfg *Config, path string) error {
 		if sc.Security != nil {
 			cfg.Scan.Security = *sc.Security
 		}
+	}
+	if user && fc.Tools != nil && fc.Tools.Download != nil {
+		cfg.Tools.Download = *fc.Tools.Download
 	}
 	if fc.Security != nil {
 		if fc.Security.Offline != nil {

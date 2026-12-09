@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/record"
 	"github.com/Tefouet/hugin-ci/internal/scan"
 	"github.com/Tefouet/hugin-ci/internal/security"
+	"github.com/Tefouet/hugin-ci/internal/toolget"
 )
 
 // summaryHotspots is how many hotspots the terminal summary lists.
@@ -28,7 +30,7 @@ var openReport = openWithOS
 
 func newScanCmd() *cobra.Command {
 	var profile, out, idFile, progressFile string
-	var open, withSec, noSec bool
+	var open, withSec, noSec, noDownload bool
 	c := &cobra.Command{
 		Use:   "scan",
 		Short: i18n.T("scan.short"),
@@ -40,7 +42,7 @@ func newScanCmd() *cobra.Command {
 				return codeErr(1)
 			}
 			files := sideFiles{id: idFile, progress: progressFile}
-			return codeErr(runScan(cmd, profile, cmd.Flags().Changed("profile"), out, files, open, sec))
+			return codeErr(runScan(cmd, profile, cmd.Flags().Changed("profile"), out, files, open, sec, noDownload))
 		},
 	}
 	c.Flags().StringVar(&profile, "profile", "", i18n.T("scan.flag.profile"))
@@ -48,6 +50,7 @@ func newScanCmd() *cobra.Command {
 	c.Flags().BoolVar(&open, "open", false, i18n.T("scan.flag.open"))
 	c.Flags().BoolVar(&withSec, "security", false, i18n.T("scan.flag.security"))
 	c.Flags().BoolVar(&noSec, "no-security", false, i18n.T("scan.flag.nosecurity"))
+	c.Flags().BoolVar(&noDownload, "no-download", false, i18n.T("scan.flag.nodownload"))
 	c.Flags().StringVar(&idFile, "id-file", "", "")
 	_ = c.Flags().MarkHidden("id-file")
 	c.Flags().StringVar(&progressFile, "progress-file", "", "")
@@ -58,6 +61,19 @@ func newScanCmd() *cobra.Command {
 // scanLookPath finds the scan's tools; tests hide the security tools with it
 // so that none runs for real.
 var scanLookPath = exec.LookPath
+
+// scanFetch downloads the pinned tools; tests replace it.
+var scanFetch = toolget.Fetch
+
+// fetcherFor returns the function that downloads the tools of a scan, nil
+// when downloads are off: --no-download, tools.download: false in the user
+// config, or security.offline.
+func fetcherFor(cfg config.Config, noDownload bool) func(context.Context, string, io.Writer) (string, error) {
+	if noDownload || !cfg.Tools.Download || cfg.Security.Offline {
+		return nil
+	}
+	return scanFetch
+}
 
 // sideFiles are the hidden outputs for the desktop app: the stored scan ID
 // and the progress, one JSON event per line.
@@ -89,7 +105,7 @@ type securityFlag struct{ set, on bool }
 // runScan returns 0 on success and 1 when hugin-ci itself fails: an unknown
 // profile, not a Git repository, an unreadable config or unwritable reports.
 // What the scan finds never changes the exit code.
-func runScan(cmd *cobra.Command, profile string, profileSet bool, out string, files sideFiles, open bool, sec securityFlag) int {
+func runScan(cmd *cobra.Command, profile string, profileSet bool, out string, files sideFiles, open bool, sec securityFlag, noDownload bool) int {
 	stdout, stderr := cmd.OutOrStdout(), cmd.ErrOrStderr()
 	if profileSet && !scan.ValidProfile(profile) {
 		fmt.Fprintln(stderr, i18n.T("scan.err.profile", profile))
@@ -147,6 +163,7 @@ func runScan(cmd *cobra.Command, profile string, profileSet bool, out string, fi
 	res, htmlPath, err := scan.Run(ctx, repo, cfg, store, dataDir, scan.Options{
 		Profile: profile, Out: out, IDFile: files.id, LookPath: scanLookPath,
 		Env: checks.CleanEnv(os.Environ()), Log: stdout, Security: withSecurity, Progress: progress,
+		Fetch: fetcherFor(cfg, noDownload),
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, err)

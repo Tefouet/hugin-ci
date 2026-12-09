@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -193,6 +194,32 @@ func Plan() []string {
 	out := make([]string, len(rs))
 	for i, r := range rs {
 		out[i] = r.Category
+	}
+	return out
+}
+
+// Needs lists the tools worth fetching for this repository: those the
+// runners would use that o.LookPath does not find. Trivy comes first (the
+// licenses always need it, and it covers dependencies and IaC, so
+// osv-scanner is never listed), then gosec for a Go module, hadolint for a
+// tracked Dockerfile and zizmor for GitHub workflows. It does not check that
+// a tool can be downloaded: the caller filters on toolget.Downloadable.
+func Needs(ctx context.Context, repo gitx.Repo, o Options) []string {
+	var out []string
+	want := func(tool string) {
+		if !hasTool(o, tool) {
+			out = append(out, tool)
+		}
+	}
+	want("trivy")
+	if exists(filepath.Join(repo.Root, "go.mod")) {
+		want("gosec")
+	}
+	if len(dockerfilesOf(trackedFiles(ctx, repo))) > 0 {
+		want("hadolint")
+	}
+	if st, err := os.Stat(filepath.Join(repo.Root, ".github", "workflows")); err == nil && st.IsDir() {
+		want("zizmor")
 	}
 	return out
 }

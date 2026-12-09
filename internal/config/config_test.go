@@ -399,3 +399,24 @@ func TestHashIgnoresSecurity(t *testing.T) {
 		t.Fatal("Hash must not depend on Security")
 	}
 }
+
+func TestToolsDownloadDefaultTrue(t *testing.T) {
+	if cfg := mustLoad(t, "", ""); !cfg.Tools.Download {
+		t.Fatal("tools.download should default to true")
+	}
+}
+
+func TestToolsDownloadUserFileFalse(t *testing.T) {
+	if cfg := mustLoad(t, "tools:\n  download: false\n", ""); cfg.Tools.Download {
+		t.Fatal("the user file should turn downloads off")
+	}
+}
+
+func TestToolsInRepoFileIgnored(t *testing.T) {
+	if cfg := mustLoad(t, "", "tools:\n  download: false\n"); !cfg.Tools.Download {
+		t.Fatal("a repo file must not turn downloads off")
+	}
+	if cfg := mustLoad(t, "tools:\n  download: true\n", "tools:\n  download: false\n"); !cfg.Tools.Download {
+		t.Fatal("a repo file must not override the user file")
+	}
+}

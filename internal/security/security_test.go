@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/Tefouet/hugin-ci/internal/gitx"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
+	"github.com/Tefouet/hugin-ci/internal/testutil"
 )
 
 func TestSeverityOrder(t *testing.T) {
@@ -278,4 +280,42 @@ func TestRunReportsProgress(t *testing.T) {
 	}
 	// A nil callback stays silent.
 	Run(context.Background(), gitx.Repo{Root: t.TempDir()}, Options{})
+}
+
+func lookFrom(found ...string) func(string) (string, error) {
+	return func(name string) (string, error) {
+		for _, f := range found {
+			if f == name {
+				return "/fake/" + name, nil
+			}
+		}
+		return "", exec.ErrNotFound
+	}
+}
+
+func TestNeedsNothingWhenPresent(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{"go.mod": "module x\n", "Dockerfile": "FROM alpine\n", ".github/workflows/ci.yml": "on: push\n"})
+	got := Needs(context.Background(), gitx.Repo{Root: dir}, Options{LookPath: lookFrom("trivy", "gosec", "hadolint", "zizmor")})
+	if len(got) != 0 {
+		t.Fatalf("needs %v", got)
+	}
+}
+
+func TestNeedsByFiles(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{"go.mod": "module x\n", "Dockerfile": "FROM alpine\n", ".github/workflows/ci.yml": "on: push\n"})
+	got := Needs(context.Background(), gitx.Repo{Root: dir}, Options{LookPath: lookFrom()})
+	if want := "trivy,gosec,hadolint,zizmor"; strings.Join(got, ",") != want {
+		t.Fatalf("needs %v, want %s", got, want)
+	}
+}
+
+func TestNeedsNothingToExamine(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{"README.md": "x\n"})
+	got := Needs(context.Background(), gitx.Repo{Root: dir}, Options{LookPath: lookFrom()})
+	if strings.Join(got, ",") != "trivy" {
+		t.Fatalf("needs %v", got)
+	}
 }

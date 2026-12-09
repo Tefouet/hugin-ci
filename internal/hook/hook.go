@@ -27,6 +27,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/notify"
 	"github.com/Tefouet/hugin-ci/internal/quality"
 	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/toolget"
 	"github.com/Tefouet/hugin-ci/internal/workflows"
 )
 
@@ -376,7 +377,7 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 		in := quality.In{
 			Repo: repo, Config: cfg, Target: target, Artifacts: artifacts,
 			Started: started, TestTime: testTime(rep),
-			LookPath: exec.LookPath, Env: checks.CleanEnv(os.Environ()),
+			LookPath: toolget.LookPath(exec.LookPath), Env: checks.CleanEnv(os.Environ()),
 		}
 		var g checks.Check
 		var captured quality.Report
