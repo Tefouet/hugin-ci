@@ -820,5 +820,7 @@
   "security.notrun.licenses.notrivy": "%s: not examined, and no SBOM: Trivy is not installed, see %s",
   "security.notrun.sbom": "%s: SBOM not written: %v",
   "security.notrun.sbom.inrepo": "%s: SBOM not written: the report folder %s is inside the repository, and the scan never writes into the project",
-  "security.licenses.denied": "License %s is denied by security.licenses.deny"
+  "security.licenses.denied": "License %s is denied by security.licenses.deny",
+  "toolget.downloading": "Downloading %s %s (%s)…",
+  "toolget.done": "%s downloaded and verified"
 }
