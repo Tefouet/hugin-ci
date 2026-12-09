@@ -184,7 +184,9 @@ func (s *Security) securityView(r security.Result, root string) SecurityView {
 			continue // installed since the scan: the next scan runs it
 		}
 		gap := GapView{Kind: "tool", Tool: tool, Site: quality.ToolSite(tool)}
-		if cmd, ok := quality.InstallCommand(tool, root, s.lookPath); ok {
+		if toolDownloadable(tool) {
+			gap.Install = quality.InstallToolsCommand // what the Install button does
+		} else if cmd, ok := quality.InstallCommand(tool, root, s.lookPath); ok {
 			gap.Install = cmd.String()
 		}
 		view.Gaps = append(view.Gaps, gap)

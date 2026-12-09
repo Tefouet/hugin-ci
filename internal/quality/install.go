@@ -49,17 +49,17 @@ const deadcodeVersion = "0.53.0"
 // goFallbackVersions are the versions go install uses for a tool that has no
 // pinned download on this platform (gosec, osv-scanner).
 var goFallbackVersions = map[string]string{
-	"gosec":       "2.22.8",
-	"osv-scanner": "2.2.2",
+	"gosec":       "2.30.0",
+	"osv-scanner": "2.7.1",
 }
 
 // pipVersions are the versions pipx and uv install, so that an install is
 // reproducible and never takes whatever is newest.
 var pipVersions = map[string]string{
-	"lizard":  "1.17.31",
-	"vulture": "2.14",
-	"bandit":  "1.8.6",
-	"semgrep": "1.131.0",
+	"lizard":  "1.26.1",
+	"vulture": "2.16",
+	"bandit":  "1.9.4",
+	"semgrep": "1.189.0",
 }
 
 // Test hooks: the embedded pins say which tools can be downloaded.
@@ -138,12 +138,15 @@ func InstallCommand(tool, root string, lookPath func(string) (string, error)) (I
 	return InstallCmd{}, false
 }
 
+// InstallToolsCommand downloads and verifies the pinned tools.
+const InstallToolsCommand = "hugin-ci install --tools"
+
 // InstallHint says how to get tool: `hugin-ci install --tools` when a pinned
 // download exists for this platform, else the installer command, else the
 // tool's site ("" for a tool without one).
 func InstallHint(tool, root string, lookPath func(string) (string, error)) string {
 	if downloadable(tool) {
-		return "hugin-ci install --tools"
+		return InstallToolsCommand
 	}
 	if cmd, ok := InstallCommand(tool, root, lookPath); ok {
 		return cmd.String()
