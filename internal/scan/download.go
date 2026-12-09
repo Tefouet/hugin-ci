@@ -12,8 +12,18 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/toolget"
 )
 
-// pinFor is the pin lookup; tests replace it.
-var pinFor = toolget.PinFor
+// Pin lookups; tests replace them.
+var (
+	pinFor      = toolget.PinFor
+	pinnedTools = func() []string {
+		var tools []string
+		for _, p := range toolget.Pins() {
+			tools = append(tools, p.Tool)
+		}
+		return tools
+	}
+	locateTool = toolget.Locate
+)
 
 // fetchNeeded downloads the pinned tools the security part would use and
 // cannot find. It announces them in log first. A tool that cannot be fetched
@@ -27,7 +37,7 @@ func fetchNeeded(ctx context.Context, repo gitx.Repo, o security.Options, fetch 
 			continue
 		}
 		tools = append(tools, tool)
-		labels = append(labels, fmt.Sprintf("%s %s (%d MB)", tool, pin.Version, (asset.Size+500_000)/1_000_000))
+		labels = append(labels, fmt.Sprintf("%s %s (%s)", tool, pin.Version, toolget.HumanSize(asset.Size)))
 	}
 	if len(tools) == 0 {
 		return nil
@@ -40,4 +50,23 @@ func fetchNeeded(ctx context.Context, repo gitx.Repo, o security.Options, fetch 
 		}
 	}
 	return failed
+}
+
+// tamperedTools checks every pinned tool downloaded for this platform before
+// the scan uses it. Locate removes a copy that no longer matches its pin; the
+// scan says so in log and in a not-run line, as the data directory was
+// changed behind hugin-ci's back.
+func tamperedTools(log io.Writer) (notRun []string) {
+	for _, tool := range pinnedTools() {
+		pin, _, ok := pinFor(tool)
+		if !ok {
+			continue
+		}
+		if _, st := locateTool(tool); st == toolget.Mismatch {
+			line := i18n.T("security.notrun.mismatch", tool, pin.Version)
+			fmt.Fprintln(log, line)
+			notRun = append(notRun, line)
+		}
+	}
+	return notRun
 }

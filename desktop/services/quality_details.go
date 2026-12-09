@@ -301,6 +301,7 @@ func installCommand(tool, root string) string {
 var (
 	toolDownloadable = toolget.Downloadable
 	toolFetch        = toolget.Fetch
+	toolLocate       = toolget.Locate
 	userConfigDir    = paths.ConfigDir // the user config, which may turn downloads off
 )
 

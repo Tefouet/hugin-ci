@@ -122,6 +122,12 @@ func downloadedToolItems(verbose bool) []Diagnosis {
 	return out
 }
 
+// pinned reports whether tool has a pin for this platform.
+func pinned(tool string) bool {
+	_, _, ok := pinFor(tool)
+	return ok
+}
+
 func trimNL(b []byte) []byte {
 	for len(b) > 0 && (b[len(b)-1] == '\n' || b[len(b)-1] == '\r') {
 		b = b[:len(b)-1]
@@ -273,7 +279,8 @@ func securityToolsFor(root string, tracked []string) map[string]bool {
 }
 
 // securityToolItems suggests the security tools that apply to the
-// repository and are missing, whatever the quality gate's setting.
+// repository and are missing, whatever the quality gate's setting, and
+// where the ones found in PATH are.
 // osv-scanner is not suggested when Trivy, which also finds vulnerable
 // dependencies, is installed.
 func securityToolItems(ctx context.Context, repo gitx.Repo) []Diagnosis {
@@ -284,8 +291,15 @@ func securityToolItems(ctx context.Context, repo gitx.Repo) []Diagnosis {
 		if !applies[tool] {
 			continue
 		}
-		if _, err := lookTool(tool); err == nil {
+		if path, err := exec.LookPath(tool); err == nil {
+			// A verified download has its own line already.
+			if _, st := locateTool(tool); st != toolget.OK || !pinned(tool) {
+				out = append(out, item(OK, i18n.T("doctor.tool.path", tool, path), ""))
+			}
 			continue
+		}
+		if _, err := lookTool(tool); err == nil {
+			continue // a verified download, listed by downloadedToolItems
 		}
 		if tool == "osv-scanner" {
 			if _, err := lookTool("trivy"); err == nil {

@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -255,7 +256,7 @@ func TestFetchTarGz(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertFetched(t, "trivy", got, bin)
-	want := i18n.T("toolget.downloading", "trivy", "1.0.0", humanSize(int64(len(arc)))) + "\n" + i18n.T("toolget.done", "trivy") + "\n"
+	want := i18n.T("toolget.downloading", "trivy", "1.0.0", HumanSize(int64(len(arc)))) + "\n" + i18n.T("toolget.done", "trivy") + "\n"
 	if progress.String() != want || !bytes.Contains(progress.Bytes(), []byte("trivy 1.0.0")) {
 		t.Fatalf("progress = %q, want %q", progress.String(), want)
 	}
@@ -523,8 +524,9 @@ func TestFetchFreshLockWaitsForContext(t *testing.T) {
 	writeBinary(t, filepath.Join(dirOverride, "trivy.lock"), nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	if _, err := Fetch(ctx, "trivy", io.Discard); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+	_, err := Fetch(ctx, "trivy", io.Discard)
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.HasPrefix(err.Error(), "trivy: ") {
+		t.Fatalf("err = %v, want context.DeadlineExceeded naming trivy", err)
 	}
 	if n.Load() != 0 {
 		t.Fatalf("requests = %d, want 0", n.Load())
@@ -562,9 +564,17 @@ func TestLookPathNeverDownloads(t *testing.T) {
 }
 
 func TestHumanSize(t *testing.T) {
+	t.Cleanup(func() { i18n.Init("en") })
+	i18n.Init("en")
 	for n, want := range map[int64]string{0: "0 B", 999: "999 B", 1500: "2 kB", 150_000_000: "150 MB", 149_600_000: "150 MB"} {
-		if got := humanSize(n); got != want {
-			t.Errorf("humanSize(%d) = %q, want %q", n, got, want)
+		if got := HumanSize(n); got != want {
+			t.Errorf("HumanSize(%d) = %q, want %q", n, got, want)
+		}
+	}
+	i18n.Init("fr")
+	for n, want := range map[int64]string{999: "999 o", 1500: "2 ko", 150_000_000: "150 Mo"} {
+		if got := HumanSize(n); got != want {
+			t.Errorf("fr: HumanSize(%d) = %q, want %q", n, got, want)
 		}
 	}
 }
@@ -632,9 +642,12 @@ func TestExtractRules(t *testing.T) {
 		{"tar dotdot inside", "tar.gz", buildTarGz(t, tarEntry{name: "a/../../tool", data: good}), "a/../../tool", true},
 		{"tar hardlink", "tar.gz", buildTarGz(t, tarEntry{name: "tool", typeflag: tar.TypeLink, linkname: "other"}), "tool", true},
 		{"tar symlink elsewhere ignored", "tar.gz", buildTarGz(t, tarEntry{name: "lnk", typeflag: tar.TypeSymlink, linkname: "/etc"}, tarEntry{name: "tool", data: good}), "tool", false},
+		// The entry matches the wanted name once cleaned; its own name is refused.
+		{"tar entry name dotdot", "tar.gz", buildTarGz(t, tarEntry{name: "x/../trivy", data: good}), "trivy", true},
 		{"zip ok", "zip", buildZip(t, "bin/tool", good), "bin/tool", false},
 		{"zip dotdot", "zip", buildZip(t, "../tool", good), "../tool", true},
 		{"zip backslash dotdot", "zip", buildZip(t, `..\tool`, good), `..\tool`, true},
+		{"zip entry name dotdot", "zip", buildZip(t, "x/../trivy", good), "trivy", true},
 		{"raw", "raw", good, "tool", false},
 		{"unknown format", "7z", good, "tool", true},
 	}
@@ -644,6 +657,9 @@ func TestExtractRules(t *testing.T) {
 			if c.wantErr {
 				if err == nil {
 					t.Fatal("want error")
+				}
+				if len(got) != 0 {
+					t.Fatalf("a refused entry wrote %q", got)
 				}
 				return
 			}

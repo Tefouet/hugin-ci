@@ -358,6 +358,34 @@ func TestSecurityToolFixes(t *testing.T) {
 	}
 }
 
+// A security tool found in PATH says where; a verified download is listed
+// once, by its own line.
+func TestDoctorShowsSecurityToolInPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinked git")
+	}
+	i18n.Init("en")
+	fakePins(t, toolget.OK) // trivy is a verified download
+	repo := testutil.NewRepo(t)
+	onlyGitOnPath(t)
+	bin := filepath.SplitList(os.Getenv("PATH"))[0]
+	for _, tool := range []string{"hadolint", "trivy"} {
+		if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testutil.Write(t, repo, map[string]string{"Dockerfile": "FROM scratch\n"})
+	testutil.Git(t, repo, "add", "-A")
+	ds := Diagnose(ctx, repo, filepath.Join(t.TempDir(), "data"))
+	want := i18n.T("doctor.tool.path", "hadolint", filepath.Join(bin, "hadolint"))
+	if got := find(ds, OK, want); len(got) != 1 {
+		t.Fatalf("want %q once, got %+v", want, ds)
+	}
+	if got := find(ds, OK, "trivy"); len(got) != 1 || !strings.Contains(got[0].Message, "0.65.0") {
+		t.Fatalf("trivy: want only its download line, got %+v", got)
+	}
+}
+
 // fakePins makes tools pinned on this platform, with the given locate state.
 func fakePins(t *testing.T, state toolget.State) toolget.Asset {
 	t.Helper()

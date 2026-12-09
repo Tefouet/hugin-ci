@@ -14,6 +14,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/quality"
 	"github.com/Tefouet/hugin-ci/internal/record"
 	"github.com/Tefouet/hugin-ci/internal/security"
+	"github.com/Tefouet/hugin-ci/internal/toolget"
 )
 
 func writeJSON(t *testing.T, v any) string {
@@ -74,8 +75,8 @@ func TestSecurityReadsSchema2AndSkipsSchema1(t *testing.T) {
 		NotRun: []string{
 			"Code: gosec not run: not found in PATH",
 			"Code: bandit not run: not found in PATH",
-			"IaC: hadolint not run: it is not installed, see https://github.com/hadolint/hadolint",
-			"Workflows: Zizmor not run: it is not installed, see https://docs.zizmor.sh",
+			"IaC: hadolint not run: it is not installed; to install it: https://github.com/hadolint/hadolint",
+			"Workflows: Zizmor not run: it is not installed; to install it: https://docs.zizmor.sh",
 			"Code: opengrep not run: the project has no rules of its own (.semgrep.yml, .semgrep.yaml or a .semgrep folder)",
 			"Licenses: trivy failed",
 		},
@@ -233,6 +234,34 @@ func TestSecurityGapShowsInstallerWhenDownloadsOff(t *testing.T) {
 	sec.lookPath = fakeLook("go")
 	view, err := sec.Load(root)
 	if err != nil || len(view.Gaps) != 1 || !strings.HasPrefix(view.Gaps[0].Install, "go install github.com/securego/gosec") {
+		t.Fatalf("gaps %+v, %v", view.Gaps, err)
+	}
+}
+
+// A tool downloaded since the scan (the Install button) is no longer a gap.
+func TestSecurityGapGoneOnceDownloaded(t *testing.T) {
+	savedD, savedL := toolDownloadable, toolLocate
+	t.Cleanup(func() { toolDownloadable, toolLocate = savedD, savedL })
+	toolDownloadable = func(tool string) bool { return tool == "gosec" }
+	toolLocate = func(tool string) (string, toolget.State) {
+		if tool == "gosec" {
+			return "/data/tools/gosec/2.0/gosec", toolget.OK
+		}
+		return "", toolget.Missing
+	}
+	t.Setenv("PATH", t.TempDir())
+	dir, root := t.TempDir(), t.TempDir()
+	result := security.Result{
+		Tools:  []security.ToolRun{{Name: "gosec", Category: "sast"}},
+		NotRun: []string{"Code: gosec not run: not found in PATH"},
+	}
+	path := writeJSON(t, map[string]any{"schema": 2, "security": result})
+	row := record.ScanRow{ID: "got", JSONPath: path, Project: record.ProjectID(root), At: time.Unix(1, 0)}
+	if err := openWriter(t, dir).AddScan(row); err != nil {
+		t.Fatal(err)
+	}
+	view, err := NewSecurity(dir).Load(root)
+	if err != nil || len(view.Gaps) != 0 {
 		t.Fatalf("gaps %+v, %v", view.Gaps, err)
 	}
 }

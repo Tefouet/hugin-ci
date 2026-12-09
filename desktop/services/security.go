@@ -13,6 +13,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/quality"
 	"github.com/Tefouet/hugin-ci/internal/record"
 	"github.com/Tefouet/hugin-ci/internal/security"
+	"github.com/Tefouet/hugin-ci/internal/toolget"
 )
 
 // Security reads the security part of the scans.
@@ -22,7 +23,22 @@ type Security struct {
 }
 
 func NewSecurity(dataDir string) *Security {
-	return &Security{dataDir: dataDir, lookPath: exec.LookPath}
+	return &Security{dataDir: dataDir, lookPath: securityLookPath}
+}
+
+// securityLookPath finds a tool in PATH, else as a verified download, as the
+// scan does (toolget.LookPath, with this package's test hooks).
+func securityLookPath(tool string) (string, error) {
+	path, err := exec.LookPath(tool)
+	if err == nil {
+		return path, nil
+	}
+	if toolDownloadable(tool) {
+		if p, st := toolLocate(tool); st == toolget.OK {
+			return p, nil
+		}
+	}
+	return "", err
 }
 
 // SecurityView is the last scan of a project that has a security part. Scan

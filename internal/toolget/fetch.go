@@ -86,7 +86,7 @@ func Fetch(ctx context.Context, tool string, progress io.Writer) (string, error)
 	}
 	unlock, found, err := acquireLock(ctx, dir, tool)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%s: %w", tool, err)
 	}
 	if found != "" {
 		return found, nil
@@ -101,7 +101,7 @@ func Fetch(ctx context.Context, tool string, progress io.Writer) (string, error)
 	if err := os.MkdirAll(toolDir, 0o755); err != nil {
 		return "", err
 	}
-	fmt.Fprintln(progress, i18n.T("toolget.downloading", tool, pin.Version, humanSize(asset.Size)))
+	fmt.Fprintln(progress, i18n.T("toolget.downloading", tool, pin.Version, HumanSize(asset.Size)))
 
 	archive, err := download(ctx, asset, toolDir)
 	if archive != "" {
@@ -256,14 +256,15 @@ func removeSiblings(toolDir, version string) {
 	}
 }
 
-// humanSize formats a byte count in decimal units, e.g. "150 MB".
-func humanSize(n int64) string {
+// HumanSize formats a byte count in decimal units of the current language,
+// e.g. "150 MB" or "150 Mo".
+func HumanSize(n int64) string {
 	switch {
 	case n >= 1_000_000:
-		return fmt.Sprintf("%d MB", (n+500_000)/1_000_000)
+		return i18n.T("size.mb", (n+500_000)/1_000_000)
 	case n >= 1_000:
-		return fmt.Sprintf("%d kB", (n+500)/1_000)
+		return i18n.T("size.kb", (n+500)/1_000)
 	default:
-		return fmt.Sprintf("%d B", n)
+		return i18n.T("size.b", n)
 	}
 }

@@ -736,6 +736,45 @@ func TestRunFetchFailureIsNotRun(t *testing.T) {
 	}
 }
 
+// A downloaded tool that no longer matches its pin is reported as such, even
+// with downloads off: the data directory was changed behind hugin-ci's back.
+func TestRunReportsChecksumMismatch(t *testing.T) {
+	i18n.Init("en")
+	fakePins(t, map[string]toolget.Pin{
+		"trivy": {Tool: "trivy", Version: "0.9"},
+		"gosec": {Tool: "gosec", Version: "2.0"},
+	})
+	savedP, savedL := pinnedTools, locateTool
+	t.Cleanup(func() { pinnedTools, locateTool = savedP, savedL })
+	pinnedTools = func() []string { return []string{"gosec", "hadolint", "trivy"} }
+	locateTool = func(tool string) (string, toolget.State) {
+		if tool == "trivy" {
+			return "", toolget.Mismatch
+		}
+		return "", toolget.Missing
+	}
+	dir := goRepo(t)
+	var log bytes.Buffer
+	o := fetchOptions(&log, nil)
+	o.Out = t.TempDir()
+	res, _, err := Run(context.Background(), openRepo(t, dir), loadConfig(t, dir), nil, "", o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := i18n.T("security.notrun.mismatch", "trivy", "0.9")
+	if !slices.Contains(res.Security.NotRun, want) {
+		t.Fatalf("not-run lacks %q: %v", want, res.Security.NotRun)
+	}
+	if !strings.Contains(log.String(), want) {
+		t.Fatalf("log lacks %q:\n%s", want, log.String())
+	}
+	for _, n := range res.Security.NotRun {
+		if strings.Contains(n, "gosec") && strings.Contains(n, "checksum") {
+			t.Fatalf("gosec was not tampered with: %q", n)
+		}
+	}
+}
+
 func TestRunNoFetchWhenNil(t *testing.T) {
 	i18n.Init("en")
 	fakePins(t, map[string]toolget.Pin{"trivy": {Tool: "trivy", Version: "0.9"}})
