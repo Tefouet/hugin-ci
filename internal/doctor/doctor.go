@@ -7,7 +7,10 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
+	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/config"
@@ -15,6 +18,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/hookinstall"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/quality"
+	"github.com/Tefouet/hugin-ci/internal/security"
 )
 
 // Level is the severity of a Diagnosis.
@@ -154,7 +158,8 @@ func toolItems(ctx context.Context, repo gitx.Repo, configDir string) []Diagnosi
 			}
 		}
 	}
-	return append(out, qualityToolItems(ctx, repo, cfg)...)
+	out = append(out, qualityToolItems(ctx, repo, cfg)...)
+	return append(out, securityToolItems(ctx, repo)...)
 }
 
 // qualityToolHints says what each optional quality tool enables. doctor only
@@ -177,6 +182,80 @@ func qualityToolItems(ctx context.Context, repo gitx.Repo, cfg config.Config) []
 	for _, tool := range quality.MissingTools(repo.Root, tracked, cfg.Quality, exec.LookPath) {
 		fix, _ := quality.InstallCommand(tool, repo.Root, exec.LookPath)
 		out = append(out, item(Info, i18n.T("doctor.quality.missing", tool, i18n.T(qualityToolHints[tool])), fix.String()))
+	}
+	return out
+}
+
+// lockfiles are the dependency lockfiles and manifests the vulnerability
+// and license scanners read; requirements*.txt are matched apart.
+var lockfiles = map[string]bool{
+	"package-lock.json": true, "pnpm-lock.yaml": true, "yarn.lock": true,
+	"go.sum": true, "Cargo.lock": true, "poetry.lock": true,
+	"uv.lock": true, "Pipfile.lock": true,
+}
+
+func isLockfile(p string) bool {
+	base := path.Base(p)
+	return lockfiles[base] || (strings.HasPrefix(base, "requirements") && strings.HasSuffix(base, ".txt"))
+}
+
+// securityToolsFor lists the security tools that apply to the repository:
+// hadolint for a tracked Dockerfile, zizmor for GitHub Actions workflows,
+// gosec for a Go module, bandit for tracked Python files, osv-scanner (or
+// Trivy) for a lockfile, Trivy for Dockerfiles, IaC and licenses.
+func securityToolsFor(root string, tracked []string) map[string]bool {
+	applies := map[string]bool{}
+	lockfile := false
+	for _, f := range tracked {
+		switch {
+		case security.IsDockerfile(f):
+			applies["hadolint"] = true
+		case strings.EqualFold(path.Ext(f), ".py"):
+			applies["bandit"] = true
+		case isLockfile(f):
+			lockfile = true
+		}
+	}
+	if st, err := os.Stat(filepath.Join(root, ".github", "workflows")); err == nil && st.IsDir() {
+		applies["zizmor"] = true
+	}
+	if _, err := os.Stat(filepath.Join(root, "go.mod")); err == nil {
+		applies["gosec"] = true
+	}
+	if lockfile || security.HasIaC(root, tracked) {
+		applies["trivy"] = true
+	}
+	if lockfile {
+		applies["osv-scanner"] = true
+	}
+	return applies
+}
+
+// securityToolItems suggests the security tools that apply to the
+// repository and are missing, whatever the quality gate's setting.
+// osv-scanner is not suggested when Trivy, which also finds vulnerable
+// dependencies, is installed.
+func securityToolItems(ctx context.Context, repo gitx.Repo) []Diagnosis {
+	tracked, _ := quality.TrackedFiles(ctx, repo)
+	applies := securityToolsFor(repo.Root, tracked)
+	var out []Diagnosis
+	for _, tool := range quality.SecurityTools {
+		if !applies[tool] {
+			continue
+		}
+		if _, err := exec.LookPath(tool); err == nil {
+			continue
+		}
+		if tool == "osv-scanner" {
+			if _, err := exec.LookPath("trivy"); err == nil {
+				continue
+			}
+		}
+		fix := quality.ToolSite(tool)
+		if cmd, ok := quality.InstallCommand(tool, repo.Root, exec.LookPath); ok {
+			fix = cmd.String()
+		}
+		out = append(out, item(Info, i18n.T("doctor.security.missing", tool, i18n.T("doctor.security."+tool)), fix))
 	}
 	return out
 }

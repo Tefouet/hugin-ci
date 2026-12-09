@@ -137,8 +137,8 @@ func TestDockerfileAndIaCDetection(t *testing.T) {
 		"Dockerfile": true, "build/Dockerfile": true, "Dockerfile.dev": true, "web/app.Dockerfile": true,
 		"dockerfile": false, "Dockerfile-old": false, "docs/Dockerfile.md.txt": true, "MyDockerfile": false,
 	} {
-		if got := isDockerfile(p); got != want {
-			t.Errorf("isDockerfile(%q) = %v", p, got)
+		if got := IsDockerfile(p); got != want {
+			t.Errorf("IsDockerfile(%q) = %v", p, got)
 		}
 	}
 	root := t.TempDir()
@@ -165,8 +165,8 @@ func TestDockerfileAndIaCDetection(t *testing.T) {
 		{[]string{"Dockerfile"}, true},
 		{[]string{"missing.yaml"}, false},
 	} {
-		if got := hasIaC(root, c.files); got != c.want {
-			t.Errorf("hasIaC(%q) = %v, want %v", c.files, got, c.want)
+		if got := HasIaC(root, c.files); got != c.want {
+			t.Errorf("HasIaC(%q) = %v, want %v", c.files, got, c.want)
 		}
 	}
 }

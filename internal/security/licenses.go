@@ -10,6 +10,7 @@ import (
 
 	"github.com/Tefouet/hugin-ci/internal/gitx"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
+	"github.com/Tefouet/hugin-ci/internal/quality"
 )
 
 func init() {
@@ -49,7 +50,7 @@ func sbomArgs(o Options, file string) []string {
 // denied ones, and writes the SBOM next to the reports.
 func runLicenses(ctx context.Context, _ gitx.Repo, o Options) Output {
 	if !hasTool(o, "trivy") {
-		return Output{NotRun: []string{i18n.T("security.notrun.licenses.notrivy", CategoryLabel(CategoryLicenses), toolSites["trivy"])}}
+		return Output{NotRun: []string{i18n.T("security.notrun.licenses.notrivy", CategoryLabel(CategoryLicenses), quality.ToolSite("trivy"))}}
 	}
 	tool := ToolRun{Name: "trivy", Category: CategoryLicenses}
 	var out Output

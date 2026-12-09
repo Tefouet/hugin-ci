@@ -10,6 +10,7 @@ import (
 
 	"github.com/Tefouet/hugin-ci/internal/gitx"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
+	"github.com/Tefouet/hugin-ci/internal/quality"
 )
 
 func init() {
@@ -19,17 +20,10 @@ func init() {
 	)
 }
 
-// toolSites is where to get a tool when it is missing.
-var toolSites = map[string]string{
-	"hadolint": "https://github.com/hadolint/hadolint",
-	"trivy":    "https://trivy.dev",
-	"zizmor":   "https://docs.zizmor.sh",
-}
-
 // missingTool is the not-run line of a tool that applies but is not
 // installed, with where to get it.
 func missingTool(category, tool string) string {
-	return i18n.T("security.notrun.missing", CategoryLabel(category), tool, toolSites[tool])
+	return i18n.T("security.notrun.missing", CategoryLabel(category), tool, quality.ToolSite(tool))
 }
 
 // maxIaCYAML bounds the size of a YAML file read to tell whether it is a
@@ -49,7 +43,7 @@ func runIaC(ctx context.Context, repo gitx.Repo, o Options) Output {
 	if dockerfiles := dockerfilesOf(files); len(dockerfiles) > 0 {
 		add(runHadolint(ctx, o, dockerfiles))
 	}
-	if hasIaC(o.root, files) {
+	if HasIaC(o.root, files) {
 		add(runTrivyConfig(ctx, o))
 	}
 	return out
@@ -70,8 +64,8 @@ func trackedFiles(ctx context.Context, repo gitx.Repo) []string {
 	return out
 }
 
-// isDockerfile matches Dockerfile, Dockerfile.* and *.Dockerfile.
-func isDockerfile(p string) bool {
+// IsDockerfile matches Dockerfile, Dockerfile.* and *.Dockerfile.
+func IsDockerfile(p string) bool {
 	base := path.Base(p)
 	return base == "Dockerfile" || strings.HasPrefix(base, "Dockerfile.") || strings.HasSuffix(base, ".Dockerfile")
 }
@@ -79,22 +73,22 @@ func isDockerfile(p string) bool {
 func dockerfilesOf(files []string) []string {
 	var out []string
 	for _, f := range files {
-		if isDockerfile(f) {
+		if IsDockerfile(f) {
 			out = append(out, f)
 		}
 	}
 	return out
 }
 
-// hasIaC reports whether one of the files is infrastructure as code that
+// HasIaC reports whether one of the files is infrastructure as code that
 // Trivy checks. Kept simple on purpose: a Dockerfile, a Terraform file
 // (.tf), a Helm chart (Chart.yaml), or a YAML file of at most 1 MiB that
 // contains both "apiVersion:" and "kind:" (a Kubernetes manifest).
-func hasIaC(root string, files []string) bool {
+func HasIaC(root string, files []string) bool {
 	for _, f := range files {
 		base := path.Base(f)
 		switch {
-		case isDockerfile(f), strings.HasSuffix(base, ".tf"), base == "Chart.yaml":
+		case IsDockerfile(f), strings.HasSuffix(base, ".tf"), base == "Chart.yaml":
 			return true
 		case strings.HasSuffix(base, ".yaml") || strings.HasSuffix(base, ".yml"):
 			if isKubernetesYAML(filepath.Join(root, filepath.FromSlash(f))) {

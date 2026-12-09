@@ -34,6 +34,15 @@ func TestInstallCommand(t *testing.T) {
 		{"lizard", []string{"uv"}, "uv tool install lizard"},
 		{"vulture", nil, "pipx install vulture"},
 		{"deadcode", nil, "go install golang.org/x/tools/cmd/deadcode@latest"},
+		{"gosec", nil, "go install github.com/securego/gosec/v2/cmd/gosec@latest"},
+		{"osv-scanner", nil, "go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest"},
+		{"bandit", []string{"pipx"}, "pipx install bandit"},
+		{"bandit", []string{"uv"}, "uv tool install bandit"},
+		{"semgrep", nil, "pipx install semgrep"},
+		{"semgrep", []string{"uv"}, "uv tool install semgrep"},
+		{"trivy", []string{"brew"}, "brew install trivy"},
+		{"hadolint", []string{"brew"}, "brew install hadolint"},
+		{"zizmor", []string{"brew"}, "brew install zizmor"},
 	}
 	for _, c := range cases {
 		got, ok := InstallCommand(c.tool, root, lookOnly(c.found...))
@@ -43,6 +52,26 @@ func TestInstallCommand(t *testing.T) {
 	}
 	if _, ok := InstallCommand("rm", root, lookOnly()); ok {
 		t.Fatal("an unknown tool must have no command")
+	}
+
+	for _, tool := range []string{"trivy", "hadolint", "zizmor"} {
+		if cmd, ok := InstallCommand(tool, root, lookOnly("pipx", "uv", "go")); ok || len(cmd.Args) != 0 {
+			t.Errorf("%s without brew must have no command, got %q", tool, cmd)
+		}
+		if !strings.HasPrefix(ToolSite(tool), "https://") {
+			t.Errorf("%s needs a site, got %q", tool, ToolSite(tool))
+		}
+	}
+	for _, tool := range SecurityTools {
+		if ToolSite(tool) == "" {
+			t.Errorf("%s has no site", tool)
+		}
+		if _, ok := InstallCommand(tool, root, lookOnly("brew")); !ok {
+			t.Errorf("%s has no install command", tool)
+		}
+	}
+	if ToolSite("lizard") != "" {
+		t.Error("only the security tools have a site")
 	}
 
 	knip, _ := InstallCommand("knip", root, lookOnly())

@@ -16,6 +16,39 @@ import (
 // the order the gate looks for them. knip is installed per project.
 var GlobalTools = []string{"lizard", "deadcode", "vulture"}
 
+// SecurityTools are the optional security scanners installed once per
+// machine by `install --tools`, after the quality tools.
+var SecurityTools = []string{"gosec", "osv-scanner", "bandit", "semgrep", "trivy", "hadolint", "zizmor"}
+
+// toolSites is where to get a security tool when there is no installer.
+var toolSites = map[string]string{
+	"trivy":       "https://trivy.dev",
+	"hadolint":    "https://github.com/hadolint/hadolint",
+	"zizmor":      "https://docs.zizmor.sh",
+	"osv-scanner": "https://google.github.io/osv-scanner",
+	"gosec":       "https://github.com/securego/gosec",
+	"bandit":      "https://bandit.readthedocs.io",
+	"semgrep":     "https://semgrep.dev",
+}
+
+// ToolSite is the web site of a security tool, "" for another tool.
+func ToolSite(tool string) string { return toolSites[tool] }
+
+// goInstalls are the tools installed with go install, by module path.
+var goInstalls = map[string]string{
+	"deadcode":    "golang.org/x/tools/cmd/deadcode@latest",
+	"gosec":       "github.com/securego/gosec/v2/cmd/gosec@latest",
+	"osv-scanner": "github.com/google/osv-scanner/v2/cmd/osv-scanner@latest",
+}
+
+// GoInstalled reports whether tool is installed with go install.
+func GoInstalled(tool string) bool { _, ok := goInstalls[tool]; return ok }
+
+// BrewInstalled reports whether tool is installed with Homebrew.
+func BrewInstalled(tool string) bool {
+	return tool == "trivy" || tool == "hadolint" || tool == "zizmor"
+}
+
 // InstallCmd is how to install one optional quality tool: a program and its
 // arguments, run in Dir when Dir is not empty. It never goes through a shell.
 type InstallCmd struct {
@@ -24,20 +57,27 @@ type InstallCmd struct {
 	Args []string
 }
 
-// InstallCommand says how to install tool for the project at root. lizard and
-// vulture use pipx when it is found, else uv, else pipx as the suggestion;
-// deadcode uses go install; knip is added to the project with its package
-// manager. It returns false for an unknown tool.
+// InstallCommand says how to install tool for the project at root. lizard,
+// vulture, bandit and semgrep use pipx when it is found, else uv, else pipx
+// as the suggestion; deadcode, gosec and osv-scanner use go install; trivy,
+// hadolint and zizmor use Homebrew, only when brew is found; knip is added to
+// the project with its package manager. It returns false for an unknown tool
+// and for a Homebrew tool without brew: ToolSite then says where to get it.
 func InstallCommand(tool, root string, lookPath func(string) (string, error)) (InstallCmd, bool) {
 	found := func(name string) bool { _, err := lookPath(name); return err == nil }
 	switch tool {
-	case "lizard", "vulture":
+	case "lizard", "vulture", "bandit", "semgrep":
 		if !found("pipx") && found("uv") {
 			return InstallCmd{Tool: tool, Args: []string{"uv", "tool", "install", tool}}, true
 		}
 		return InstallCmd{Tool: tool, Args: []string{"pipx", "install", tool}}, true
-	case "deadcode":
-		return InstallCmd{Tool: tool, Args: []string{"go", "install", "golang.org/x/tools/cmd/deadcode@latest"}}, true
+	case "deadcode", "gosec", "osv-scanner":
+		return InstallCmd{Tool: tool, Args: []string{"go", "install", goInstalls[tool]}}, true
+	case "trivy", "hadolint", "zizmor":
+		if !found("brew") {
+			return InstallCmd{Tool: tool}, false
+		}
+		return InstallCmd{Tool: tool, Args: []string{"brew", "install", tool}}, true
 	case "knip":
 		has := func(name string) bool { return exists(filepath.Join(root, name)) }
 		args := []string{"npm", "install", "--save-dev", "knip"}

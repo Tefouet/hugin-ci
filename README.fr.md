@@ -176,6 +176,13 @@ vulture s'ils sont absents du PATH (avec pipx, ou uv si seul uv est installé ;
 deadcode seulement si Go l'est). knip appartient à chaque projet : la commande
 affiche la ligne qui l'ajoute avec le gestionnaire de paquets du projet. Dans
 l'app, l'écran Qualité a un bouton Installer à côté de chaque outil manquant.
+Les outils de sécurité suivent les mêmes règles : `doctor` suggère ceux qui
+s'appliquent (gosec pour Go, bandit pour Python, hadolint pour un Dockerfile,
+zizmor pour les workflows, osv-scanner ou Trivy pour un fichier de
+verrouillage), et `install --tools` les installe après les outils de qualité :
+gosec et osv-scanner avec `go install`, bandit et semgrep avec pipx ou uv,
+Trivy, hadolint et zizmor avec Homebrew (sans brew, il affiche le site de
+chaque outil).
 
 **« Non exécuté » et `strict`.** Un outil ou un rapport absent (pas de lizard
 pour un fichier Python, pas de rapport de couverture, un glob de budget qui ne
@@ -540,7 +547,7 @@ compilation sur macOS a été vérifiée.
 
 | Commande | Rôle |
 |---|---|
-| `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback] [--tools]` | Installer les hooks ; `--tools` installe aussi les outils de qualité manquants |
+| `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback] [--tools]` | Installer les hooks ; `--tools` installe aussi les outils de qualité et de sécurité manquants |
 | `uninstall [--repo]` | Retirer les hooks |
 | `doctor` | Vérifier Git, les hooks installés, les conflits de `core.hooksPath`, les outils de chaque langage et les outils de qualité facultatifs ; dire quoi corriger |
 | `act <fichier> [--event ÉVÉNEMENT]` | Exécuter un workflow en local et enregistrer ses jobs |
