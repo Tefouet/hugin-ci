@@ -65,7 +65,9 @@ code, pre, .time { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
 /* Sidebar: content floats as a rounded panel on the sidebar tone */
 aside { display: flex; flex-direction: column; min-height: 0; padding: 18px 12px 12px; }
 .brand { display: flex; align-items: center; gap: 9px; margin: 2px 10px 18px; font-size: 15px; font-weight: 680; letter-spacing: -.01em; }
-.brand-mark { width: 15px; height: 15px; border: 3.5px solid var(--accent); border-radius: 4.5px; }
+/* The raven (docs/brand/hugin-ci-small-black.svg), painted in the accent. */
+.brand-mark { width: 22px; height: 22px; flex: none; background: var(--accent); -webkit-mask: var(--raven) center / contain no-repeat; mask: var(--raven) center / contain no-repeat; }
+:root { --raven: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 256 256%22%3E%3Cpath fill=%22%23000000%22 fill-rule=%22evenodd%22 d=%22M 251.80 81.60 Q 225.40 55.20 185.80 48.60 C 172.60 42.00 152.80 42.00 144.00 55.20 Q 135.20 66.20 133.00 79.40 L 78.00 138.80 L 18.60 193.80 L 12.00 209.20 L 27.40 209.20 L 86.80 176.20 C 115.40 191.60 157.20 191.60 179.20 167.40 Q 192.40 152.00 195.70 132.20 L 206.70 125.60 L 196.80 119.00 L 208.90 110.20 L 200.10 103.60 L 214.40 101.40 Z M 166.00 64.00 H 179.20 V 77.20 H 166.00 Z%22/%3E%3C/svg%3E"); }
 nav { display: grid; gap: 2px; overflow-y: auto; }
 .nav-group { margin: 14px 10px 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
 .nav-group:first-child { margin-top: 0; }
