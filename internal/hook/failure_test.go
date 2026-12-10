@@ -47,8 +47,7 @@ func TestVerifyPrintsFailureBlock(t *testing.T) {
 	out := h.stdout.String()
 	const head = "Pourquoi l’échec :"
 	lines := afterHeader(out, head)
-	// The check's own reason comes first, then what the tool printed.
-	if len(lines) != 2 || !strings.Contains(lines[1], "Node — × broken test") {
+	if len(lines) == 0 || !strings.Contains(lines[0], "Node — × broken test") {
 		t.Fatalf("no failure block:\n%s", out)
 	}
 	if !strings.HasSuffix(strings.TrimRight(out, "\n"), lines[len(lines)-1]) {
@@ -84,15 +83,19 @@ func TestFailureBlockMaxSixLines(t *testing.T) {
 	}
 	lines := afterHeader(h.stdout.String(), "Pourquoi l’échec :")
 	if len(lines) != 6 {
-		t.Errorf("block has %d lines, want 6:\n%s", len(lines), h.stdout)
+		t.Fatalf("block has %d lines, want 6:\n%s", len(lines), h.stdout)
+	}
+	// Units are in log order; the first unit's lines come first.
+	first := strings.SplitN(strings.TrimSpace(lines[0]), " — ", 2)[0]
+	if !strings.HasPrefix(strings.TrimSpace(lines[0]), first+" — × a1") || !strings.HasPrefix(strings.TrimSpace(lines[3]), first+" — ") {
+		t.Errorf("block does not start with the first unit's lines:\n%s", strings.Join(lines, "\n"))
 	}
 }
 
 func TestPushNotificationHasFirstLine(t *testing.T) {
 	const sha = "1111111111111111111111111111111111111111"
 	for _, tc := range []struct{ name, cmd, want string }{
-		// The first line of a failed check is its reason, not the tool's output.
-		{"short", "echo × broken test; exit 1", "Checks failed, push blocked — Node — echo × broken test; exit 1 failed: exit status 1"},
+		{"short", "echo × broken test; exit 1", "Checks failed, push blocked — Node — × broken test"},
 		{"cut", "echo × " + strings.Repeat("é", 200) + "; exit 1", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

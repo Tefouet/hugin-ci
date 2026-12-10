@@ -301,3 +301,21 @@ func BenchmarkLargeRun(b *testing.B) {
 		ForRun("workflow", true, strings.NewReader(log), &steps, "/repo")
 	}
 }
+
+func TestChecksGenericReasonDemoted(t *testing.T) {
+	for _, tc := range []struct{ name, log, want string }{
+		{"en strong line first",
+			"── Node\n$ npm test\n× broken test\n✗ failed: npm test failed: exit status 1 (0s)\n", "× broken test"},
+		{"fr strong line first",
+			"── Node\n$ npm test\n× broken test\n✗ échec : npm test a échoué : exit status 1 (0s)\n", "× broken test"},
+		{"generic kept without strong line",
+			"── Node\n$ npm test\nok\n✗ failed: npm test failed: exit status 1 (0s)\n", "npm test failed: exit status 1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sum := Checks(strings.NewReader(tc.log), "/repo")
+			if len(sum.Units) != 1 || len(sum.Units[0].Lines) == 0 || sum.Units[0].Lines[0].Text != tc.want {
+				t.Fatalf("units = %+v, want first line %q", sum.Units, tc.want)
+			}
+		})
+	}
+}

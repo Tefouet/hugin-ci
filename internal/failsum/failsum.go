@@ -145,7 +145,8 @@ func (c *collector) lines(reason string, at int, root string) []Line {
 // build turns a lineSet into lines, with the reason first when there is one.
 func build(reason string, at int, kept *lineSet, root string) []Line {
 	var set lineSet
-	if reason != "" {
+	generic := reason != "" && genericReasonRe.MatchString(reason)
+	if reason != "" && !generic {
 		set.addAt(reason, strengthStrong, at)
 	}
 	for i, text := range kept.strong {
@@ -153,6 +154,10 @@ func build(reason string, at int, kept *lineSet, root string) []Line {
 	}
 	for i, text := range kept.weak {
 		set.addAt(text, strengthWeak, kept.weakAt[i])
+	}
+	if generic {
+		// "<cmd> failed: exit status 1" says less than what the tool printed.
+		set.addAt(reason, strengthWeak, at)
 	}
 	texts, pos := set.lines(), set.positions()
 	lines := make([]Line, 0, len(texts))
@@ -165,6 +170,22 @@ func build(reason string, at int, kept *lineSet, root string) []Line {
 }
 
 // Checks.
+
+// genericReasonRe matches the reason of a command that merely exited
+// non-zero (checks.err.failed, in any locale).
+var genericReasonRe = func() *regexp.Regexp {
+	var alts []string
+	for _, v := range i18n.Variants("checks.err.failed") {
+		q := regexp.QuoteMeta(v)
+		q = strings.ReplaceAll(q, "%s", ".+")
+		q = strings.ReplaceAll(q, "%v", ".+")
+		alts = append(alts, q)
+	}
+	if len(alts) == 0 {
+		return regexp.MustCompile(`\z.`) // never matches
+	}
+	return regexp.MustCompile("^(?:" + strings.Join(alts, "|") + ")$")
+}()
 
 var (
 	sectionPrefix = "── "

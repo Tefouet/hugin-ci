@@ -543,10 +543,11 @@ const failureLines = 6
 // the failed units in order. It prints nothing for an empty summary.
 func writeFailure(out io.Writer, s failsum.Summary) {
 	var lines []string
+collect:
 	for _, u := range s.Units {
 		for _, l := range u.Lines {
 			if len(lines) == failureLines {
-				break
+				break collect
 			}
 			if u.Name == "" {
 				lines = append(lines, "  "+l.Text)
