@@ -95,6 +95,13 @@ pas contrôlés.
   échec, push bloqué » après un push, « Secret détecté, commit bloqué » après
   un commit bloqué. La notification de réussite confirme les *contrôles* : un
   hook pre-push ne peut pas savoir si le serveur acceptera le push.
+- **Résumé de l’échec :** quand un contrôle ou un workflow échoue, hugin-ci
+  affiche, après le récapitulatif, un bloc « Pourquoi l’échec : » : les
+  premières lignes d’erreur de chaque contrôle, étape ou job en échec (six
+  lignes au plus), tirées de la sortie. La notification y ajoute la première.
+  Le même résumé apparaît dans l’application de bureau (voir
+  [Application de bureau](#application-de-bureau)). C’est un repère, pas un
+  remplacement : le journal reste complet et `hugin-ci logs <id>` l’affiche.
 - **Délai :** chaque contrôle est arrêté après 15 minutes par défaut.
 - **Ctrl-C** arrête les contrôles en cours et bloque le push.
 
@@ -461,9 +468,18 @@ Depuis le dépôt, indiquez le nom du fichier dans `.github/workflows/` et, si b
 ```sh
 hugin-ci act ci.yml
 hugin-ci act ci.yml --event pull_request
+hugin-ci act ci.yml --job build
 ```
 
 L’événement par défaut est `push`. Vous pouvez aussi choisir `pull_request` ou `workflow_dispatch`.
+`--job <id>` exécute un seul job du fichier. act exécute aussi les jobs dont
+il a besoin : `--job deploy` lance `deploy` et tout ce que `deploy` requiert,
+directement ou non ; le journal indique quels jobs s’y ajoutent. Les jobs
+écartés sont enregistrés comme ignorés, et l’état de l’exécution suit les jobs
+qui ont tourné. `<id>` est l’identifiant d’un job de ce fichier (pas d’un
+workflow qu’il appelle) ; un identifiant inconnu est refusé, avec la liste des
+identifiants.
+
 La commande utilise le fichier `.actrc` du projet. Elle nécessite `act` dans le PATH et un moteur Docker en marche.
 Si un prérequis manque, la commande renvoie le code 2 et enregistre le motif pour chaque job.
 
@@ -524,6 +540,14 @@ les jobs et les problèmes signalés par Actionlint. Sélectionnez un job pour
 consulter ses étapes et ses diagnostics. Pour exécuter le workflow localement,
 choisissez un événement, puis **Exécuter avec act**. Il faut que `act` soit
 accessible dans le `PATH` et que le moteur Docker soit en cours d’exécution.
+**Exécuter ce job** lance le job sélectionné et les jobs dont il a besoin,
+comme `--job` ; une fois le job exécuté, **Relancer ce job** le répète.
+
+Quand une exécution échoue, l’historique et la carte des Workflows affichent,
+au-dessus du journal, un bloc **Résumé de l’échec** : les lignes d’erreur,
+chacune avec son fichier source quand il est dans le projet (**Ouvrir**) et un
+bouton **Copier**. Une étape en échec est titrée job · étape, et la
+sélectionner l’ouvre. Le journal complet reste en dessous.
 
 Dans **Qualité**, le graphique présente les 100 dernières analyses, avec une
 courbe par profil. Une courbe s’interrompt lorsqu’un score manque ou que les
@@ -555,7 +579,7 @@ compilation sur macOS a été vérifiée.
 | `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback] [--tools]` | Installer les hooks ; `--tools` installe aussi les outils de qualité et de sécurité manquants |
 | `uninstall [--repo]` | Retirer les hooks |
 | `doctor` | Vérifier Git, les hooks installés, les conflits de `core.hooksPath`, les outils de chaque langage et les outils de qualité facultatifs ; dire quoi corriger |
-| `act <fichier> [--event ÉVÉNEMENT]` | Exécuter un workflow en local et enregistrer ses jobs |
+| `act <fichier> [--event ÉVÉNEMENT] [--job ID]` | Exécuter un workflow en local, ou un job et ceux dont il a besoin, et enregistrer ses jobs |
 | `verify` | Lancer les contrôles du push, barrière qualité comprise, sans pousser |
 | `accept` | Enregistrer les dégradations de qualité actuelles dans `.hugin-ci/accepted.json`. Validez ce fichier avec un commit. |
 | `scan [--profile quick\|full\|release] [--out DOSSIER] [--open]` | Analyser tout le projet et écrire un rapport qualité ; ne bloque jamais |

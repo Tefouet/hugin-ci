@@ -88,6 +88,12 @@ not checked.
   push blocked" after a push, "Secret detected, commit blocked" after a
   blocked commit. The success notification confirms the *checks*: a pre-push
   hook cannot know whether the server will accept the push.
+- **Failure summary:** when a check or a workflow fails, hugin-ci prints a
+  "Why it failed:" block after the summary: the first error lines of each
+  failed check, step or job (at most six lines), taken from the output. The
+  notification adds the first of them to its message. The same summary shows
+  in the desktop app (see [Desktop app](#desktop-app)). It is a pointer, not a
+  replacement: the log stays complete, and `hugin-ci logs <id>` prints it.
 - **Timeout:** each check is stopped after 15 minutes by default.
 - **Ctrl-C** stops the running checks and blocks the push.
 
@@ -436,9 +442,16 @@ From the repository, pass the filename from `.github/workflows/` and an optional
 ```sh
 hugin-ci act ci.yml
 hugin-ci act ci.yml --event pull_request
+hugin-ci act ci.yml --job build
 ```
 
 The default event is `push`. You can also select `pull_request` or `workflow_dispatch`.
+`--job <id>` runs one job of the file. act also runs the jobs it needs, so
+`--job deploy` runs `deploy` and everything `deploy` needs, directly or not;
+the log says which jobs that adds. The jobs left out are recorded as skipped,
+and the run's state follows the jobs that ran. `<id>` is a job ID of that file
+(not of a workflow it calls); an unknown one is refused with the list of IDs.
+
 The command uses the project's `.actrc` and needs `act` on PATH and a running Docker engine.
 If either prerequisite is missing, the run exits with code 2 and records the reason for each job.
 
@@ -493,7 +506,14 @@ currently unavailable on Windows.
 In **Workflows**, select a file to see its job dependencies and the problems
 reported by Actionlint. Select a job for its steps and diagnostics. To run the
 workflow locally, choose an event and select **Run with act**. This requires
-`act` on your `PATH` and a running Docker engine.
+`act` on your `PATH` and a running Docker engine. **Run this job** runs the
+selected job and the jobs it needs, like `--job`; once a job has run, **Run
+this job again** repeats it.
+
+When a run fails, History and the Workflows card show a **Why it failed**
+block above the log: the error lines, each with its source file when it is
+inside the project (**Open**) and a **Copy** button. A failed step is titled
+job · step, and selecting it opens that step. The full log stays below.
 
 In **Quality**, the chart shows the last 100 scans, with a line for each
 profile. Gaps mark missing scores or changes in the measured parts or languages.
@@ -522,7 +542,7 @@ been verified.
 | `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback] [--tools]` | Install the hooks; `--tools` also installs the missing quality and security tools |
 | `uninstall [--repo]` | Remove the hooks |
 | `doctor` | Check Git, the installed hooks, `core.hooksPath` conflicts, the tools each language needs and the optional quality tools; say what to fix |
-| `act <file> [--event EVENT]` | Run a local workflow and record its jobs |
+| `act <file> [--event EVENT] [--job ID]` | Run a local workflow, or one job and the jobs it needs, and record its jobs |
 | `verify` | Run the push checks, quality gate included, without pushing |
 | `accept` | Record the current quality degradations in `.hugin-ci/accepted.json` (you commit it) |
 | `scan [--profile quick\|full\|release] [--out DIR] [--open]` | Analyse the whole project and write a quality report; never blocks |
