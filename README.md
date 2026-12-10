@@ -495,6 +495,18 @@ to stop.
   run. An unknown or ambiguous prefix or a removed log gives exit code 1.
   Use `--log` and `--once` separately.
 
+## Interactive screen
+
+Run `hugin-ci` with no arguments in a terminal (or `hugin-ci ui`) to open a keyboard screen with five tabs:
+
+- **Home**: the logo raven and the project's latest runs.
+- **Verify**: Enter runs `hugin-ci verify`; the checks and the output follow live, then *Why it failed* lists the failing lines.
+- **Workflows**: the files of `.github/workflows`; Enter unfolds a file and runs one job (with the jobs it needs), `x` runs the whole file, `e` changes the event, `r` switches between Docker and the host.
+- **History**: the latest runs; `/` filters by project or branch, `f` shows all, failed or passed runs, Enter opens a run and its failure summary, `l` its log.
+- **Live**: the `hugin-ci watch` screen.
+
+Keys: `←`/`→`, `Tab` or `1`–`5` change tab, `?` shows the keys, `q` quits (it asks before stopping a run). The raven shows the state: it blinks when idle, bobs while a run goes, hops when it passed and lowers its head when it failed. `a` or `HUGIN_CI_NO_ANIM=1` stops the animation; `NO_COLOR` removes the colours. Outside a terminal or when `CI` is set, `hugin-ci` prints the help, as before.
+
 ## Desktop app
 
 Live shows the checks in progress and the five most recent results. In History,
@@ -548,6 +560,7 @@ been verified.
 | `scan [--profile quick\|full\|release] [--out DIR] [--open]` | Analyse the whole project and write a quality report; never blocks |
 | `history [--limit N]`, `logs <id>` | Browse the history and a log |
 | `watch [--project <text>] [--once] [--log [<id>]]` | Watch local runs and checks or follow a log |
+| `ui` | Open the interactive screen (also `hugin-ci` alone in a terminal) |
 | `version` | Print the version |
 
 ## Migrating from outils-ci

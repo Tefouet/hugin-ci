@@ -865,7 +865,6 @@
   "ui.help.title": "Raccourcis",
   "ui.help.body": "←/→, Tab, Maj+Tab, 1–5     changer d’onglet\n↑/↓, k/j                   choisir\nEntrée                     lancer ou ouvrir\nÉchap                      retour\na                          animation oui/non\n?                          cette aide\nq, Ctrl+C                  quitter",
   "ui.footer.keys": "←→ onglets · ? aide · q quitter",
-  "ui.soon": "Bientôt",
   "ui.err.norepo": "Ouvre hugin-ci dans un dépôt git",
   "ui.run.busy": "Un run est déjà en cours",
   "ui.run.confirmstop": "Arrêter le run en cours ? (o/n)",
@@ -889,5 +888,9 @@
   "ui.history.detailhint": "l : journal · Échap : retour",
   "ui.age.now": "à l’instant",
   "ui.age.min": "il y a %d min",
-  "ui.age.hour": "il y a %d h"
+  "ui.age.hour": "il y a %d h",
+  "ui.home.norepo": "Hors d’un dépôt git",
+  "ui.home.noruns": "Aucun run pour ce projet",
+  "ui.home.recent": "Derniers runs",
+  "ui.home.keys": "v vérifier · w workflows · h historique"
 }

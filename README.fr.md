@@ -526,6 +526,18 @@ lieu à une ligne horodatée. Appuyez sur Ctrl-C pour quitter.
   Un préfixe inconnu ou ambigu ou un journal supprimé donne le code 1.
   Utilisez `--log` et `--once` séparément.
 
+## Interface interactive
+
+Lancez `hugin-ci` sans argument dans un terminal (ou `hugin-ci ui`) pour ouvrir un écran au clavier, en cinq onglets :
+
+- **Accueil** : le corbeau du logo et les derniers runs du projet.
+- **Vérifier** : Entrée lance `hugin-ci verify` ; les contrôles et la sortie défilent en direct, puis *Pourquoi l’échec* liste les lignes en cause.
+- **Workflows** : les fichiers de `.github/workflows` ; Entrée déplie un fichier et lance un job (avec ceux dont il a besoin), `x` lance tout le fichier, `e` change l’événement, `r` bascule entre Docker et la machine.
+- **Historique** : les derniers runs ; `/` filtre par projet ou branche, `f` montre tous les runs, les échecs ou les réussis, Entrée ouvre un run et son résumé d’échec, `l` son journal.
+- **En direct** : l’écran de `hugin-ci watch`.
+
+Touches : `←`/`→`, `Tab` ou `1`–`5` changent d’onglet, `?` affiche les touches, `q` quitte (en demandant avant d’arrêter un run). Le corbeau montre l’état : il cligne de l’œil au repos, bat la mesure pendant un run, saute quand c’est passé et baisse la tête en cas d’échec. `a` ou `HUGIN_CI_NO_ANIM=1` coupe l’animation ; `NO_COLOR` retire les couleurs. Hors d’un terminal, ou si `CI` est défini, `hugin-ci` affiche l’aide comme avant.
+
 ## Application de bureau
 
 La vue Direct affiche les contrôles en cours et les cinq derniers résultats.
@@ -585,6 +597,7 @@ compilation sur macOS a été vérifiée.
 | `scan [--profile quick\|full\|release] [--out DOSSIER] [--open]` | Analyser tout le projet et écrire un rapport qualité ; ne bloque jamais |
 | `history [--limit N]`, `logs <id>` | Consulter l'historique et un journal |
 | `watch [--project <texte>] [--once] [--log [<id>]]` | Suivre les exécutions locales, leurs contrôles ou un journal |
+| `ui` | Ouvrir l’interface interactive (aussi `hugin-ci` seul dans un terminal) |
 | `version` | Afficher la version |
 
 ## Migration depuis outils-ci

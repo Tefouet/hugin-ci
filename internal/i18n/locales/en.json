@@ -865,7 +865,6 @@
   "ui.help.title": "Keys",
   "ui.help.body": "←/→, Tab, Shift+Tab, 1–5   change tab\n↑/↓, k/j                   choose\nEnter                      run or open\nEsc                        back\na                          animation on/off\n?                          this help\nq, Ctrl+C                  quit",
   "ui.footer.keys": "←→ tabs · ? help · q quit",
-  "ui.soon": "Coming soon",
   "ui.err.norepo": "Open hugin-ci inside a git repository",
   "ui.run.busy": "A run is already going",
   "ui.run.confirmstop": "Stop the current run? (y/n)",
@@ -889,5 +888,9 @@
   "ui.history.detailhint": "l: log · Esc: back",
   "ui.age.now": "just now",
   "ui.age.min": "%d min ago",
-  "ui.age.hour": "%d h ago"
+  "ui.age.hour": "%d h ago",
+  "ui.home.norepo": "Not in a git repository",
+  "ui.home.noruns": "No run for this project yet",
+  "ui.home.recent": "Latest runs",
+  "ui.home.keys": "v verify · w workflows · h history"
 }

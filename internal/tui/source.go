@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/watch"
 )
 
 // History reads the recorded runs. Every method may return
@@ -15,6 +16,9 @@ type History interface {
 	Events(id string) ([]record.Event, error)
 	LogPath(id string) (string, error)
 	StepsPath(id string) (string, error)
+	// Live returns what hugin-ci watch shows: running and recent runs with
+	// their events.
+	Live(now time.Time) ([]record.RunInfo, []record.Event, error)
 }
 
 // Launcher starts hugin-ci itself with args, in dir.
@@ -86,4 +90,19 @@ func (h storeHistory) LogPath(id string) (p string, err error) {
 func (h storeHistory) StepsPath(id string) (p string, err error) {
 	err = h.with(func(s *record.Store) error { p, err = s.StepsPath(id); return err })
 	return p, err
+}
+
+func (h storeHistory) Live(now time.Time) (runs []record.RunInfo, events []record.Event, err error) {
+	err = h.with(func(s *record.Store) error {
+		if runs, err = s.Active("", watch.FinishedQuery, now); err != nil {
+			return err
+		}
+		ids := make([]string, len(runs))
+		for i, r := range runs {
+			ids[i] = r.ID
+		}
+		events, err = s.Events(ids)
+		return err
+	})
+	return runs, events, err
 }

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"time"
 
 	"github.com/Tefouet/hugin-ci/internal/record"
 )
@@ -11,8 +12,16 @@ type fakeHistory struct {
 	events  map[string][]record.Event
 	logs    map[string]string // id → log path
 	steps   map[string]string // id → steps path
-	err     error
-	queries []record.HistoryQuery
+	err        error
+	queries    []record.HistoryQuery
+	liveEvents []record.Event
+}
+
+func (h *fakeHistory) Live(time.Time) ([]record.RunInfo, []record.Event, error) {
+	if h.err != nil {
+		return nil, nil, h.err
+	}
+	return h.runs, h.liveEvents, nil
 }
 
 func (h *fakeHistory) Runs(q record.HistoryQuery) ([]record.RunInfo, error) {

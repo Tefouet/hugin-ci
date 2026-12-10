@@ -51,6 +51,8 @@ type Model struct {
 	run           runModel
 	wf            wfModel
 	hist          histModel
+	home          homeModel
+	live          liveMsg
 	notice        string // a one-line message for the current tab
 }
 
@@ -68,7 +70,38 @@ func Run(ctx context.Context, o Options) error {
 	return err
 }
 
-func (m *Model) Init() tea.Cmd { return m.nextFrame() }
+// Refresh periods of the history: fast while a run goes or the live tab is
+// open, slow otherwise.
+const (
+	fastRefresh = time.Second
+	slowRefresh = 5 * time.Second
+)
+
+type refreshMsg struct{}
+
+func (m *Model) Init() tea.Cmd {
+	return tea.Batch(m.nextFrame(), m.loadHome(), m.scheduleRefresh())
+}
+
+func (m *Model) refreshEvery() time.Duration {
+	if m.run.running || m.tab == TabLive {
+		return fastRefresh
+	}
+	return slowRefresh
+}
+
+func (m *Model) scheduleRefresh() tea.Cmd {
+	return tea.Tick(m.refreshEvery(), func(time.Time) tea.Msg { return refreshMsg{} })
+}
+
+// refresh reloads what the open tab shows from the history.
+func (m *Model) refresh() tea.Cmd {
+	cmds := []tea.Cmd{m.scheduleRefresh(), m.loadHome()}
+	if m.tab == TabLive {
+		cmds = append(cmds, m.loadLive())
+	}
+	return tea.Batch(cmds...)
+}
 
 // setRaven changes the raven's state and restarts its animation.
 func (m *Model) setRaven(s raven.State) tea.Cmd {
@@ -102,6 +135,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case refreshMsg:
+		return m, m.refresh()
+	case homeMsg:
+		return m, m.updateHome(msg)
+	case liveMsg:
+		m.live = msg
 	case wfLoadedMsg:
 		m.wf = wfModel{loaded: true, files: msg.files, err: msg.err, expanded: map[string]bool{}, event: map[string]int{}, host: m.wf.host}
 	case frameMsg:
@@ -150,6 +189,10 @@ func (m *Model) enterTab() tea.Cmd {
 		return m.loadWorkflows()
 	case TabHistory:
 		return m.loadHistory()
+	case TabLive:
+		return m.loadLive()
+	case TabHome:
+		return m.loadHome()
 	}
 	return nil
 }
@@ -158,6 +201,8 @@ func (m *Model) enterTab() tea.Cmd {
 // the tab leaves to the screen.
 func (m *Model) tabKey(k string) (cmd tea.Cmd, handled bool) {
 	switch m.tab {
+	case TabHome:
+		return m.homeKey(k)
 	case TabVerify:
 		return m.verifyKey(k)
 	case TabWorkflows:
@@ -221,7 +266,10 @@ func (m *Model) header() []string {
 		tabs[i] = name
 	}
 	text := []string{title, strings.Join(tabs, " ")}
-	art := m.ravenAt(raven.Small)
+	var art []string
+	if m.tab != TabHome { // home draws the large raven itself
+		art = m.ravenAt(raven.Small)
+	}
 	if art == nil {
 		return text
 	}
@@ -247,8 +295,10 @@ func (m *Model) body() []string {
 		return m.wfBody()
 	case TabHistory:
 		return m.histBody()
+	case TabLive:
+		return m.liveBody()
 	}
-	return []string{i18n.T("ui.soon")}
+	return m.homeBody()
 }
 
 // outputRows is how many output lines fit under the header and footer.
