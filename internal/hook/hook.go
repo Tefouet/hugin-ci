@@ -20,6 +20,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/act"
 	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/config"
+	"github.com/Tefouet/hugin-ci/internal/failsum"
 	"github.com/Tefouet/hugin-ci/internal/fingerprint"
 	"github.com/Tefouet/hugin-ci/internal/flaky"
 	"github.com/Tefouet/hugin-ci/internal/gitx"
@@ -222,6 +223,9 @@ func Act(ctx context.Context, e Env, file, event string) int {
 	if code != 0 || err != nil {
 		code = 1
 	}
+	if code != 0 {
+		writeFailure(out, h.failure("workflow", repo.Root))
+	}
 	h.finish(code)
 	return code
 }
@@ -344,7 +348,7 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 			h.event(c.ID, record.StatusCached, "")
 		}
 		fmt.Fprintln(out, i18n.T("hook.cached"))
-		sendNotification(e, cfg, m, false)
+		sendNotification(e, cfg, m, false, "")
 		h.finish(0)
 		return 0
 	}
@@ -433,7 +437,12 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 			h.markPassed(key)
 		}
 	}
-	sendNotification(e, cfg, m, code != 0)
+	var why failsum.Summary
+	if code != 0 {
+		why = h.failure(m.kind, repo.Root)
+		writeFailure(out, why)
+	}
+	sendNotification(e, cfg, m, code != 0, why.First())
 	h.finish(code)
 	return code
 }
@@ -506,13 +515,53 @@ func hasUncommittedChanges(ctx context.Context, repo gitx.Repo) bool {
 	return err == nil && len(out) > 0
 }
 
-// sendNotification notifies per the mode and cfg.Notify. Errors are ignored.
-func sendNotification(e Env, cfg config.Config, m mode, failed bool) {
+// notifyBodyMax is the longest notification body, in characters.
+const notifyBodyMax = 120
+
+// sendNotification notifies per the mode and cfg.Notify. A failed run's body
+// ends with first, the first line of why it failed, when there is one.
+// Errors are ignored.
+func sendNotification(e Env, cfg config.Config, m mode, failed bool, first string) {
 	if e.Notifier == nil {
 		return
 	}
 	if body, ok := m.notification(cfg, failed); ok {
+		if failed && first != "" {
+			body += i18n.T("notify.failure.suffix", first)
+		}
+		if r := []rune(body); len(r) > notifyBodyMax {
+			body = string(r[:notifyBodyMax])
+		}
 		_ = e.Notifier.Notify(i18n.T("notify.title"), body)
+	}
+}
+
+// failureLines is how many lines the failure block shows, all units together.
+const failureLines = 6
+
+// writeFailure prints why a run failed: the header, then the first lines of
+// the failed units in order. It prints nothing for an empty summary.
+func writeFailure(out io.Writer, s failsum.Summary) {
+	var lines []string
+	for _, u := range s.Units {
+		for _, l := range u.Lines {
+			if len(lines) == failureLines {
+				break
+			}
+			if u.Name == "" {
+				lines = append(lines, "  "+l.Text)
+			} else {
+				lines = append(lines, i18n.T("hook.failure.line", u.Name, l.Text))
+			}
+		}
+	}
+	if len(lines) == 0 {
+		return
+	}
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, i18n.T("hook.failure.head"))
+	for _, l := range lines {
+		fmt.Fprintln(out, l)
 	}
 }
 
@@ -643,6 +692,35 @@ func (h *history) markPassed(key string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	_ = h.store.MarkPassed(key) // a lost cache entry only costs a rerun
+}
+
+// failure summarises why the run failed, from its log and, for a workflow,
+// its steps file. The log is written unbuffered, so it is complete as of now.
+// Call it before finish; without a history the summary is empty.
+func (h *history) failure(kind, root string) failsum.Summary {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.store == nil || h.run == nil {
+		return failsum.Summary{}
+	}
+	var log io.Reader
+	if path, err := h.store.LogPath(h.run.ID); err == nil {
+		if f, err := os.Open(path); err == nil {
+			defer f.Close()
+			log = f
+		}
+	}
+	var steps *act.Steps
+	if kind == "workflow" {
+		if path, err := h.store.StepsPath(h.run.ID); err == nil {
+			if f, err := os.Open(path); err == nil {
+				defer f.Close()
+				st := act.ReadSteps(f)
+				steps = &st
+			}
+		}
+	}
+	return failsum.ForRun(kind, true, log, steps, root)
 }
 
 // finish records the exit code and closes the store.

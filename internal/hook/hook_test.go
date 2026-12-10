@@ -145,7 +145,7 @@ func TestPreCommitBlocksSecret(t *testing.T) {
 			if code := PreCommit(context.Background(), h.env); code != 1 {
 				t.Fatalf("code = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
 			}
-			if len(h.rec.Calls) != 1 || h.rec.Calls[0] != [2]string{"hugin-ci", tc.body} {
+			if len(h.rec.Calls) != 1 || h.rec.Calls[0][0] != "hugin-ci" || !strings.HasPrefix(h.rec.Calls[0][1], tc.body+" — Secrets (Gitleaks) — ") {
 				t.Errorf("notifications = %q", h.rec.Calls)
 			}
 			if !strings.Contains(h.stdout.String(), "✗ Secrets (Gitleaks)") {
@@ -472,11 +472,11 @@ func TestPushNotifyPolicy(t *testing.T) {
 		want      []string
 	}{
 		{"always pass", "notify: always\ncommands:\n  go: ['exit 0']\n", 0, []string{"Checks passed, push in progress"}},
-		{"always fail", "notify: always\ncommands:\n  go: ['exit 1']\n", 1, []string{"Checks failed, push blocked"}},
+		{"always fail", "notify: always\ncommands:\n  go: ['exit 1']\n", 1, []string{"Checks failed, push blocked — Go — exit 1 failed: exit status 1"}},
 		{"failures pass", "notify: failures\ncommands:\n  go: ['exit 0']\n", 0, nil},
-		{"failures fail", "notify: failures\ncommands:\n  go: ['exit 1']\n", 1, []string{"Checks failed, push blocked"}},
+		{"failures fail", "notify: failures\ncommands:\n  go: ['exit 1']\n", 1, []string{"Checks failed, push blocked — Go — exit 1 failed: exit status 1"}},
 		{"never fail", "notify: never\ncommands:\n  go: ['exit 1']\n", 1, nil},
-		{"fr fail", "lang: fr\ncommands:\n  go: ['exit 1']\n", 1, []string{"Contrôles en échec, push bloqué"}},
+		{"fr fail", "lang: fr\ncommands:\n  go: ['exit 1']\n", 1, []string{"Contrôles en échec, push bloqué — Go — exit 1 a échoué : exit status 1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.NewRepo(t)
@@ -675,7 +675,7 @@ func TestPrePushBlocksComplexity(t *testing.T) {
 	if !strings.Contains(h.stdout.String(), "✗ "+i18n.T("quality.title")) {
 		t.Errorf("summary lacks the failed gate line:\n%s", h.stdout)
 	}
-	want := [2]string{"hugin-ci", "Checks failed, push blocked"}
+	want := [2]string{"hugin-ci", "Checks failed, push blocked — Quality gate — 1 degradation"}
 	if len(h.rec.Calls) != 1 || h.rec.Calls[0] != want {
 		t.Errorf("notifications = %q", h.rec.Calls)
 	}

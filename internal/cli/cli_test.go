@@ -334,7 +334,7 @@ func TestHookPreCommitBlocksSecret(t *testing.T) {
 	if strings.Contains(r.stdout, fakeKey) {
 		t.Error("the secret must be redacted")
 	}
-	if len(rec.Calls) != 1 || rec.Calls[0][1] != "Secret detected, commit blocked" {
+	if len(rec.Calls) != 1 || !strings.HasPrefix(rec.Calls[0][1], "Secret detected, commit blocked — ") {
 		t.Errorf("notifications = %v", rec.Calls)
 	}
 	r = runCLI(t, "", "history")

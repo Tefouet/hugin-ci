@@ -1,0 +1,120 @@
+package hook
+
+import (
+	"context"
+	"runtime"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/Tefouet/hugin-ci/internal/testutil"
+)
+
+// failingNodeRepo is a repository whose node check fails with the given
+// shell command; the quality gate is off so only that check runs.
+func failingNodeRepo(t *testing.T, lang, nodeCmd string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("fake checks use a POSIX shell")
+	}
+	dir := testutil.NewRepo(t)
+	cfg := "lang: " + lang + "\ndisable: [quality]\ncommands:\n  node: ['" + nodeCmd + "']\n"
+	testutil.Commit(t, dir, map[string]string{"package.json": "{}\n", ".hugin-ci.yml": cfg})
+	return dir
+}
+
+// afterHeader returns the non-empty lines that follow the header line.
+func afterHeader(out, header string) []string {
+	_, rest, ok := strings.Cut(out, header)
+	if !ok {
+		return nil
+	}
+	var lines []string
+	for _, l := range strings.Split(rest, "\n") {
+		if strings.TrimSpace(l) != "" {
+			lines = append(lines, l)
+		}
+	}
+	return lines
+}
+
+func TestVerifyPrintsFailureBlock(t *testing.T) {
+	dir := failingNodeRepo(t, "fr", "echo × broken test; exit 1")
+	h := newHarness(t, dir)
+	if code := Verify(context.Background(), h.env); code != 1 {
+		t.Fatalf("code = %d\n%s\n%s", code, h.stdout, h.stderr)
+	}
+	out := h.stdout.String()
+	const head = "Pourquoi l’échec :"
+	lines := afterHeader(out, head)
+	// The check's own reason comes first, then what the tool printed.
+	if len(lines) != 2 || !strings.Contains(lines[1], "Node — × broken test") {
+		t.Fatalf("no failure block:\n%s", out)
+	}
+	if !strings.HasSuffix(strings.TrimRight(out, "\n"), lines[len(lines)-1]) {
+		t.Errorf("block is not at the end of the output:\n%s", out)
+	}
+}
+
+func TestVerifyPassedPrintsNoBlock(t *testing.T) {
+	dir := failingNodeRepo(t, "fr", "echo ok")
+	h := newHarness(t, dir)
+	if code := Verify(context.Background(), h.env); code != 0 {
+		t.Fatalf("code = %d\n%s\n%s", code, h.stdout, h.stderr)
+	}
+	if strings.Contains(h.stdout.String(), "Pourquoi l’échec") {
+		t.Errorf("block on a passing run:\n%s", h.stdout)
+	}
+}
+
+func TestFailureBlockMaxSixLines(t *testing.T) {
+	dir := testutil.NewRepo(t)
+	if runtime.GOOS == "windows" {
+		t.Skip("fake checks use a POSIX shell")
+	}
+	cmd := "echo × a1; echo × a2; echo × a3; echo × a4; exit 1"
+	cfg := "lang: fr\ndisable: [quality]\ncommands:\n  node: ['" + cmd + "']\n  go: ['" + cmd + "']\n  python: ['" + cmd + "']\n"
+	testutil.Commit(t, dir, map[string]string{
+		"package.json": "{}\n", "go.mod": "module ex/p\n", "pyproject.toml": "[tool.pytest.ini_options]\n",
+		".hugin-ci.yml": cfg,
+	})
+	h := newHarness(t, dir)
+	if code := Verify(context.Background(), h.env); code != 1 {
+		t.Fatalf("code = %d\n%s\n%s", code, h.stdout, h.stderr)
+	}
+	lines := afterHeader(h.stdout.String(), "Pourquoi l’échec :")
+	if len(lines) != 6 {
+		t.Errorf("block has %d lines, want 6:\n%s", len(lines), h.stdout)
+	}
+}
+
+func TestPushNotificationHasFirstLine(t *testing.T) {
+	const sha = "1111111111111111111111111111111111111111"
+	for _, tc := range []struct{ name, cmd, want string }{
+		// The first line of a failed check is its reason, not the tool's output.
+		{"short", "echo × broken test; exit 1", "Checks failed, push blocked — Node — echo × broken test; exit 1 failed: exit status 1"},
+		{"cut", "echo × " + strings.Repeat("é", 200) + "; exit 1", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := failingNodeRepo(t, "en", tc.cmd)
+			h := newHarness(t, dir)
+			h.env.Stdin = strings.NewReader(pushLine("main", sha, zeros))
+			if code := PrePush(context.Background(), h.env); code != 1 {
+				t.Fatalf("code = %d\n%s\n%s", code, h.stdout, h.stderr)
+			}
+			if len(h.rec.Calls) != 1 {
+				t.Fatalf("notifications = %q", h.rec.Calls)
+			}
+			body := h.rec.Calls[0][1]
+			if tc.want != "" && body != tc.want {
+				t.Errorf("body = %q, want %q", body, tc.want)
+			}
+			if n := utf8.RuneCountInString(body); n > 120 || !utf8.ValidString(body) {
+				t.Errorf("body has %d runes (valid=%v): %q", n, utf8.ValidString(body), body)
+			}
+			if tc.want == "" && utf8.RuneCountInString(body) != 120 {
+				t.Errorf("body not cut to 120 runes: %q", body)
+			}
+		})
+	}
+}
