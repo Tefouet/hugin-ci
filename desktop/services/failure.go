@@ -57,5 +57,26 @@ func runFailure(s *record.Store, r record.RunInfo, root string) failsum.Summary 
 			}
 		}
 	}
-	return failsum.ForRun(r.Kind, true, log, steps, root)
+	sum := failsum.ForRun(r.Kind, true, log, steps, root)
+	if root != "" {
+		keepExistingPaths(sum, root)
+	}
+	return sum
+}
+
+// keepExistingPaths clears the location of every line whose path is not a
+// file of the project: "registry.npmjs.org:443" reads like one, and a
+// Turborepo task prints paths relative to its package, not to root.
+func keepExistingPaths(sum failsum.Summary, root string) {
+	for _, u := range sum.Units {
+		for i := range u.Lines {
+			l := &u.Lines[i]
+			if l.Path == "" {
+				continue
+			}
+			if _, err := SourcePath(root, l.Path); err != nil {
+				l.Path, l.Line, l.Col = "", 0, 0
+			}
+		}
+	}
 }

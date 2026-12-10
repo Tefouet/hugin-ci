@@ -6,7 +6,7 @@ import { partialCount } from "./job-run";
 import { checks, status } from "./live";
 import { SelectedRun } from "./selected-run";
 import { historyRowState } from "./history-row";
-import { locateLine } from "./failure";
+import { locateLine, projectRoot } from "./failure";
 import { failureBlock } from "./failure-block";
 import { logWriter } from "./log";
 import { stepsPanel } from "./run-steps";
@@ -219,7 +219,7 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
     const showFailure = async (row: RunRow) => {
       const [summary, projects] = await Promise.all([App.Failure(id), App.Projects().catch(() => [])]);
       if (selectedID !== id) return;
-      const root = projects.find(item => item.Name === row.Project)?.Root;
+      const root = projectRoot(projects, row.Project);
       const block = failureBlock(summary, {
         root,
         onLine: (unit, line) => {

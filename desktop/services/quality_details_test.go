@@ -233,8 +233,14 @@ func TestSourcePath(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "src", "a.go"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := SourcePath(root, "src/a.go"); err != nil || got != filepath.Join(root, "src", "a.go") {
-		t.Fatalf("path %q, %v", got, err)
+	// The resolved path is returned, the one that was checked (temp
+	// directories are behind a symlink on macOS).
+	want, err := filepath.EvalSymlinks(filepath.Join(root, "src", "a.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := SourcePath(root, "src/a.go"); err != nil || got != want {
+		t.Fatalf("path %q, %v, want %q", got, err, want)
 	}
 	for _, file := range []string{"", "../a.go", "/etc/hosts", "src", "src/missing.go"} {
 		if _, err := SourcePath(root, file); err == nil {
@@ -262,9 +268,13 @@ func TestSourcePathRefusesSymlinkOutside(t *testing.T) {
 	if got, err := SourcePath(root, "link"); err == nil {
 		t.Fatalf("followed a link out of the root: %q", got)
 	}
+	want, err := filepath.EvalSymlinks(filepath.Join(root, "real.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, file := range []string{"real.go", "inside"} {
-		if _, err := SourcePath(root, file); err != nil {
-			t.Errorf("refused %q: %v", file, err)
+		if got, err := SourcePath(root, file); err != nil || got != want {
+			t.Errorf("SourcePath(%q) = %q, %v, want %q", file, got, err, want)
 		}
 	}
 }

@@ -6,6 +6,7 @@ import type { Issue, Job } from "../bindings/github.com/Tefouet/hugin-ci/interna
 import { commandRow } from "./copy";
 import { runnableEvents } from "./events";
 import { layoutBoxes } from "./graph";
+import { hasLines } from "./failure";
 import { failureBlock } from "./failure-block";
 import { exitText, launchLabel, t } from "./i18n";
 import { status } from "./live";
@@ -286,9 +287,9 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       card.append(el("h3", "", t("app.workflow.failedjobs")), list);
     }
     const why = failure && failureBlock(failure, { root: project?.Root, onLine: () => openRun?.(id) });
-    if (why) {
-      card.append(why);
-    } else if (state !== "running" && state !== "passed" && tail.length) {
+    if (why) card.append(why);
+    // The tail stays when the summary found no line: it is what is left to read.
+    if ((!why || !hasLines(failure)) && state !== "running" && state !== "passed" && tail.length) {
       const log = el("pre", "log log-tail");
       log.tabIndex = 0;
       log.setAttribute("aria-label", t("app.workflow.logtail"));

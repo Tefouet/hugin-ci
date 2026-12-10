@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { locateLine, summaryText } from "../src/failure.ts";
+import { hasLines, locateLine, projectRoot, summaryText } from "../src/failure.ts";
 
 // Without translations loaded the key stands in for the text.
 const none = "app.failure.none";
@@ -24,4 +24,20 @@ test("summaryText gives one unit — line per line", () => {
   const step = { Kind: "step", Name: "Setup pnpm", Job: "api-integration", Caller: "", Variant: "", StepIndex: 2, Lines: [line("boom")] };
   const run = { Kind: "run", Name: "", Job: "", Caller: "", Variant: "", StepIndex: -1, Lines: [line("exit 1")] };
   assert.equal(summaryText({ Units: [step, run] }), "api-integration · Setup pnpm — boom\nexit 1");
+});
+
+test("projectRoot finds the root only when one project has the name", () => {
+  const projects = [{ Name: "app", Root: "/a/app" }, { Name: "web", Root: "/a/web" }, { Name: "web", Root: "/b/web" }];
+  assert.equal(projectRoot(projects, "app"), "/a/app");
+  assert.equal(projectRoot(projects, "web"), undefined);
+  assert.equal(projectRoot(projects, "api"), undefined);
+  assert.equal(projectRoot([], "app"), undefined);
+});
+
+test("hasLines tells whether any unit has a line", () => {
+  const unit = Lines => ({ Kind: "step", Name: "s", Job: "j", Caller: "", Variant: "", StepIndex: 0, Lines });
+  assert.equal(hasLines(undefined), false);
+  assert.equal(hasLines({ Units: [] }), false);
+  assert.equal(hasLines({ Units: [unit([]), unit(null)] }), false);
+  assert.equal(hasLines({ Units: [unit([]), unit([{ Text: "x", LogLine: 0, Path: "", Line: 0, Col: 0 }])] }), true);
 });

@@ -33,6 +33,18 @@ export function unitTitle(unit: Pick<Unit, "Kind" | "Name" | "Job">): string {
   return unit.Kind === "step" && unit.Job ? `${unit.Job} · ${unit.Name}` : unit.Name;
 }
 
+// Whether any unit of the summary has a line to show.
+export function hasLines(s: Summary | undefined): boolean {
+  return (s?.Units ?? []).some(unit => (unit.Lines?.length ?? 0) > 0);
+}
+
+// The root of the project a history row names, by its base name: only when
+// exactly one known project has that name, as the summary itself resolves it.
+export function projectRoot(projects: { Name: string; Root: string }[], name: string): string | undefined {
+  const match = projects.filter(item => item.Name === name);
+  return match.length === 1 ? match[0].Root : undefined;
+}
+
 // The text "Copy" puts on the clipboard: one `unit — line` per line.
 // `translate` turns the key of the "no line" message into text; the bare key by default.
 export function summaryText(s: Summary, translate: (key: string) => string = key => key): string {

@@ -44,6 +44,42 @@ func TestHistoryFailureVerify(t *testing.T) {
 	}
 }
 
+func TestHistoryFailureKeepsOnlyExistingPaths(t *testing.T) {
+	i18n.Init("en")
+	dir, root := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "src"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "src", "a.ts"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	run := begin(t, openWriter(t, dir), record.Meta{Project: "app", Kind: "verify", Source: "app"})
+	log := "── Node\n× src/a.ts:3:1 broken\n× connect registry.npmjs.org:443 refused\n× src/gone.ts:9:2 broken\n✗ failed (1s)\n"
+	if _, err := run.Output().Write([]byte(log)); err != nil {
+		t.Fatal(err)
+	}
+	finish(t, run, 1)
+	h := NewHistory(dir, record.PIDAlive)
+	s, err := h.Failure(run.ID, root)
+	if err != nil || len(s.Units) != 1 || len(s.Units[0].Lines) != 3 {
+		t.Fatalf("summary %+v, %v", s, err)
+	}
+	lines := s.Units[0].Lines
+	if lines[0].Path != "src/a.ts" || lines[0].Line != 3 || lines[0].Col != 1 {
+		t.Errorf("existing file dropped: %+v", lines[0])
+	}
+	for _, l := range lines[1:] {
+		if l.Path != "" || l.Line != 0 || l.Col != 0 {
+			t.Errorf("path that is no project file kept: %+v", l)
+		}
+	}
+	// Without a root nothing can be checked: the paths stay as read.
+	s, err = h.Failure(run.ID, "")
+	if err != nil || s.Units[0].Lines[1].Path != "registry.npmjs.org" {
+		t.Errorf("without root: %+v, %v", s, err)
+	}
+}
+
 func TestHistoryFailurePassed(t *testing.T) {
 	dir := t.TempDir()
 	id := finishedRun(t, dir, 0, true)

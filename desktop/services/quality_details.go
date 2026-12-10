@@ -358,19 +358,19 @@ func InstallTool(ctx context.Context, tool, root string, env []string) error {
 }
 
 // SourcePath returns the absolute path of file, a project-relative path a
-// scan reported. It refuses a path that leaves root or is not a regular file.
+// scan reported, with links resolved: it is the path that was checked, so a
+// link changed afterwards cannot redirect it. It refuses a path that leaves root or is not a regular file.
 func SourcePath(root, file string) (string, error) {
 	local := filepath.FromSlash(file)
 	if file == "" || !filepath.IsLocal(local) {
 		return "", errors.New(i18n.T("app.err.source", file))
 	}
-	path := filepath.Join(root, local)
 	// A link inside the project must not lead out of it.
 	realRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return "", errors.New(i18n.T("app.err.source", file))
 	}
-	real, err := filepath.EvalSymlinks(path)
+	real, err := filepath.EvalSymlinks(filepath.Join(root, local))
 	if err != nil {
 		return "", errors.New(i18n.T("app.err.source", file))
 	}
@@ -381,5 +381,5 @@ func SourcePath(root, file string) (string, error) {
 	if err != nil || !info.Mode().IsRegular() {
 		return "", errors.New(i18n.T("app.err.source", file))
 	}
-	return path, nil
+	return real, nil
 }
