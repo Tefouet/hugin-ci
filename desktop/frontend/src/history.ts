@@ -5,6 +5,8 @@ import { t } from "./i18n";
 import { checks, status } from "./live";
 import { SelectedRun } from "./selected-run";
 import { historyRowState } from "./history-row";
+import { locateLine } from "./failure";
+import { failureBlock } from "./failure-block";
 import { logWriter } from "./log";
 import { stepsPanel } from "./run-steps";
 import { button, clock, duration, el, empty, errorText, iconButton, notice, pageHead, segmented, toast } from "./ui";
@@ -188,7 +190,42 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
     }, "quiet log-toggle");
     logToggle.hidden = true;
     const stepsSlot = el("div");
-    pane.replaceChildren(header, stepsSlot, logToggle, logBlock, detailError);
+    const failureSlot = el("div");
+    let failureAsked = false;
+    // Unfolds the log and selects the line the summary points at.
+    const showLogLine = (number: number) => {
+      logBlock.hidden = false;
+      logToggle.textContent = t("app.steps.hidelog");
+      const chunks = Array.from(log.childNodes, node => node.textContent ?? "");
+      const at = number > 0 ? locateLine(chunks, number) : undefined;
+      const node = at && log.childNodes[at.chunk];
+      const text = node && (node.nodeType === Node.TEXT_NODE ? node : node.firstChild);
+      if (!at || !text) return;
+      const end = chunks[at.chunk].indexOf("\n", at.offset);
+      const range = document.createRange();
+      range.setStart(text, at.offset);
+      range.setEnd(text, end < 0 ? chunks[at.chunk].length : end);
+      const rect = range.getBoundingClientRect();
+      log.scrollTop += rect.top - log.getBoundingClientRect().top - log.clientHeight / 3;
+      log.focus({ preventScroll: true });
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    };
+    const showFailure = async (row: RunRow) => {
+      const [summary, projects] = await Promise.all([App.Failure(id), App.Projects()]);
+      if (selectedID !== id) return;
+      const root = projects.find(item => item.Name === row.Project)?.Root;
+      const block = failureBlock(summary, {
+        root,
+        onLine: (unit, line) => {
+          if (unit.Kind === "step" && steps) steps.focus(unit);
+          else showLogLine(line.LogLine);
+        },
+      });
+      failureSlot.replaceChildren(...(block ? [block] : []));
+    };
+    pane.replaceChildren(header, failureSlot, stepsSlot, logToggle, logBlock, detailError);
     selected = new SelectedRun({
       detail: () => App.Detail(id),
       log: offset => App.Log(id, offset),
@@ -199,6 +236,13 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
         };
         header.replaceChildren(detailHeader(detail, rerunButton(detail.Row, fail), exportButton(detail.Row, fail)));
         detailError.textContent = "";
+        // Once per selection, as soon as the run is known to have failed.
+        if (detail.Row.State === "failed" && !failureAsked) {
+          failureAsked = true;
+          void showFailure(detail.Row).catch(error => {
+            if (selectedID === id) detailError.textContent = errorText(error);
+          });
+        }
         if (detail.Row.Kind !== "workflow" || selectedID !== id) return;
         stepsActive = detail.Row.State === "running";
         if (!steps) {

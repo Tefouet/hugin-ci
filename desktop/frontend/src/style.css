@@ -422,6 +422,18 @@ button.run-head:focus-visible { outline-offset: -2px; }
 .workflow-run-jobs li + li { border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
 .log-tail { max-height: 15em; margin: 0; }
 
+/* Why a run failed: the failed units with their error lines. */
+.failure-block { margin: 14px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.failure-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.failure-head h3 { margin: 0; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.failure-unit { margin-top: 10px; }
+.failure-name { display: block; margin-bottom: 4px; }
+.failure-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.failure-lines li { display: flex; align-items: baseline; gap: 8px; }
+.failure-line { flex: 1; min-width: 0; border: 0; background: transparent; padding: 3px 6px; text-align: start; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; color: var(--failed); overflow-wrap: anywhere; }
+.failure-line:hover { background: var(--tint); }
+.failure-open { flex: none; }
+
 /* Step-by-step view of a workflow run: jobs on the left, steps on the right. */
 .run-steps { container-type: inline-size; display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr); gap: 14px; margin: 14px 0 10px; align-items: start; }
 .run-jobs { display: grid; gap: 2px; position: sticky; top: 0; }

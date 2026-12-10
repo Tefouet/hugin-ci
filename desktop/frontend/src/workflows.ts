@@ -1,10 +1,12 @@
 import * as App from "../bindings/github.com/Tefouet/hugin-ci/desktop/app";
 import type { ProjectView } from "../bindings/github.com/Tefouet/hugin-ci/desktop/models";
 import type { FileView, LiveState } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
+import type { Summary } from "../bindings/github.com/Tefouet/hugin-ci/internal/failsum/models";
 import type { Issue, Job } from "../bindings/github.com/Tefouet/hugin-ci/internal/workflows/models";
 import { commandRow } from "./copy";
 import { runnableEvents } from "./events";
 import { layoutBoxes } from "./graph";
+import { failureBlock } from "./failure-block";
 import { exitText, launchLabel, t } from "./i18n";
 import { status } from "./live";
 import { logWriter } from "./log";
@@ -232,7 +234,9 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       const started = matched?.Started ?? detail?.Row.Started ?? "";
       const tail = id && state !== "running" ? await App.LogTail(id) : [];
       if (version !== matchVersion) return;
-      showRun(id, state, started, checks, tail);
+      const failure = id && state === "failed" ? await App.Failure(id).catch(() => undefined) : undefined;
+      if (version !== matchVersion) return;
+      showRun(id, state, started, checks, tail, failure);
       const states = new Map(checks.map(check => [check.ID, check.Status]));
       slots.forEach((slot, key) => {
         const state = states.get(key);
@@ -244,7 +248,8 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
   }
 
   // The last run of this file: its result, which jobs went wrong and the end of its log.
-  function showRun(id: string, state: string, started: string, checks: { ID: string; Status: string }[], tail: string[]) {
+  function showRun(id: string, state: string, started: string, checks: { ID: string; Status: string }[], tail: string[],
+    failure?: Summary) {
     runSlot.replaceChildren();
     if (!id) return;
     const card = el("section", "card workflow-run");
@@ -264,7 +269,10 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       }
       card.append(el("h3", "", t("app.workflow.failedjobs")), list);
     }
-    if (state !== "running" && state !== "passed" && tail.length) {
+    const why = failure && failureBlock(failure, { root: project?.Root, onLine: () => openRun?.(id) });
+    if (why) {
+      card.append(why);
+    } else if (state !== "running" && state !== "passed" && tail.length) {
       const log = el("pre", "log log-tail");
       log.tabIndex = 0;
       log.setAttribute("aria-label", t("app.workflow.logtail"));

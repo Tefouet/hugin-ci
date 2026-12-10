@@ -11,6 +11,8 @@ import {
 
 const ansi = /\x1b\[[0-?]*[ -/]*[@-~]/g;
 
+export interface FocusTarget { Job: string; Caller: string; Variant: string; StepIndex: number }
+
 interface StepNode {
   row: HTMLElement;
   head: HTMLButtonElement;
@@ -57,6 +59,7 @@ export function stepsPanel(runID: string, onSteps: (present: boolean) => void) {
   let reading: Promise<void> | undefined;
   let again = false;
   let present: boolean | undefined;
+  let wanted: FocusTarget | undefined;
 
   function current(): { job: StepJob; variant: StepVariant } | undefined {
     for (const job of jobs) {
@@ -176,6 +179,30 @@ export function stepsPanel(runID: string, onSteps: (present: boolean) => void) {
     renderSteps();
   }
 
+  // Selects the wanted variant and unfolds the wanted step. Without recorded
+  // steps yet, the target waits for the next read.
+  function applyFocus() {
+    const target = wanted;
+    if (!target || !jobs.length) return;
+    wanted = undefined;
+    for (const job of jobs) {
+      if (job.ID !== target.Job || (job.Caller ?? "") !== target.Caller) continue;
+      const variant = (job.Variants ?? []).find(item => item.Name === target.Variant);
+      if (!variant) continue;
+      selected = variantKey(job, variant);
+      const step = (variant.Steps ?? [])[target.StepIndex];
+      render();
+      if (!step) return;
+      const key = stepKey(step, target.StepIndex);
+      if (!folding.isOpen(selected, key, defaultOpen(variant.Steps ?? [], active))) {
+        folding.toggle(selected, key, defaultOpen(variant.Steps ?? [], active));
+        render();
+      }
+      nodes.get(key)?.row.scrollIntoView({ block: "nearest" });
+      return;
+    }
+  }
+
   async function read() {
     do {
       again = false;
@@ -192,6 +219,7 @@ export function stepsPanel(runID: string, onSteps: (present: boolean) => void) {
       truncated = view.Steps.Truncated;
       note.textContent = truncated ? t("app.steps.truncated") : "";
       render();
+      applyFocus();
     } while (again && !closed);
   }
 
@@ -209,6 +237,10 @@ export function stepsPanel(runID: string, onSteps: (present: boolean) => void) {
       }
       reading = read().finally(() => { reading = undefined; });
       return reading;
+    },
+    focus(target: FocusTarget) {
+      wanted = target;
+      applyFocus();
     },
     close() { closed = true; },
   };
