@@ -854,5 +854,16 @@
   "app.workflow.alsoruns": "Exécute aussi : %s",
   "app.workflow.rerunjob": "Relancer ce job",
   "app.history.partial": "%d jobs sur %d exécutés",
-  "app.launch.job": "%s · job %s"
+  "app.launch.job": "%s · job %s",
+  "ui.short": "Ouvrir l’interface interactive",
+  "ui.err.notty": "hugin-ci ui a besoin d’un terminal",
+  "ui.tab.home": "Accueil",
+  "ui.tab.verify": "Vérifier",
+  "ui.tab.workflows": "Workflows",
+  "ui.tab.history": "Historique",
+  "ui.tab.live": "En direct",
+  "ui.help.title": "Raccourcis",
+  "ui.help.body": "←/→, Tab, Maj+Tab, 1–5     changer d’onglet\n↑/↓, k/j                   choisir\nEntrée                     lancer ou ouvrir\nÉchap                      retour\na                          animation oui/non\n?                          cette aide\nq, Ctrl+C                  quitter",
+  "ui.footer.keys": "←→ onglets · ? aide · q quitter",
+  "ui.soon": "Bientôt"
 }

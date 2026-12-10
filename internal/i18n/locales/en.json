@@ -854,5 +854,16 @@
   "app.workflow.alsoruns": "Also runs: %s",
   "app.workflow.rerunjob": "Run this job again",
   "app.history.partial": "%d of %d jobs run",
-  "app.launch.job": "%s · job %s"
+  "app.launch.job": "%s · job %s",
+  "ui.short": "Open the interactive screen",
+  "ui.err.notty": "hugin-ci ui needs a terminal",
+  "ui.tab.home": "Home",
+  "ui.tab.verify": "Verify",
+  "ui.tab.workflows": "Workflows",
+  "ui.tab.history": "History",
+  "ui.tab.live": "Live",
+  "ui.help.title": "Keys",
+  "ui.help.body": "←/→, Tab, Shift+Tab, 1–5   change tab\n↑/↓, k/j                   choose\nEnter                      run or open\nEsc                        back\na                          animation on/off\n?                          this help\nq, Ctrl+C                  quit",
+  "ui.footer.keys": "←→ tabs · ? help · q quit",
+  "ui.soon": "Coming soon"
 }
