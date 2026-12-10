@@ -91,7 +91,12 @@ func (w Workflow) selectedJobs() []workflows.Job {
 		}
 		want[id] = true
 		for _, need := range job.Needs {
-			visit(need)
+			// workflows.Layout lowercases needs; match the same way.
+			for _, other := range w.Jobs {
+				if strings.EqualFold(other.ID, need) {
+					visit(other.ID)
+				}
+			}
 		}
 	}
 	visit(w.Job)

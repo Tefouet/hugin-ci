@@ -15,7 +15,8 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 )
 
-// State is passed, failed or skipped (HUGIN_CI_SKIP=1) for a finished
+// State is passed, failed or skipped (HUGIN_CI_SKIP=1 only: a job left out
+// by act --job has a skipped event but does not skip the run) for a finished
 // run, and running or interrupted for an unfinished one, depending on its PID.
 func (ri RunInfo) State(alive func(int) bool) string {
 	switch {

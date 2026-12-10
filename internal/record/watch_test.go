@@ -93,7 +93,7 @@ func TestOpenReadOnlyNoWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Event("go", StatusSkipped, "")
+	r.Event("", StatusSkipped, "")
 	if err := r.Finish(0); err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,11 @@ func insertWatchRun(t *testing.T, s *Store, id, project string, started, ended t
 
 func insertWatchEvent(t *testing.T, s *Store, id string, at time.Time, status Status) {
 	t.Helper()
-	if _, err := s.db.Exec("INSERT INTO events(run_id,at,check_id,status,reason) VALUES(?,?,?,?,?)", id, unix(at), "go", status, "detail"); err != nil {
+	check := "go"
+	if status == StatusSkipped {
+		check = "" // the bypass event has no check ID
+	}
+	if _, err := s.db.Exec("INSERT INTO events(run_id,at,check_id,status,reason) VALUES(?,?,?,?,?)", id, unix(at), check, status, "detail"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -326,5 +330,26 @@ func TestLastEventSeqBefore(t *testing.T) {
 	}
 	if got, err := s.LastEventSeqBefore(start); err != nil || got != 31 {
 		t.Fatalf("cursor = %d, %v; want 31", got, err)
+	}
+}
+
+func TestJobSkippedEventDoesNotSkipRun(t *testing.T) {
+	s := openStore(t)
+	r, err := s.Begin(Meta{Project: "demo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Event("build", StatusPlanned, "")
+	r.Event("lint", StatusSkipped, "Not selected (--job build)")
+	r.Event("build", StatusPassed, "")
+	if err := r.Finish(0); err != nil {
+		t.Fatal(err)
+	}
+	runs, err := s.List(1)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("List = %+v, %v", runs, err)
+	}
+	if got := runs[0].State(func(int) bool { return false }); got != "passed" || runs[0].Skipped {
+		t.Fatalf("State = %q, Skipped = %v, want passed", got, runs[0].Skipped)
 	}
 }

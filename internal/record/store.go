@@ -31,7 +31,9 @@ const (
 	StatusCached  Status = "cached"
 	StatusSkipped Status = "skipped"
 	// StatusNotApplicable marks a check that did not apply (checks.Skipped).
-	// It is distinct from StatusSkipped, which marks a HUGIN_CI_SKIP bypass.
+	// It is distinct from StatusSkipped, which marks a HUGIN_CI_SKIP bypass
+	// (an event with no check ID) or a job left out by act --job (an event
+	// with the job's ID); only the bypass makes the run itself skipped.
 	StatusNotApplicable Status = "not_applicable"
 )
 
@@ -54,7 +56,7 @@ type RunInfo struct {
 	Started, Ended, LastActivity      time.Time
 	Code                              *int
 	PID                               int
-	Skipped                           bool // a skipped event was recorded (HUGIN_CI_SKIP=1)
+	Skipped                           bool // the run-level HUGIN_CI_SKIP=1 bypass event (no check ID) was recorded; skipped job events of act --job do not count
 }
 
 const schema = `
@@ -229,7 +231,7 @@ func (s *Store) prune(now time.Time) error {
 }
 
 const runColumns = `id,project,branch,kind,source,started,ended,code,pid,
-        EXISTS(SELECT 1 FROM events WHERE run_id=runs.id AND status='skipped')`
+        EXISTS(SELECT 1 FROM events WHERE run_id=runs.id AND status='skipped' AND check_id='')`
 
 // List returns the most recent runs, newest first.
 func (s *Store) List(limit int) ([]RunInfo, error) {

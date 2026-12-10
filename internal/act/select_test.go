@@ -14,7 +14,7 @@ import (
 func chain() workflows.File {
 	return workflows.File{Name: "ci.yml", Jobs: []workflows.Job{
 		{ID: "build"},
-		{ID: "test", Needs: []string{"build"}},
+		{ID: "test", Needs: []string{"Build"}},
 		{ID: "deploy", Needs: []string{"test"}},
 		{ID: "lint"},
 	}}
