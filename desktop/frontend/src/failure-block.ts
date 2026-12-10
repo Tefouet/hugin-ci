@@ -1,6 +1,6 @@
 import * as App from "../bindings/github.com/Tefouet/hugin-ci/desktop/app";
 import type { Line, Summary, Unit } from "../bindings/github.com/Tefouet/hugin-ci/internal/failsum/models";
-import { summaryText } from "./failure";
+import { summaryText, unitTitle } from "./failure";
 import { t } from "./i18n";
 import { button, el, errorText, toast } from "./ui";
 
@@ -19,7 +19,8 @@ export function failureBlock(s: Summary, opts: { root?: string; onLine: (unit: U
   block.append(head);
   for (const unit of units) {
     const group = el("div", "failure-unit");
-    if (unit.Name) group.append(el("strong", "failure-name", unit.Name));
+    const title = unitTitle(unit);
+    if (title) group.append(el("strong", "failure-name", title));
     const lines = unit.Lines ?? [];
     if (!lines.length) group.append(el("p", "meta", t("app.failure.none")));
     const list = el("ul", "failure-lines");

@@ -1,6 +1,6 @@
 // Pure rules of the failure summary, free of the DOM and the generated
 // bindings (types only), so node tests can import it.
-import type { Summary } from "../bindings/github.com/Tefouet/hugin-ci/internal/failsum/models";
+import type { Summary, Unit } from "../bindings/github.com/Tefouet/hugin-ci/internal/failsum/models";
 
 // Where 1-based `line` starts in the text nodes of a log <pre>, given the text
 // of each child node in order. A start at the end of a chunk belongs to the next one.
@@ -28,13 +28,19 @@ export function locateLine(chunks: string[], line: number): { chunk: number; off
   return chunk < chunks.length ? { chunk, offset } : undefined;
 }
 
+// A unit's title: a step reads "job · step", the others use their name (a run unit has none).
+export function unitTitle(unit: Pick<Unit, "Kind" | "Name" | "Job">): string {
+  return unit.Kind === "step" && unit.Job ? `${unit.Job} · ${unit.Name}` : unit.Name;
+}
+
 // The text "Copy" puts on the clipboard: one `unit — line` per line.
 // `translate` turns the key of the "no line" message into text; the bare key by default.
 export function summaryText(s: Summary, translate: (key: string) => string = key => key): string {
   const rows: string[] = [];
   for (const unit of s.Units ?? []) {
     const lines = unit.Lines?.length ? unit.Lines.map(line => line.Text) : [translate("app.failure.none")];
-    for (const text of lines) rows.push(unit.Name ? `${unit.Name} — ${text}` : text);
+    const title = unitTitle(unit);
+    for (const text of lines) rows.push(title ? `${title} — ${text}` : text);
   }
   return rows.join("\n");
 }

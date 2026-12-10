@@ -238,9 +238,12 @@ export function stepsPanel(runID: string, onSteps: (present: boolean) => void) {
       reading = read().finally(() => { reading = undefined; });
       return reading;
     },
-    focus(target: FocusTarget) {
+    // False when the run has no recorded steps to focus on.
+    focus(target: FocusTarget): boolean {
+      if (present === false) return false;
       wanted = target;
       applyFocus();
+      return true;
     },
     close() { closed = true; },
   };

@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { locateLine, summaryText } from "../src/failure.ts";
-import { initStrings } from "../src/i18n.ts";
 
-// Without a document, initStrings would fail; t falls back to the key when no strings are loaded.
+// Without translations loaded the key stands in for the text.
 const none = "app.failure.none";
 
 test("locateLine finds where a 1-based line starts across text nodes", () => {
@@ -22,4 +21,7 @@ test("summaryText gives one unit — line per line", () => {
   assert.equal(summaryText({ Units: [unit("Node", [line("× t")]), unit("Rust", [line("error[E0308]: x")])] }),
     "Node — × t\nRust — error[E0308]: x");
   assert.equal(summaryText({ Units: [unit("Node", [])] }), "Node — " + none);
+  const step = { Kind: "step", Name: "Setup pnpm", Job: "api-integration", Caller: "", Variant: "", StepIndex: 2, Lines: [line("boom")] };
+  const run = { Kind: "run", Name: "", Job: "", Caller: "", Variant: "", StepIndex: -1, Lines: [line("exit 1")] };
+  assert.equal(summaryText({ Units: [step, run] }), "api-integration · Setup pnpm — boom\nexit 1");
 });

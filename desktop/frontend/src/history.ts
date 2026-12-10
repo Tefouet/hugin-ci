@@ -213,14 +213,14 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
       selection?.addRange(range);
     };
     const showFailure = async (row: RunRow) => {
-      const [summary, projects] = await Promise.all([App.Failure(id), App.Projects()]);
+      const [summary, projects] = await Promise.all([App.Failure(id), App.Projects().catch(() => [])]);
       if (selectedID !== id) return;
       const root = projects.find(item => item.Name === row.Project)?.Root;
       const block = failureBlock(summary, {
         root,
         onLine: (unit, line) => {
-          if (unit.Kind === "step" && steps) steps.focus(unit);
-          else showLogLine(line.LogLine);
+          if (unit.Kind === "step" && steps?.focus(unit)) return;
+          showLogLine(line.LogLine);
         },
       });
       failureSlot.replaceChildren(...(block ? [block] : []));
