@@ -1,0 +1,6 @@
+── Workflows (Actionlint)
+.github/workflows/ci.yml:12:7: unexpected key "foo" for "job" section [syntax-check]
+.github/workflows/ci.yml:30:9: shellcheck reported issue in this script [shellcheck]
+✗ failed: 2 problems (0.4s)
+
+✗ Workflows (Actionlint) (0.4s)

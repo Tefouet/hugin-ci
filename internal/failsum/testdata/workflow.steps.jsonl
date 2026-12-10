@@ -1,0 +1,6 @@
+{"t":"2026-12-09T10:00:00+01:00","job":"api-integration","variant":"CI/api-integration","stage":"Set up","step":"Set up job","id":"--setup-job","result":"success"}
+{"t":"2026-12-09T10:00:01+01:00","job":"api-integration","variant":"CI/api-integration","stage":"Main","step":"Setup pnpm","id":"1","msg":"⭐ Run Main Setup pnpm"}
+{"t":"2026-12-09T10:00:02+01:00","job":"api-integration","variant":"CI/api-integration","stage":"Main","step":"Setup pnpm","id":"1","raw":true,"msg":"  ❗  ::error::Error: ENOTEMPTY: directory not empty, rmdir '/repo/node_modules/x'"}
+{"t":"2026-12-09T10:00:02+01:00","job":"api-integration","variant":"CI/api-integration","stage":"Main","step":"Setup pnpm","id":"1","result":"failure","msg":"  ❌  Failure - Main Setup pnpm"}
+{"t":"2026-12-09T10:00:03+01:00","job":"lint","variant":"CI/lint","stage":"Main","step":"Lint","id":"0","raw":true,"msg":"all good"}
+{"t":"2026-12-09T10:00:03+01:00","job":"lint","variant":"CI/lint","stage":"Main","step":"Lint","id":"0","result":"success","msg":"  ✅  Success - Main Lint"}

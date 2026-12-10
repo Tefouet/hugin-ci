@@ -1,0 +1,284 @@
+package failsum
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Tefouet/hugin-ci/internal/act"
+)
+
+func fixture(t testing.TB, name string) string {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func readSteps(t testing.TB, name string) *act.Steps {
+	t.Helper()
+	s := act.ReadSteps(strings.NewReader(fixture(t, name)))
+	return &s
+}
+
+// logLine is the 1-based number of the first log line containing substr.
+func logLine(t testing.TB, log, substr string) int {
+	t.Helper()
+	for i, l := range strings.Split(log, "\n") {
+		if strings.Contains(l, substr) {
+			return i + 1
+		}
+	}
+	t.Fatalf("%q not in log", substr)
+	return 0
+}
+
+func TestChecksVitest(t *testing.T) {
+	log := fixture(t, "checks-vitest.log")
+	sum := Checks(strings.NewReader(log), "/repo")
+	if len(sum.Units) != 1 {
+		t.Fatalf("units = %+v", sum.Units)
+	}
+	u := sum.Units[0]
+	if u.Kind != "check" || u.Name != "Node" || u.StepIndex != -1 {
+		t.Fatalf("unit = %+v", u)
+	}
+	wants := []string{"×", "FAIL", "AssertionError"}
+	if len(u.Lines) != len(wants) {
+		t.Fatalf("lines = %+v", u.Lines)
+	}
+	for i, w := range wants {
+		if !strings.Contains(u.Lines[i].Text, w) || u.Lines[i].LogLine != logLine(t, log, w) {
+			t.Errorf("line %d = %+v, want %q at %d", i, u.Lines[i], w, logLine(t, log, w))
+		}
+	}
+}
+
+func TestChecksIgnoresToolCrossLines(t *testing.T) {
+	sum := Checks(strings.NewReader(fixture(t, "checks-vitest.log")), "/repo")
+	for _, u := range sum.Units {
+		for _, l := range u.Lines {
+			if strings.Contains(l.Text, "secrets") {
+				t.Errorf("cross line kept: %+v", l)
+			}
+		}
+	}
+	// The cross line sits before the status line: the section must still be
+	// closed by that status line, not by the cross line.
+	if len(sum.Units) != 1 || sum.Units[0].Name != "Node" {
+		t.Fatalf("units = %+v", sum.Units)
+	}
+}
+
+func TestChecksSkipsWriteSummaryBlock(t *testing.T) {
+	sum := Checks(strings.NewReader(fixture(t, "checks-vitest.log")), "/repo")
+	for _, u := range sum.Units {
+		if u.Name == "Workflows (Actionlint)" {
+			t.Errorf("passed section reported: %+v", u)
+		}
+	}
+	if len(sum.Units) != 1 {
+		t.Errorf("units = %+v", sum.Units)
+	}
+	// An unfinished section must not swallow the summary block either.
+	open := "── Node\n× boom\n\n✗ Node (1s)\n"
+	got := Checks(strings.NewReader(open), "/repo")
+	for _, u := range got.Units {
+		for _, l := range u.Lines {
+			if strings.Contains(l.Text, "Node (1s)") {
+				t.Errorf("summary line kept: %+v", l)
+			}
+		}
+	}
+}
+
+func TestChecksReasonFirst(t *testing.T) {
+	sum := Checks(strings.NewReader(fixture(t, "checks-actionlint-en.log")), "/repo")
+	if len(sum.Units) != 1 {
+		t.Fatalf("units = %+v", sum.Units)
+	}
+	lines := sum.Units[0].Lines
+	if len(lines) != 3 || lines[0].Text != "2 problems" {
+		t.Fatalf("lines = %+v", lines)
+	}
+	for _, l := range lines[1:] {
+		if l.Path != ".github/workflows/ci.yml" || l.Line == 0 {
+			t.Errorf("line = %+v", l)
+		}
+	}
+	if lines[1].Line != 12 || lines[1].Col != 7 {
+		t.Errorf("location = %+v", lines[1])
+	}
+}
+
+func TestWorkflowFailedStep(t *testing.T) {
+	steps := readSteps(t, "workflow.steps.jsonl")
+	sum := Workflow(strings.NewReader(fixture(t, "workflow.log")), steps, "/repo")
+	if len(sum.Units) != 1 {
+		t.Fatalf("units = %+v", sum.Units)
+	}
+	u := sum.Units[0]
+	if u.Kind != "step" || u.Job != "api-integration" || u.Name != "Setup pnpm" || u.Variant != "CI/api-integration" {
+		t.Fatalf("unit = %+v", u)
+	}
+	want := -1
+	for i, s := range steps.Jobs[0].Variants[0].Steps {
+		if s.Name == "Setup pnpm" {
+			want = i
+		}
+	}
+	if u.StepIndex != want || want < 0 {
+		t.Errorf("StepIndex = %d, want %d", u.StepIndex, want)
+	}
+	if len(u.Lines) != 1 || !strings.Contains(u.Lines[0].Text, "::error::Error: ENOTEMPTY") || u.Lines[0].LogLine != 0 {
+		t.Errorf("lines = %+v", u.Lines)
+	}
+}
+
+func TestWorkflowStopped(t *testing.T) {
+	sum := Workflow(strings.NewReader(fixture(t, "workflow-stopped.log")), nil, "/repo")
+	if len(sum.Units) != 1 || sum.Units[0].Kind != "run" {
+		t.Fatalf("units = %+v", sum.Units)
+	}
+	lines := sum.Units[0].Lines
+	if len(lines) != 1 || !strings.HasPrefix(lines[0].Text, "✗ act s") || !strings.Contains(lines[0].Text, "Could not find any stages to run") || lines[0].LogLine != 1 {
+		t.Errorf("lines = %+v", lines)
+	}
+}
+
+func TestWorkflowWithoutSteps(t *testing.T) {
+	log := fixture(t, "workflow.log")
+	sum := Workflow(strings.NewReader(log), nil, "/repo")
+	if len(sum.Units) != 1 {
+		t.Fatalf("units = %+v", sum.Units)
+	}
+	u := sum.Units[0]
+	if u.Kind != "job" || u.Name != "api-integration" || u.Job != "api-integration" || u.StepIndex != -1 {
+		t.Fatalf("unit = %+v", u)
+	}
+	if len(u.Lines) != 1 || u.Lines[0].LogLine != logLine(t, log, "::error::") {
+		t.Errorf("lines = %+v", u.Lines)
+	}
+}
+
+func TestWorkflowJobWithoutFailedStepFromLog(t *testing.T) {
+	// The steps file knows the job but no step failed: the log still names it.
+	steps := readSteps(t, "workflow.steps.jsonl")
+	steps.Jobs[0].Variants[0].Steps[1].Result = "success"
+	sum := Workflow(strings.NewReader(fixture(t, "workflow.log")), steps, "/repo")
+	if len(sum.Units) != 1 || sum.Units[0].Kind != "job" {
+		t.Fatalf("units = %+v", sum.Units)
+	}
+}
+
+func TestForRunPassed(t *testing.T) {
+	log := fixture(t, "checks-vitest.log")
+	if got := ForRun("verify", false, strings.NewReader(log), nil, "/repo"); len(got.Units) != 0 {
+		t.Errorf("units = %+v", got.Units)
+	}
+	if got := ForRun("other", true, strings.NewReader(log), nil, "/repo"); len(got.Units) != 0 {
+		t.Errorf("units = %+v", got.Units)
+	}
+	for _, kind := range []string{"verify", "pre-commit", "pre-push"} {
+		if got := ForRun(kind, true, strings.NewReader(log), nil, "/repo"); len(got.Units) != 1 {
+			t.Errorf("%s: units = %+v", kind, got.Units)
+		}
+	}
+	got := ForRun("workflow", true, strings.NewReader(fixture(t, "workflow.log")), readSteps(t, "workflow.steps.jsonl"), "/repo")
+	if len(got.Units) != 1 || got.Units[0].Kind != "step" {
+		t.Errorf("workflow units = %+v", got.Units)
+	}
+}
+
+func TestLimits(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i < 7; i++ {
+		fmt.Fprintf(&b, "── Check %d\n× problem %d\n✗ failed (1s)\n\n", i, i)
+	}
+	sum := Checks(strings.NewReader(b.String()), "/repo")
+	if len(sum.Units) != 5 {
+		t.Errorf("units = %d, want 5", len(sum.Units))
+	}
+}
+
+func TestFirst(t *testing.T) {
+	sum := Checks(strings.NewReader(fixture(t, "checks-vitest.log")), "/repo")
+	if got := sum.First(); !strings.HasPrefix(got, "Node — ") || len(got) <= len("Node — ") {
+		t.Errorf("First = %q", got)
+	}
+	if got := (Summary{}).First(); got != "" {
+		t.Errorf("empty First = %q", got)
+	}
+	if got := (Summary{Units: []Unit{{Name: "x"}}}).First(); got != "" {
+		t.Errorf("First without lines = %q", got)
+	}
+}
+
+// largeRun is a ~1 MiB log with failing sections and jobs, and a ~1.1 MB steps file.
+func largeRun(t testing.TB) (log, stepsFile string) {
+	var b strings.Builder
+	for i := 0; b.Len() < 1<<20; i++ {
+		switch i % 5 {
+		case 0:
+			fmt.Fprintf(&b, "── Check %d\n", i)
+		case 1:
+			fmt.Fprintf(&b, "@app/pkg:test: ok src/file%d.test.ts took 12ms\n", i)
+		case 2:
+			fmt.Fprintf(&b, "@app/pkg:test:  × case %d : expected true\n", i)
+		case 3:
+			fmt.Fprintf(&b, "[job%d] some output that is not interesting at all %d\n", i%7, i)
+		case 4:
+			fmt.Fprintf(&b, "✗ failed (%ds)\n\n", i)
+		}
+	}
+	var s strings.Builder
+	for i := 0; s.Len() < 1_100_000; i++ {
+		fmt.Fprintf(&s, `{"job":"build","variant":"CI/build","stage":"Main","step":"Test","id":"1","raw":true,"msg":"line %d AssertionError: expected %d"}`+"\n", i, i)
+	}
+	s.WriteString(`{"job":"build","variant":"CI/build","stage":"Main","step":"Test","id":"1","result":"failure","msg":"Failure"}` + "\n")
+	return b.String(), s.String()
+}
+
+// TestLargeRunUnder200ms is a timing assertion: run it with -short on a
+// loaded machine or under -race (about 20x slower), where it is skipped.
+func TestLargeRunUnder200ms(t *testing.T) {
+	if testing.Short() {
+		t.Skip("timing assertion skipped with -short")
+	}
+	log, stepsFile := largeRun(t)
+	const budget = 200 * time.Millisecond
+
+	start := time.Now()
+	steps := act.ReadSteps(strings.NewReader(stepsFile))
+	wf := ForRun("workflow", true, strings.NewReader(log), &steps, "/repo")
+	d := time.Since(start)
+	if len(wf.Units) == 0 {
+		t.Fatal("no unit")
+	}
+	if d > budget {
+		t.Errorf("workflow took %v, budget %v", d, budget)
+	}
+
+	start = time.Now()
+	ck := ForRun("verify", true, strings.NewReader(log), nil, "/repo")
+	d = time.Since(start)
+	if len(ck.Units) != 5 {
+		t.Errorf("units = %d", len(ck.Units))
+	}
+	if d > budget {
+		t.Errorf("checks took %v, budget %v", d, budget)
+	}
+}
+
+func BenchmarkLargeRun(b *testing.B) {
+	log, stepsFile := largeRun(b)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		steps := act.ReadSteps(strings.NewReader(stepsFile))
+		ForRun("workflow", true, strings.NewReader(log), &steps, "/repo")
+	}
+}

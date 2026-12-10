@@ -92,9 +92,14 @@ func locate(text, root string) (path string, line, col int) {
 type lineSet struct {
 	seen         map[string]bool
 	strong, weak []string
+	// strongAt and weakAt hold, per kept line, the 1-based log line it came from.
+	strongAt, weakAt []int
 }
 
-func (s *lineSet) add(text string, strength int) {
+func (s *lineSet) add(text string, strength int) { s.addAt(text, strength, 0) }
+
+// addAt is add for a line read at log line at (0 when it has no log line).
+func (s *lineSet) addAt(text string, strength, at int) {
 	if strength == strengthNone {
 		return
 	}
@@ -108,8 +113,10 @@ func (s *lineSet) add(text string, strength int) {
 	switch {
 	case strength >= strengthStrong && len(s.strong) < maxStrong:
 		s.strong = append(s.strong, text)
+		s.strongAt = append(s.strongAt, at)
 	case strength == strengthWeak && len(s.weak) < maxWeak:
 		s.weak = append(s.weak, text)
+		s.weakAt = append(s.weakAt, at)
 	default:
 		return
 	}
@@ -124,4 +131,12 @@ func (s *lineSet) lines() []string {
 		return s.strong
 	}
 	return s.weak
+}
+
+// positions returns, for each text lines() returns, its log line.
+func (s *lineSet) positions() []int {
+	if len(s.strong) > 0 {
+		return s.strongAt
+	}
+	return s.weakAt
 }

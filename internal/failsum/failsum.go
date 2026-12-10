@@ -1,0 +1,354 @@
+package failsum
+
+import (
+	"bufio"
+	"io"
+	"regexp"
+	"strings"
+
+	"github.com/Tefouet/hugin-ci/internal/act"
+	"github.com/Tefouet/hugin-ci/internal/i18n"
+)
+
+// maxUnits bounds the units of a summary: a run that fails everywhere is
+// better served by its log than by a long list.
+const maxUnits = 5
+
+// maxRawLine bounds the text kept of one log line; the rest is discarded.
+const maxRawLine = 64 * 1024
+
+// Summary says where a failed run went wrong, unit by unit.
+type Summary struct{ Units []Unit }
+
+// Unit is one failed place: a check, a step, a job, or the run itself.
+type Unit struct {
+	Kind string // "check", "step", "job", "run"
+	Name string
+	// Job, Caller and Variant are set for workflow units only.
+	Job, Caller, Variant string
+	// StepIndex is the index in act.StepVariant.Steps, -1 when not a step.
+	StepIndex int
+	Lines     []Line
+}
+
+// Line is one line worth showing, with where it came from and, when it
+// names a file inside the project, where that is.
+type Line struct {
+	Text string
+	// LogLine is 1-based in the run's log; 0 when the line comes from the steps file.
+	LogLine   int
+	Path      string
+	Line, Col int
+}
+
+// ForRun summarises a finished run by its kind: "workflow" runs read the log
+// and the steps file, "verify" and the git hooks read the checks log. A run
+// that did not fail, or of another kind, has no summary.
+func ForRun(kind string, failed bool, log io.Reader, steps *act.Steps, root string) Summary {
+	if !failed {
+		return Summary{}
+	}
+	switch kind {
+	case "workflow":
+		return Workflow(log, steps, root)
+	case "verify", "pre-commit", "pre-push":
+		return Checks(log, root)
+	}
+	return Summary{}
+}
+
+// First is "<unit name> — <first line>" for the first unit that has a line,
+// the bare line when the unit has no name, and "" when there is none.
+func (s Summary) First() string {
+	for _, u := range s.Units {
+		if len(u.Lines) == 0 {
+			continue
+		}
+		if u.Name == "" {
+			return u.Lines[0].Text
+		}
+		return u.Name + " — " + u.Lines[0].Text
+	}
+	return ""
+}
+
+// eachLine calls fn with the 1-based number and text of each line of r.
+// A line longer than maxRawLine is cut, never an error.
+func eachLine(r io.Reader, fn func(n int, line string) bool) {
+	if r == nil {
+		return
+	}
+	br := bufio.NewReaderSize(r, 64*1024)
+	var buf []byte
+	for n := 1; ; {
+		chunk, isPrefix, err := br.ReadLine()
+		if len(buf) < maxRawLine {
+			buf = append(buf, chunk...)
+		}
+		if isPrefix {
+			continue
+		}
+		if err != nil && len(chunk) == 0 && len(buf) == 0 {
+			return
+		}
+		if !fn(n, string(buf)) {
+			return
+		}
+		buf = buf[:0]
+		n++
+		if err != nil {
+			return
+		}
+	}
+}
+
+// maxBuffered bounds the log text one unit keeps before it is classified.
+const maxBuffered = 16 << 20
+
+type rawLine struct {
+	n    int
+	text string
+}
+
+// collector holds the lines of one unit (a section, a job, a step) and only
+// classifies them when the unit turns out to have failed: most of a log is
+// passing output, and classifying it would be the whole cost.
+type collector struct {
+	raw  []rawLine
+	size int
+}
+
+func (c *collector) add(text string, n int) {
+	if c.size+len(text) > maxBuffered {
+		return
+	}
+	c.size += len(text)
+	c.raw = append(c.raw, rawLine{n, text})
+}
+
+// lines classifies the collected lines in order and returns the best of them,
+// with a reason the tool gave (at log line `at`, "" for none) ahead of them.
+// It stops classifying once it holds a full set of strong lines.
+func (c *collector) lines(reason string, at int, root string) []Line {
+	var clean cleaner
+	var kept lineSet
+	for _, r := range c.raw {
+		if len(kept.strong) >= maxStrong {
+			break
+		}
+		text, strength := clean.line(r.text)
+		kept.addAt(text, strength, r.n)
+	}
+	return build(reason, at, &kept, root)
+}
+
+// build turns a lineSet into lines, with the reason first when there is one.
+func build(reason string, at int, kept *lineSet, root string) []Line {
+	var set lineSet
+	if reason != "" {
+		set.addAt(reason, strengthStrong, at)
+	}
+	for i, text := range kept.strong {
+		set.addAt(text, strengthStrong, kept.strongAt[i])
+	}
+	for i, text := range kept.weak {
+		set.addAt(text, strengthWeak, kept.weakAt[i])
+	}
+	texts, pos := set.lines(), set.positions()
+	lines := make([]Line, 0, len(texts))
+	for i, text := range texts {
+		l := Line{Text: text, LogLine: pos[i]}
+		l.Path, l.Line, l.Col = locate(text, root)
+		lines = append(lines, l)
+	}
+	return lines
+}
+
+// Checks.
+
+var (
+	sectionPrefix = "── "
+	// crossLineRe is the `✗ tool · 91ms` line some tools print for themselves;
+	// it is neither a status line nor a reason.
+	crossLineRe = regexp.MustCompile(`^[✓✗–] .+ · [\d.]+m?s$`)
+	// summaryLineRe is a line of the block that writeSummary prints after all sections.
+	summaryLineRe = regexp.MustCompile(`^[✓✗–] (.+) \([^)]*\)$`)
+
+	failedStatuses = statusPatterns("checks.status.failed", "checks.status.failed.reason")
+	otherStatuses  = statusPatterns(
+		"checks.status.passed", "checks.status.passed.reason", "checks.status.cached",
+		"checks.status.notrun", "checks.status.notrun.reason",
+		"checks.status.skipped", "checks.status.skipped.reason")
+)
+
+type statusPattern struct {
+	re        *regexp.Regexp
+	hasReason bool
+}
+
+// statusPatterns builds, from every locale's format of each key, a pattern
+// matching the status line the checks runner wrote with it.
+func statusPatterns(keys ...string) []statusPattern {
+	var out []statusPattern
+	for _, key := range keys {
+		for _, format := range i18n.Variants(key) {
+			quoted := regexp.QuoteMeta(format)
+			out = append(out, statusPattern{
+				re:        regexp.MustCompile("^" + strings.ReplaceAll(quoted, "%s", "(.+?)") + "$"),
+				hasReason: strings.Count(format, "%s") == 2,
+			})
+		}
+	}
+	return out
+}
+
+// matchStatus returns the reason (empty when the line has none) of a status line.
+func matchStatus(patterns []statusPattern, line string) (reason string, ok bool) {
+	for _, p := range patterns {
+		if m := p.re.FindStringSubmatch(line); m != nil {
+			if p.hasReason {
+				return m[1], true
+			}
+			return "", true
+		}
+	}
+	return "", false
+}
+
+type section struct {
+	name string
+	collector
+}
+
+// Checks summarises the log of a checks run (verify and the git hooks): one
+// unit per failed section, in log order.
+func Checks(log io.Reader, root string) Summary {
+	var sum Summary
+	names := map[string]bool{}
+	var cur *section
+	eachLine(log, func(n int, raw string) bool {
+		line := strings.TrimRight(raw, "\r")
+		if name, ok := strings.CutPrefix(line, sectionPrefix); ok {
+			name = strings.TrimSpace(name)
+			names[name] = true
+			cur = &section{name: name}
+			return true
+		}
+		if cur == nil {
+			return true
+		}
+		if !isMarked(line) {
+			cur.add(line, n)
+			return true
+		}
+		if reason, ok := matchStatus(failedStatuses, line); ok {
+			u := Unit{Kind: "check", Name: cur.name, StepIndex: -1}
+			u.Lines = cur.lines(reason, n, root)
+			sum.Units = append(sum.Units, u)
+			cur = nil
+			return len(sum.Units) < maxUnits
+		}
+		if _, ok := matchStatus(otherStatuses, line); ok {
+			cur = nil
+			return true
+		}
+		if crossLineRe.MatchString(line) {
+			return true
+		}
+		if m := summaryLineRe.FindStringSubmatch(line); m != nil && names[m[1]] {
+			return true
+		}
+		cur.add(line, n)
+		return true
+	})
+	return sum
+}
+
+// isMarked tells whether a line starts like a status, cross or summary line,
+// so that the other lines skip the pattern matching.
+func isMarked(line string) bool {
+	return strings.HasPrefix(line, "✓") || strings.HasPrefix(line, "✗") || strings.HasPrefix(line, "–")
+}
+
+// Workflows.
+
+var (
+	jobLineRe   = regexp.MustCompile(`^\[([^\]]+)\] ?(.*)$`)
+	jobFailedRe = regexp.MustCompile(`^\s*(?:🏁|❌)\s+Job failed`)
+)
+
+type jobLog struct {
+	id string
+	collector
+	failed bool
+}
+
+// Workflow summarises the log of an act run, with its steps file when there
+// is one: a unit per failed step, then per failed job without a failed step
+// (all the log knows of it), and a run unit when act stopped before any job.
+func Workflow(log io.Reader, steps *act.Steps, root string) Summary {
+	var sum Summary
+	var jobs []*jobLog // in order of first line
+	byID := map[string]*jobLog{}
+	var run lineSet
+	eachLine(log, func(n int, raw string) bool {
+		line := strings.TrimRight(raw, "\r")
+		m := jobLineRe.FindStringSubmatch(line)
+		if m == nil {
+			if text := strings.TrimSpace(line); strings.HasPrefix(text, "✗ ") {
+				run.addAt(text, strengthStrong, n)
+			}
+			return true
+		}
+		j := byID[m[1]]
+		if j == nil {
+			j = &jobLog{id: m[1]}
+			byID[m[1]] = j
+			jobs = append(jobs, j)
+		}
+		if jobFailedRe.MatchString(m[2]) {
+			j.failed = true
+			return true
+		}
+		j.add(m[2], n)
+		return true
+	})
+
+	failedStep := map[string]bool{}
+	if steps != nil {
+		for _, job := range steps.Jobs {
+			for _, v := range job.Variants {
+				for i, step := range v.Steps {
+					if step.Result != "failure" {
+						continue
+					}
+					failedStep[job.ID] = true
+					var c collector
+					for _, out := range step.Lines {
+						if out.Raw {
+							c.add(out.Text, 0)
+						}
+					}
+					sum.Units = append(sum.Units, Unit{
+						Kind: "step", Name: step.Name, Job: job.ID, Caller: job.Caller, Variant: v.Name,
+						StepIndex: i, Lines: c.lines("", 0, root),
+					})
+				}
+			}
+		}
+	}
+	for _, j := range jobs {
+		if j.failed && !failedStep[j.id] {
+			sum.Units = append(sum.Units, Unit{
+				Kind: "job", Name: j.id, Job: j.id, StepIndex: -1, Lines: j.lines("", 0, root),
+			})
+		}
+	}
+	if len(sum.Units) == 0 && len(run.strong) > 0 {
+		sum.Units = append(sum.Units, Unit{Kind: "run", StepIndex: -1, Lines: build("", 0, &run, root)})
+	}
+	if len(sum.Units) > maxUnits {
+		sum.Units = sum.Units[:maxUnits]
+	}
+	return sum
+}

@@ -1,0 +1,7 @@
+[api-integration] ⭐ Run Main Setup pnpm
+[api-integration]   ❗  ::error::Error: ENOTEMPTY: directory not empty, rmdir '/repo/node_modules/x'
+[api-integration]   ❌  Failure - Main Setup pnpm
+[api-integration] 🏁  Job failed
+[lint] ⭐ Run Main Lint
+[lint]   ✅  Success - Main Lint
+[lint] 🏁  Job succeeded
