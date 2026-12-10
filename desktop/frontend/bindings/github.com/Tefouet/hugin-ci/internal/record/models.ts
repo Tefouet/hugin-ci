@@ -49,7 +49,9 @@ export enum Status {
 
     /**
      * StatusNotApplicable marks a check that did not apply (checks.Skipped).
-     * It is distinct from StatusSkipped, which marks a HUGIN_CI_SKIP bypass.
+     * It is distinct from StatusSkipped, which marks a HUGIN_CI_SKIP bypass
+     * (an event with no check ID) or a job left out by act --job (an event
+     * with the job's ID); only the bypass makes the run itself skipped.
      */
     StatusNotApplicable = "not_applicable",
 };

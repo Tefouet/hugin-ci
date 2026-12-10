@@ -181,6 +181,11 @@ func (a *App) RunWorkflow(root, file, event string) error {
 	return a.start(root, services.LaunchAct, file, event, a.projects.Runner(root))
 }
 
+// RunWorkflowJob runs one job of a workflow, with the jobs it needs.
+func (a *App) RunWorkflowJob(root, file, event, job string) error {
+	return a.start(root, services.LaunchAct, file, event, a.projects.Runner(root), job)
+}
+
 // BusyPorts lists the host ports a workflow publishes that something on this
 // machine already holds, with who holds them and how to free them. On the
 // host runner no container publishes a port: the list is empty.

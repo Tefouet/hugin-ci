@@ -9,6 +9,7 @@ import { layoutBoxes } from "./graph";
 import { failureBlock } from "./failure-block";
 import { exitText, launchLabel, t } from "./i18n";
 import { status } from "./live";
+import { needsChain } from "./job-run";
 import { logWriter } from "./log";
 import { button, cardHead, el, empty, errorText, iconButton, notice, pageHead, projectOptions, toast, when } from "./ui";
 
@@ -32,7 +33,7 @@ function badge(count: number) {
   return node;
 }
 
-function jobDetail(job: Job, problems: Issue[]) {
+function jobDetail(job: Job, problems: Issue[], jobs: Job[], runJob: (id: string) => void) {
   const detail = el("section", "detail");
   detail.append(el("h2", "", job.Name || job.ID));
   const fields = el("dl", "fields");
@@ -44,6 +45,10 @@ function jobDetail(job: Job, problems: Issue[]) {
     fields.append(el("dt", "", t("app.workflow." + key)), el("dd", "", value || "–"));
   }
   detail.append(fields);
+  const run = button(t("app.workflow.runjob"), () => runJob(job.ID), "run-job");
+  detail.append(run);
+  const chain = needsChain(jobs, job.ID);
+  if (chain.length) detail.append(el("p", "meta", t("app.workflow.alsoruns", chain.join(", "))));
   if (job.Steps?.length) {
     detail.append(el("h3", "", t("app.workflow.steps")));
     const list = el("ol", "workflow-steps");
@@ -53,7 +58,7 @@ function jobDetail(job: Job, problems: Issue[]) {
     detail.append(list);
   }
   detail.append(issues(problems));
-  return detail;
+  return { detail, run };
 }
 
 const size = { width: 156, height: 48, columnGap: 36, rowGap: 16 };
@@ -188,6 +193,9 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
   let files: FileView[] = [];
   let file: FileView | undefined;
   let selectedJob = "";
+  // The "run this job" buttons on screen: the selected job's and the last run's failed jobs.
+  let jobRun: HTMLButtonElement | undefined;
+  let rerunJobs: HTMLButtonElement[] = [];
   let slots = new Map<string, HTMLElement>();
   const runSlot = el("div");
   let projectVersion = 0, loadVersion = 0, matchVersion = 0;
@@ -202,6 +210,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     runner.disabled = !project || !!active?.Active;
     run.disabled = busy || !project?.CLIFound || !!active?.Active || !file || !!file.File.ParseError
       || !event.value;
+    for (const control of [jobRun, ...rerunJobs]) if (control) control.disabled = run.disabled;
     stop.hidden = !(canStop && active?.Active && active.Kind === "act");
     stop.disabled = busy || !!active?.Stopping;
     stop.textContent = t(active?.Stopping ? "app.project.stopping" : "app.project.stop");
@@ -212,7 +221,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       launchInfo.append(notice(t("app.workflow.noevent", (file.File.Events ?? []).join(", "))));
     }
     if (active?.Active) {
-      launchInfo.append(notice(t("app.project.active", launchLabel(active.Kind, active.File))));
+      launchInfo.append(notice(t("app.project.active", launchLabel(active.Kind, active.File, active.Job))));
     } else if (active?.Kind === "act" && active.File === file?.File.Name) {
       if (active.ExitCode != null) launchInfo.append(el("p", "meta", exitText(active.ExitCode)));
       if (active.Error) launchInfo.append(notice(active.Error));
@@ -251,6 +260,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
   function showRun(id: string, state: string, started: string, checks: { ID: string; Status: string }[], tail: string[],
     failure?: Summary) {
     runSlot.replaceChildren();
+    rerunJobs = [];
     if (!id) return;
     const card = el("section", "card workflow-run");
     const full = iconButton("history", t("app.workflow.details"), () => openRun?.(id), "quiet");
@@ -265,6 +275,12 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       for (const check of wrong) {
         const item = el("li");
         item.append(el("span", "check-name", check.ID), status(check.Status));
+        if (check.Status === "failed") {
+          const again = button(t("app.workflow.rerunjob"), () => void launch(false, check.ID), "quiet");
+          again.disabled = run.disabled;
+          rerunJobs.push(again);
+          item.append(again);
+        }
         list.append(item);
       }
       card.append(el("h3", "", t("app.workflow.failedjobs")), list);
@@ -301,7 +317,11 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       const problems = new Map(Object.entries(view.JobIssues ?? {}));
       const select = (id: string) => {
         selectedJob = id;
-        detail.replaceChildren(jobDetail(jobs.find(job => job.ID === id)!, problems.get(id) ?? []));
+        const shown = jobDetail(jobs.find(job => job.ID === id)!, problems.get(id) ?? [], jobs,
+          job => void launch(false, job));
+        jobRun = shown.run;
+        jobRun.disabled = run.disabled;
+        detail.replaceChildren(shown.detail);
       };
       select(jobs.some(job => job.ID === selectedJob) ? selectedJob : jobs[0].ID);
       const { graph, stateSlots } = drawGraph(view, problems, selectedJob, select);
@@ -422,7 +442,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     }
   }
 
-  async function launch(stopping: boolean) {
+  async function launch(stopping: boolean, job = "") {
     if (!project || busy) return;
     const { Root: root, Name: name } = project;
     busy = true;
@@ -433,7 +453,8 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
         await App.StopCheck(root);
         toast(t("app.toast.stopping", name));
       } else if (file) {
-        await App.RunWorkflow(root, file.File.Name, event.value);
+        if (job) await App.RunWorkflowJob(root, file.File.Name, event.value, job);
+        else await App.RunWorkflow(root, file.File.Name, event.value);
         toast(t("app.toast.act", name));
       }
       await refresh();

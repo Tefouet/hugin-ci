@@ -31,6 +31,7 @@ const SecurityArg = "--security"
 type LaunchState struct {
 	Kind             LaunchKind
 	File             string // The selected workflow for an act launch.
+	Job              string // The one job an act launch runs, "" for the whole workflow.
 	ScanID           string
 	Active, Stopping bool
 	RunID            string
@@ -118,14 +119,19 @@ func (l *Launcher) start(root string, r *launch, args []string) error {
 	var command []string
 	switch r.state.Kind {
 	case LaunchAct:
-		// file, event and, optionally, the runner ("host" runs without Docker).
-		if len(args) != 2 && len(args) != 3 {
+		// file, event and, optionally, the runner ("host" runs without Docker,
+		// "" is the default) and the one job to run.
+		if len(args) < 2 || len(args) > 4 {
 			return errors.New(i18n.T("app.err.launchargs"))
 		}
 		r.state.File = args[0]
 		command = []string{"act", "--event", args[1], "--source", "app"}
-		if len(args) == 3 && args[2] == RunnerHost {
+		if len(args) >= 3 && args[2] == RunnerHost {
 			command = append(command, "--runner", RunnerHost)
+		}
+		if len(args) == 4 && args[3] != "" {
+			r.state.Job = args[3]
+			command = append(command, "--job", args[3])
 		}
 	case LaunchScan:
 		// Optionally, the profile ("" keeps the project's scan.profile), then
@@ -317,7 +323,11 @@ func resultMessage(root string, state LaunchState, code int, elapsed time.Durati
 	duration := elapsed.Round(100 * time.Millisecond)
 	message := i18n.T("app.notification.result", project, status, duration)
 	if state.Kind == LaunchAct {
-		message = i18n.T("app.notification.act", project, state.File, status, duration)
+		file := state.File
+		if state.Job != "" {
+			file = i18n.T("app.launch.job", file, state.Job)
+		}
+		message = i18n.T("app.notification.act", project, file, status, duration)
 	}
 	if first == "" {
 		return message

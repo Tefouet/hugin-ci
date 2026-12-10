@@ -2,6 +2,7 @@ import * as App from "../bindings/github.com/Tefouet/hugin-ci/desktop/app";
 import type { LiveState, RunDetail, RunRow } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
 import type { Cursor } from "../bindings/github.com/Tefouet/hugin-ci/internal/record/models";
 import { t } from "./i18n";
+import { partialCount } from "./job-run";
 import { checks, status } from "./live";
 import { SelectedRun } from "./selected-run";
 import { historyRowState } from "./history-row";
@@ -70,7 +71,10 @@ function detailHeader({ Row: row, Checks }: RunDetail, rerun?: HTMLElement, expo
   else if (row.Ended && !row.Ended.startsWith("0001-")) {
     field("duration", duration(Date.parse(row.Ended) - Date.parse(row.Started)));
   } else field("duration", "–");
-  header.append(top, fields, checks(Checks, row.State === "running"));
+  header.append(top, fields);
+  const partial = row.Kind === "workflow" ? partialCount(Checks ?? []) : undefined;
+  if (partial) header.append(el("p", "meta", t("app.history.partial", partial.run, partial.total)));
+  header.append(checks(Checks, row.State === "running"));
   return header;
 }
 

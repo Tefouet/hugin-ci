@@ -6,8 +6,8 @@ export function initStrings(strings: typeof messages) {
   document.title = t("app.name");
 }
 
-export function launchLabel(kind: string, file?: string): string {
-  return [t(`app.launch.kind.${kind}`), file].filter(Boolean).join(" ");
+export function launchLabel(kind: string, file?: string, job?: string): string {
+  return [t(`app.launch.kind.${kind}`), file && job ? t("app.launch.job", file, job) : file].filter(Boolean).join(" ");
 }
 
 export function exitText(code: number): string {

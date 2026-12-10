@@ -848,5 +848,10 @@
   "security.notrun.sbom.inrepo": "%s: SBOM not written: the report folder %s is inside the repository, and the scan never writes into the project",
   "security.licenses.denied": "License %s is denied by security.licenses.deny",
   "toolget.downloading": "Downloading %s %s (%s)…",
-  "toolget.done": "%s downloaded and verified"
+  "toolget.done": "%s downloaded and verified",
+  "app.workflow.runjob": "Run this job",
+  "app.workflow.alsoruns": "Also runs: %s",
+  "app.workflow.rerunjob": "Run this job again",
+  "app.history.partial": "%d of %d jobs run",
+  "app.launch.job": "%s · job %s"
 }

@@ -114,7 +114,7 @@ export function projectsView(panel: HTMLElement, canStop: boolean, snapshot?: Li
     lastSlots.set(Name, last);
     showLast(last, Name);
     node.append(last);
-    if (Launch.Active) node.append(notice(t("app.project.active", launchLabel(Launch.Kind, Launch.File))));
+    if (Launch.Active) node.append(notice(t("app.project.active", launchLabel(Launch.Kind, Launch.File, Launch.Job))));
     const actions = el("div", "actions");
     const run = iconButton("play", t("app.tray.run"),
       () => void act(run, () => App.RunCheck(Root), t("app.toast.verify", Name)));

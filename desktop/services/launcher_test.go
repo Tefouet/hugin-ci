@@ -286,8 +286,48 @@ echo host-id > "$9"
 	if s := l.State(root); s.RunID != "host-id" || s.ExitCode == nil || *s.ExitCode != 0 {
 		t.Fatalf("state %+v", s)
 	}
-	if err := l.Start(root, "act", "ci.yml", "push", "host", "extra"); err == nil {
-		t.Fatal("accepted four act arguments")
+	if err := l.Start(root, "act", "ci.yml", "push", "host", "", "extra"); err == nil {
+		t.Fatal("accepted five act arguments")
+	}
+}
+
+func TestLaunchActJobArgs(t *testing.T) {
+	l, root, _, changes := fakeLauncher(t, `
+[ "$#" -eq 11 ] && [ "$2 $3 $4 $5 $6 $7" = '--event push --source app --job deploy' ] && [ "${11}" = ci.yml ] || exit 2
+echo job-id > "$9"
+`)
+	if err := l.Start(root, "act", "ci.yml", "push", "", "deploy"); err != nil {
+		t.Fatal(err)
+	}
+	awaitChanges(t, changes, 2, 3*time.Second)
+	awaitLaunchExit(t, l, root)
+	if s := l.State(root); s.Job != "deploy" || s.RunID != "job-id" || s.ExitCode == nil || *s.ExitCode != 0 {
+		t.Fatalf("state %+v", s)
+	}
+
+	l, root, _, changes = fakeLauncher(t, `
+[ "$#" -eq 13 ] && [ "$6 $7 $8 $9" = '--runner host --job deploy' ] && [ "${13}" = ci.yml ] || exit 2
+echo host-job-id > "${11}"
+`)
+	if err := l.Start(root, "act", "ci.yml", "push", "host", "deploy"); err != nil {
+		t.Fatal(err)
+	}
+	awaitChanges(t, changes, 2, 3*time.Second)
+	awaitLaunchExit(t, l, root)
+	if s := l.State(root); s.Job != "deploy" || s.RunID != "host-job-id" || s.ExitCode == nil || *s.ExitCode != 0 {
+		t.Fatalf("host state %+v", s)
+	}
+	if err := l.Start(root, "act", "ci.yml", "push", "host", "deploy", "extra"); err == nil {
+		t.Fatal("accepted five act arguments")
+	}
+}
+
+func TestResultMessageNamesJob(t *testing.T) {
+	i18n.Init("en")
+	_, root, _, _ := fakeLauncher(t, `true`)
+	got := resultMessage(root, LaunchState{Kind: LaunchAct, File: "ci.yml", Job: "deploy"}, 0, time.Second)
+	if !strings.Contains(got, "ci.yml · job deploy") {
+		t.Fatalf("message %q", got)
 	}
 }
 

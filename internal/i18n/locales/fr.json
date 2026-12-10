@@ -848,5 +848,10 @@
   "security.notrun.sbom.inrepo": "%s : SBOM non écrit : le dossier du rapport %s est dans le dépôt, et le scan n'écrit jamais dans le projet",
   "security.licenses.denied": "La licence %s est refusée par security.licenses.deny",
   "toolget.downloading": "Téléchargement de %s %s (%s)…",
-  "toolget.done": "%s téléchargé et vérifié"
+  "toolget.done": "%s téléchargé et vérifié",
+  "app.workflow.runjob": "Exécuter ce job",
+  "app.workflow.alsoruns": "Exécute aussi : %s",
+  "app.workflow.rerunjob": "Relancer ce job",
+  "app.history.partial": "%d jobs sur %d exécutés",
+  "app.launch.job": "%s · job %s"
 }

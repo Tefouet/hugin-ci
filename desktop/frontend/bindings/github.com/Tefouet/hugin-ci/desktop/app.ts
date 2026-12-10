@@ -186,6 +186,13 @@ export function RunWorkflow(root: string, file: string, event: string): $Cancell
 }
 
 /**
+ * RunWorkflowJob runs one job of a workflow, with the jobs it needs.
+ */
+export function RunWorkflowJob(root: string, file: string, event: string, job: string): $CancellablePromise<void> {
+    return $Call.ByID(3636490106, root, file, event, job);
+}
+
+/**
  * ScanProfile tells the scan profile chosen for a project: "" keeps its
  * scan.profile, otherwise "quick", "full" or "release".
  */

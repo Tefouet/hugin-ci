@@ -293,7 +293,7 @@ export function securityView(panel: HTMLElement) {
     if (!project.CLIFound) launchInfo.append(notice(t("app.err.nocli")));
     // A running scan shows its progress card instead.
     if (launch.Active && launch.Kind !== "scan") {
-      launchInfo.append(notice(t("app.project.active", launchLabel(launch.Kind, launch.File))));
+      launchInfo.append(notice(t("app.project.active", launchLabel(launch.Kind, launch.File, launch.Job))));
     } else if (launch.Kind === "scan" && !launch.ScanID) {
       if (launch.ExitCode != null) launchInfo.append(el("p", "meta", exitText(launch.ExitCode)));
       if (launch.Error) launchInfo.append(notice(launch.Error));

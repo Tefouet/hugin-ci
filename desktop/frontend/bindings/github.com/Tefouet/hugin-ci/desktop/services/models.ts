@@ -379,6 +379,11 @@ export class LaunchState {
      * The selected workflow for an act launch.
      */
     "File": string;
+
+    /**
+     * The one job an act launch runs, "" for the whole workflow.
+     */
+    "Job": string;
     "ScanID": string;
     "Active": boolean;
     "Stopping": boolean;
@@ -394,6 +399,9 @@ export class LaunchState {
         }
         if (!("File" in $$source)) {
             this["File"] = "";
+        }
+        if (!("Job" in $$source)) {
+            this["Job"] = "";
         }
         if (!("ScanID" in $$source)) {
             this["ScanID"] = "";
