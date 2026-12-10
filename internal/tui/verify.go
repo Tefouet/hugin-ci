@@ -31,5 +31,8 @@ func (m *Model) verifyBody() []string {
 	if len(lines) > 0 {
 		lines = append(lines, "")
 	}
-	return append(lines, m.runLines(m.outputRows())...)
+	if m.run.tab == TabVerify {
+		lines = append(lines, m.runLines(m.outputRows())...)
+	}
+	return lines
 }

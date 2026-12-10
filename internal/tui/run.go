@@ -48,6 +48,7 @@ type (
 type runModel struct {
 	gen        int
 	label      string // what runs, for the status bar
+	tab        Tab    // the tab that started it shows it
 	proc       Proc
 	running    bool
 	stopping   bool
@@ -73,7 +74,7 @@ func (m *Model) start(label string, args []string) tea.Cmd {
 	m.notice = ""
 	r := &m.run
 	gen := r.gen + 1
-	*r = runModel{gen: gen, label: label, started: m.o.Now()}
+	*r = runModel{gen: gen, label: label, tab: m.tab, started: m.o.Now()}
 	f, err := os.CreateTemp("", "hugin-ci-ui-*.id")
 	if err == nil {
 		r.idFile = f.Name()

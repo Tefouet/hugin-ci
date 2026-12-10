@@ -873,5 +873,10 @@
   "ui.run.status": "%s running %d:%02d",
   "ui.verify.hint": "Enter: run hugin-ci verify",
   "ui.verify.passed": "Everything passed",
-  "ui.failure.title": "Why it failed:"
+  "ui.failure.title": "Why it failed:",
+  "ui.loading": "Loading…",
+  "ui.wf.none": "No workflow in .github/workflows",
+  "ui.wf.hint": "Enter: unfold or run · x: run the whole file · e: event · r: runner (%s)",
+  "ui.wf.alsoruns": "Also runs: %s",
+  "ui.wf.unreadable": "%s cannot be read: fix it first"
 }

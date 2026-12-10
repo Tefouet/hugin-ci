@@ -873,5 +873,10 @@
   "ui.run.status": "%s en cours %d:%02d",
   "ui.verify.hint": "Entrée : lancer hugin-ci verify",
   "ui.verify.passed": "Tout est passé",
-  "ui.failure.title": "Pourquoi l’échec :"
+  "ui.failure.title": "Pourquoi l’échec :",
+  "ui.loading": "Chargement…",
+  "ui.wf.none": "Aucun workflow dans .github/workflows",
+  "ui.wf.hint": "Entrée : déplier ou lancer · x : lancer tout le fichier · e : événement · r : runner (%s)",
+  "ui.wf.alsoruns": "Exécute aussi : %s",
+  "ui.wf.unreadable": "%s est illisible : corrige-le d’abord"
 }

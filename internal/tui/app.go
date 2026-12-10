@@ -49,6 +49,7 @@ type Model struct {
 	since         time.Time // when the raven entered state
 	frameGen      int
 	run           runModel
+	wf            wfModel
 	notice        string // a one-line message for the current tab
 }
 
@@ -57,7 +58,7 @@ func New(o Options) *Model {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Model{o: o, anim: o.Anim, since: o.Now(), width: 80, height: 24}
+	return &Model{o: o, anim: o.Anim, since: o.Now(), width: 80, height: 24, run: runModel{tab: -1}}
 }
 
 // Run shows the screen until the user quits.
@@ -97,6 +98,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case wfLoadedMsg:
+		m.wf = wfModel{loaded: true, files: msg.files, err: msg.err, expanded: map[string]bool{}, event: map[string]int{}, host: m.wf.host}
 	case frameMsg:
 		if msg.gen == m.frameGen {
 			return m, m.nextFrame()
@@ -133,6 +136,14 @@ func (m *Model) key(k string) tea.Cmd {
 		return nil
 	}
 	m.notice = ""
+	return m.enterTab()
+}
+
+// enterTab loads what the new tab shows the first time it opens.
+func (m *Model) enterTab() tea.Cmd {
+	if m.tab == TabWorkflows {
+		return m.loadWorkflows()
+	}
 	return nil
 }
 
@@ -142,6 +153,8 @@ func (m *Model) tabKey(k string) (cmd tea.Cmd, handled bool) {
 	switch m.tab {
 	case TabVerify:
 		return m.verifyKey(k)
+	case TabWorkflows:
+		return m.wfKey(k)
 	}
 	return nil, false
 }
@@ -221,6 +234,8 @@ func (m *Model) body() []string {
 	switch m.tab {
 	case TabVerify:
 		return m.verifyBody()
+	case TabWorkflows:
+		return m.wfBody()
 	}
 	return []string{i18n.T("ui.soon")}
 }
