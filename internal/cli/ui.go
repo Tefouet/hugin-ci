@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -60,14 +62,22 @@ func startUI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	return tui.Run(ctx, uiOptions(ctx, dir, dataDir))
+}
+
+// uiOptions wires the screen to the real history, launcher and repository.
+func uiOptions(ctx context.Context, dir, dataDir string) tui.Options {
 	o := tui.Options{
-		Dir:     dir,
-		Color:   os.Getenv("NO_COLOR") == "",
-		Anim:    os.Getenv("HUGIN_CI_NO_ANIM") != "1",
-		History: tui.StoreHistory(dataDir),
+		Dir:      dir,
+		Color:    os.Getenv("NO_COLOR") == "",
+		Anim:     os.Getenv("HUGIN_CI_NO_ANIM") != "1",
+		History:  tui.StoreHistory(dataDir),
+		Launcher: tui.NewLauncher(),
+		Now:      time.Now,
 	}
 	if repo, err := gitx.Open(ctx, dir); err == nil {
 		o.Root, o.Project, o.Branch = repo.Root, filepath.Base(repo.Root), repo.Branch(ctx)
 	}
-	return tui.Run(ctx, o)
+	return o
+
 }

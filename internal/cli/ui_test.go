@@ -28,3 +28,13 @@ func TestUINotTTY(t *testing.T) {
 		t.Fatalf("stderr %q", errb.String())
 	}
 }
+
+func TestUIOptionsCanStartRuns(t *testing.T) {
+	o := uiOptions(t.Context(), t.TempDir(), t.TempDir())
+	if o.Launcher == nil || o.History == nil || o.Now == nil {
+		t.Fatalf("options miss a dependency: %+v", o)
+	}
+	if o.Root != "" {
+		t.Fatalf("root %q outside a repository", o.Root)
+	}
+}
