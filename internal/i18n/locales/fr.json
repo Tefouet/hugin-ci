@@ -878,5 +878,16 @@
   "ui.wf.none": "Aucun workflow dans .github/workflows",
   "ui.wf.hint": "Entrée : déplier ou lancer · x : lancer tout le fichier · e : événement · r : runner (%s)",
   "ui.wf.alsoruns": "Exécute aussi : %s",
-  "ui.wf.unreadable": "%s est illisible : corrige-le d’abord"
+  "ui.wf.unreadable": "%s est illisible : corrige-le d’abord",
+  "ui.history.empty": "Pas encore d’historique",
+  "ui.history.nomatch": "Aucun run ne correspond",
+  "ui.history.nolog": "Pas de journal : %v",
+  "ui.history.hint": "Entrée : détail · / : filtrer · f : tous, échecs, réussis",
+  "ui.history.filter.all": "Tous les runs %s",
+  "ui.history.filter.failed": "Runs en échec %s",
+  "ui.history.filter.passed": "Runs réussis %s",
+  "ui.history.detailhint": "l : journal · Échap : retour",
+  "ui.age.now": "à l’instant",
+  "ui.age.min": "il y a %d min",
+  "ui.age.hour": "il y a %d h"
 }

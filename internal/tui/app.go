@@ -50,6 +50,7 @@ type Model struct {
 	frameGen      int
 	run           runModel
 	wf            wfModel
+	hist          histModel
 	notice        string // a one-line message for the current tab
 }
 
@@ -94,6 +95,9 @@ func (m *Model) nextFrame() tea.Cmd {
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cmd, ok := m.updateRun(msg); ok {
 		return m, cmd
+	}
+	if m.updateHistory(msg) {
+		return m, nil
 	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -141,8 +145,11 @@ func (m *Model) key(k string) tea.Cmd {
 
 // enterTab loads what the new tab shows the first time it opens.
 func (m *Model) enterTab() tea.Cmd {
-	if m.tab == TabWorkflows {
+	switch m.tab {
+	case TabWorkflows:
 		return m.loadWorkflows()
+	case TabHistory:
+		return m.loadHistory()
 	}
 	return nil
 }
@@ -155,6 +162,8 @@ func (m *Model) tabKey(k string) (cmd tea.Cmd, handled bool) {
 		return m.verifyKey(k)
 	case TabWorkflows:
 		return m.wfKey(k)
+	case TabHistory:
+		return m.histKey(k)
 	}
 	return nil, false
 }
@@ -236,6 +245,8 @@ func (m *Model) body() []string {
 		return m.verifyBody()
 	case TabWorkflows:
 		return m.wfBody()
+	case TabHistory:
+		return m.histBody()
 	}
 	return []string{i18n.T("ui.soon")}
 }

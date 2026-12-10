@@ -878,5 +878,16 @@
   "ui.wf.none": "No workflow in .github/workflows",
   "ui.wf.hint": "Enter: unfold or run · x: run the whole file · e: event · r: runner (%s)",
   "ui.wf.alsoruns": "Also runs: %s",
-  "ui.wf.unreadable": "%s cannot be read: fix it first"
+  "ui.wf.unreadable": "%s cannot be read: fix it first",
+  "ui.history.empty": "No history yet",
+  "ui.history.nomatch": "No run matches",
+  "ui.history.nolog": "No log: %v",
+  "ui.history.hint": "Enter: details · /: filter · f: all, failed, passed",
+  "ui.history.filter.all": "All runs %s",
+  "ui.history.filter.failed": "Failed runs %s",
+  "ui.history.filter.passed": "Passed runs %s",
+  "ui.history.detailhint": "l: log · Esc: back",
+  "ui.age.now": "just now",
+  "ui.age.min": "%d min ago",
+  "ui.age.hour": "%d h ago"
 }
