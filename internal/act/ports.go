@@ -29,7 +29,7 @@ type PortUse struct {
 	Inspect string // a command that shows who holds the port
 }
 
-// jobsWithCalls returns the run's jobs and, after each job that calls a
+// jobsWithCalls returns the selected jobs and, after each job that calls a
 // local workflow, that workflow's jobs.
 func (w Workflow) jobsWithCalls() []workflows.Job {
 	var all []workflows.Job
@@ -48,7 +48,7 @@ func (w Workflow) jobsWithCalls() []workflows.Job {
 			}
 		}
 	}
-	walk(w.Jobs)
+	walk(w.selectedJobs())
 	return all
 }
 

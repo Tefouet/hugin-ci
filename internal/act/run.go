@@ -28,6 +28,9 @@ type Workflow struct {
 	// Host runs the Linux and macOS jobs on this machine instead of in
 	// Docker containers: faster, needs no Docker, but less faithful.
 	Host bool
+	// Job limits the run to this job and the jobs it needs; "" runs the
+	// whole file.
+	Job string
 
 	files []workflows.File // the repository's workflows, for local calls
 }
@@ -54,6 +57,51 @@ func (w Workflow) SharedPorts() []string {
 	}
 	slices.Sort(shared)
 	return shared
+}
+
+// Selection returns the IDs of the jobs the run covers, in file order: the
+// Job plus its transitive needs, or every job when Job is empty. act -j
+// plans the same set.
+func (w Workflow) Selection() []string {
+	return jobIDs(w.selectedJobs())
+}
+
+func jobIDs(jobs []workflows.Job) []string {
+	var ids []string
+	for _, job := range jobs {
+		ids = append(ids, job.ID)
+	}
+	return ids
+}
+
+func (w Workflow) selectedJobs() []workflows.Job {
+	if w.Job == "" {
+		return w.Jobs
+	}
+	byID := map[string]workflows.Job{}
+	for _, job := range w.Jobs {
+		byID[job.ID] = job
+	}
+	want := map[string]bool{}
+	var visit func(id string)
+	visit = func(id string) {
+		job, ok := byID[id]
+		if !ok || want[id] {
+			return
+		}
+		want[id] = true
+		for _, need := range job.Needs {
+			visit(need)
+		}
+	}
+	visit(w.Job)
+	var jobs []workflows.Job
+	for _, job := range w.Jobs {
+		if want[job.ID] {
+			jobs = append(jobs, job)
+		}
+	}
+	return jobs
 }
 
 func LoadWorkflow(root, file string) (Workflow, error) {
@@ -94,17 +142,14 @@ func Run(ctx context.Context, root, file, event string, out io.Writer, onChange 
 }
 
 func (w Workflow) Run(ctx context.Context, event string, out io.Writer, onChange func(Change)) (int, error) {
-	var ids []string
-	for _, job := range w.Jobs {
-		ids = append(ids, job.ID)
-	}
-	tracker := NewTracker(ids)
-	tracker.callers = callersOf(w.Jobs)
+	selected := w.selectedJobs()
+	tracker := NewTracker(jobIDs(selected))
+	tracker.callers = callersOf(selected)
 	started, lastError := false, ""
-	for _, job := range w.Jobs {
+	for _, job := range selected {
 		tracker.jobs[job.ID].matrix = job.Matrix
 	}
-	steps := newStepSink(w.Steps, w.Jobs)
+	steps := newStepSink(w.Steps, selected)
 	stream := &lineStream{emit: func(b []byte) {
 		l := ParseLine(b)
 		if l.JobID != "" {
@@ -135,7 +180,7 @@ func (w Workflow) Run(ctx context.Context, event string, out io.Writer, onChange
 	home, _ := os.UserHomeDir()
 	configDir, _ := os.UserConfigDir()
 	if w.Host {
-		args = append(args, hostArgs(w.Jobs)...)
+		args = append(args, hostArgs(selected)...)
 	} else {
 		args = append(args, platformArgs(w.root, home, configDir, os.Getenv("XDG_CONFIG_HOME"), fileExists)...)
 		args = append(args, pullArgs(w.root, home, configDir, os.Getenv("XDG_CONFIG_HOME"), os.ReadFile)...)
@@ -144,6 +189,9 @@ func (w Workflow) Run(ctx context.Context, event string, out io.Writer, onChange
 			fmt.Fprintln(out, i18n.T("act.serial", strings.Join(ports, ", ")))
 			args = append(args, "--concurrent-jobs", "1")
 		}
+	}
+	if w.Job != "" {
+		args = append(args, "-j", w.Job)
 	}
 	cmd := exec.Command("act", args...)
 	cmd.Dir = w.root

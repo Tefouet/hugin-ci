@@ -120,8 +120,8 @@ func Verify(ctx context.Context, e Env) int {
 	return execute(ctx, e, repo, cfg, verifyMode, nil)
 }
 
-// Act runs one workflow and records the declared jobs as act reports them.
-func Act(ctx context.Context, e Env, file, event string) int {
+// Act runs one workflow (or, with job, that job and the jobs it needs) and records the declared jobs as act reports them.
+func Act(ctx context.Context, e Env, file, event, job string) int {
 	repo, _, code, ok := setup(ctx, e, false)
 	if !ok {
 		return code
@@ -149,14 +149,36 @@ func Act(ctx context.Context, e Env, file, event string) int {
 		}
 		return 2
 	}
+	w.Job = job
+	if job != "" && !slices.ContainsFunc(w.Jobs, func(j workflows.Job) bool { return j.ID == job }) {
+		var ids []string
+		for _, j := range w.Jobs {
+			ids = append(ids, j.ID)
+		}
+		fmt.Fprintln(e.Stderr, i18n.T("act.err.job", job, file, strings.Join(ids, ", ")))
+		return 2
+	}
+	selection := w.Selection()
 	source := e.Source
 	if source == "" {
 		source = "manual"
 	}
 	h := openHistory(e, record.Meta{Project: filepath.Base(repo.Root), Branch: repo.Branch(ctx), Kind: "workflow", Source: source})
 	out := io.MultiWriter(e.Stdout, h.output())
-	for _, job := range w.Jobs {
-		h.event(job.ID, record.StatusPlanned, "")
+	if job != "" {
+		if others := slices.DeleteFunc(slices.Clone(selection), func(id string) bool { return id == job }); len(others) > 0 {
+			fmt.Fprintln(out, i18n.T("act.job.selection", job, strings.Join(others, ", ")))
+		} else {
+			fmt.Fprintln(out, i18n.T("act.job.alone", job))
+		}
+	}
+	for _, id := range selection {
+		h.event(id, record.StatusPlanned, "")
+	}
+	for _, j := range w.Jobs {
+		if !slices.Contains(selection, j.ID) {
+			h.event(j.ID, record.StatusSkipped, i18n.T("act.reason.notselected", job))
+		}
 	}
 
 	reason, ok := act.Preflight(ctx, exec.LookPath, func(ctx context.Context) error {
@@ -175,8 +197,8 @@ func Act(ctx context.Context, e Env, file, event string) int {
 		}
 		msg := i18n.T(reason)
 		fmt.Fprintln(out, msg)
-		for _, job := range w.Jobs {
-			h.event(job.ID, record.StatusNotRun, msg)
+		for _, id := range selection {
+			h.event(id, record.StatusNotRun, msg)
 		}
 		h.finish(code)
 		return code
@@ -195,8 +217,8 @@ func Act(ctx context.Context, e Env, file, event string) int {
 				fmt.Fprintln(out, i18n.T("act.port.inspect", u.Inspect))
 			}
 			msg := i18n.T("act.reason.port", strings.Join(ports, ", "))
-			for _, job := range w.Jobs {
-				h.event(job.ID, record.StatusNotRun, msg)
+			for _, id := range selection {
+				h.event(id, record.StatusNotRun, msg)
 			}
 			h.finish(2)
 			return 2

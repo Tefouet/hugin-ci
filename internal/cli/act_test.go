@@ -323,3 +323,22 @@ exec /bin/sleep 60`, "exit 0")
 	}
 	actHistory(t, data, 1)
 }
+
+func TestHookActJobFlag(t *testing.T) {
+	_, data := actFixture(t, `[ "$#" = 8 ] && [ "$*" = 'push -W .github/workflows/ci.yml --json --action-offline-mode --pull=false -j b' ] || exit 8
+echo '{"jobID":"b","msg":"ok","jobResult":"success"}'`, `exit 0`)
+	if r := runCLI(t, "", "act", "ci.yml", "--job", "b"); r.code != 0 {
+		t.Fatalf("CLI %+v", r)
+	}
+	_, events := actHistory(t, data, 0)
+	var got []string
+	for _, e := range events {
+		got = append(got, e.Check+":"+string(e.Status))
+	}
+	if want := []string{"b:planned", "a:skipped", "b:started", "b:passed"}; !slices.Equal(got, want) {
+		t.Fatalf("events %v", got)
+	}
+	if r := runCLI(t, "", "act", "ci.yml", "--job", "nope"); r.code != 2 || !strings.Contains(r.stderr, "a, b") {
+		t.Fatalf("CLI %+v", r)
+	}
+}

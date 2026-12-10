@@ -11,7 +11,7 @@ import (
 )
 
 func newActCmd() *cobra.Command {
-	var event, source, idFile, runner string
+	var event, source, idFile, runner, job string
 	c := &cobra.Command{
 		Use:   i18n.T("act.use"),
 		Short: i18n.T("act.short"),
@@ -31,11 +31,12 @@ func newActCmd() *cobra.Command {
 			return runHook(cmd, func(ctx context.Context, e hook.Env) int {
 				e.Source, e.IDFile = source, idFile
 				e.ActHost = runner == "host"
-				return hook.Act(ctx, e, args[0], event)
+				return hook.Act(ctx, e, args[0], event, job)
 			})
 		},
 	}
 	c.Flags().StringVar(&event, "event", "push", i18n.T("act.flag.event"))
+	c.Flags().StringVar(&job, "job", "", i18n.T("act.flag.job"))
 	c.Flags().StringVar(&runner, "runner", "docker", i18n.T("act.flag.runner"))
 	c.Flags().StringVar(&source, "source", "", "")
 	c.Flags().StringVar(&idFile, "id-file", "", "")
