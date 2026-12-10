@@ -1,12 +1,17 @@
 package hook
 
 import (
+	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"github.com/Tefouet/hugin-ci/internal/failsum"
+	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/testutil"
 )
 
@@ -52,6 +57,51 @@ func TestVerifyPrintsFailureBlock(t *testing.T) {
 	}
 	if !strings.HasSuffix(strings.TrimRight(out, "\n"), lines[len(lines)-1]) {
 		t.Errorf("block is not at the end of the output:\n%s", out)
+	}
+}
+
+func TestFailureBlockNotInRunLog(t *testing.T) {
+	// The log is what the summary reads: the block must not feed it back.
+	dir := failingNodeRepo(t, "fr", "echo × broken test; exit 1")
+	h := newHarness(t, dir)
+	if code := Verify(context.Background(), h.env); code != 1 {
+		t.Fatalf("code = %d\n%s\n%s", code, h.stdout, h.stderr)
+	}
+	r := wantOneRun(t, h.env.DataDir, 1)
+	log, err := os.ReadFile(filepath.Join(h.env.DataDir, "logs", r.ID+".log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(log), "Pourquoi l’échec") {
+		t.Errorf("failure block written to the run log:\n%s", log)
+	}
+}
+
+func TestWriteFailureTitles(t *testing.T) {
+	i18n.Init("en")
+	sum := failsum.Summary{Units: []failsum.Unit{
+		{Kind: "step", Job: "build", Name: "Test", Lines: []failsum.Line{{Text: "× broken"}}},
+		{Kind: "step", Job: "e2e", Name: "Set up job"},
+		{Kind: "run", Lines: []failsum.Line{{Text: "✗ act stopped"}}},
+	}}
+	var b bytes.Buffer
+	writeFailure(&b, sum)
+	got := afterHeader(b.String(), i18n.T("hook.failure.head"))
+	want := []string{
+		"  build · Test — × broken",
+		"  e2e · Set up job — " + i18n.T("hook.failure.none"),
+		"  ✗ act stopped",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("block =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if i18n.T("hook.failure.none") == "hook.failure.none" {
+		t.Error("hook.failure.none has no message")
+	}
+	b.Reset()
+	writeFailure(&b, failsum.Summary{Units: []failsum.Unit{{Kind: "run"}}})
+	if b.Len() != 0 {
+		t.Errorf("block for a unit with neither title nor line: %q", b.String())
 	}
 }
 

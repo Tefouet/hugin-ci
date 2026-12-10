@@ -246,7 +246,7 @@ func Act(ctx context.Context, e Env, file, event, job string) int {
 		code = 1
 	}
 	if code != 0 {
-		writeFailure(out, h.failure("workflow", repo.Root))
+		writeFailure(e.Stdout, h.failure("workflow", repo.Root))
 	}
 	h.finish(code)
 	return code
@@ -462,7 +462,7 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 	var why failsum.Summary
 	if code != 0 {
 		why = h.failure(m.kind, repo.Root)
-		writeFailure(out, why)
+		writeFailure(e.Stdout, why)
 	}
 	sendNotification(e, cfg, m, code != 0, why.First())
 	h.finish(code)
@@ -562,20 +562,28 @@ func sendNotification(e Env, cfg config.Config, m mode, failed bool, first strin
 const failureLines = 6
 
 // writeFailure prints why a run failed: the header, then the first lines of
-// the failed units in order. It prints nothing for an empty summary.
+// the failed units in order; a unit without a line says so after its title.
+// It prints nothing for an empty summary. Callers write it to the terminal
+// only: the run's log is what the summary is read from.
 func writeFailure(out io.Writer, s failsum.Summary) {
 	var lines []string
+	add := func(title, text string) {
+		if title == "" {
+			lines = append(lines, "  "+text)
+		} else {
+			lines = append(lines, i18n.T("hook.failure.line", title, text))
+		}
+	}
 collect:
 	for _, u := range s.Units {
+		if len(u.Lines) == 0 && u.Title() != "" && len(lines) < failureLines {
+			add(u.Title(), i18n.T("hook.failure.none"))
+		}
 		for _, l := range u.Lines {
 			if len(lines) == failureLines {
 				break collect
 			}
-			if u.Name == "" {
-				lines = append(lines, "  "+l.Text)
-			} else {
-				lines = append(lines, i18n.T("hook.failure.line", u.Name, l.Text))
-			}
+			add(u.Title(), l.Text)
 		}
 	}
 	if len(lines) == 0 {

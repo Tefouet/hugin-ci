@@ -432,6 +432,7 @@
   "hook.summary.line": "%s %s (%s)",
   "hook.failure.head": "Why it failed:",
   "hook.failure.line": "  %s — %s",
+  "hook.failure.none": "no error line recognised, see the log",
   "notify.failure.suffix": " — %s",
   "notify.title": "hugin-ci",
   "notify.push.passed": "Checks passed, push in progress",
