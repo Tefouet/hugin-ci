@@ -865,5 +865,13 @@
   "ui.help.title": "Keys",
   "ui.help.body": "←/→, Tab, Shift+Tab, 1–5   change tab\n↑/↓, k/j                   choose\nEnter                      run or open\nEsc                        back\na                          animation on/off\n?                          this help\nq, Ctrl+C                  quit",
   "ui.footer.keys": "←→ tabs · ? help · q quit",
-  "ui.soon": "Coming soon"
+  "ui.soon": "Coming soon",
+  "ui.err.norepo": "Open hugin-ci inside a git repository",
+  "ui.run.busy": "A run is already going",
+  "ui.run.confirmstop": "Stop the current run? (y/n)",
+  "ui.run.starterr": "Could not start: %v",
+  "ui.run.status": "%s running %d:%02d",
+  "ui.verify.hint": "Enter: run hugin-ci verify",
+  "ui.verify.passed": "Everything passed",
+  "ui.failure.title": "Why it failed:"
 }

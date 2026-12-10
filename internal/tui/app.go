@@ -48,6 +48,8 @@ type Model struct {
 	state         raven.State
 	since         time.Time // when the raven entered state
 	frameGen      int
+	run           runModel
+	notice        string // a one-line message for the current tab
 }
 
 // New builds the screen.
@@ -89,6 +91,9 @@ func (m *Model) nextFrame() tea.Cmd {
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if cmd, ok := m.updateRun(msg); ok {
+		return m, cmd
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -103,6 +108,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) key(k string) tea.Cmd {
+	if cmd, ok := m.runKey(k); ok {
+		return cmd
+	}
+	if cmd, ok := m.tabKey(k); ok {
+		return cmd
+	}
 	switch k {
 	case "q", "ctrl+c":
 		return tea.Quit
@@ -118,8 +129,21 @@ func (m *Model) key(k string) tea.Cmd {
 		m.tab = (m.tab + tabCount - 1) % tabCount
 	case "1", "2", "3", "4", "5":
 		m.tab = Tab(k[0] - '1')
+	default:
+		return nil
 	}
+	m.notice = ""
 	return nil
+}
+
+// tabKey handles the keys of the current tab; handled is false for keys
+// the tab leaves to the screen.
+func (m *Model) tabKey(k string) (cmd tea.Cmd, handled bool) {
+	switch m.tab {
+	case TabVerify:
+		return m.verifyKey(k)
+	}
+	return nil, false
 }
 
 // ravenAt is the frame to draw now, or nil when the terminal is too small.
@@ -143,7 +167,11 @@ func (m *Model) View() tea.View {
 	} else {
 		lines = append(lines, m.body()...)
 	}
-	lines = append(lines, strings.Repeat("─", m.width), i18n.T("ui.footer.keys"))
+	footer := i18n.T("ui.footer.keys")
+	if st := m.status(); st != "" {
+		footer += "   " + st
+	}
+	lines = append(lines, strings.Repeat("─", m.width), footer)
 	for i, l := range lines {
 		lines[i] = ansi.Truncate(l, m.width, "…")
 	}
@@ -190,5 +218,14 @@ func (m *Model) helpLines() []string {
 }
 
 func (m *Model) body() []string {
+	switch m.tab {
+	case TabVerify:
+		return m.verifyBody()
+	}
 	return []string{i18n.T("ui.soon")}
+}
+
+// outputRows is how many output lines fit under the header and footer.
+func (m *Model) outputRows() int {
+	return max(3, m.height-16)
 }
