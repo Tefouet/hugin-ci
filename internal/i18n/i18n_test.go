@@ -136,3 +136,14 @@ func TestScanHTMLKeysPresent(t *testing.T) {
 		}
 	}
 }
+
+func TestVariants(t *testing.T) {
+	got := Variants("checks.status.failed")
+	want := []string{"✗ failed (%s)", "✗ échec (%s)"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("Variants = %q, want %q", got, want)
+	}
+	if got := Variants("no.such.key"); len(got) != 0 {
+		t.Errorf("unknown key gave %q", got)
+	}
+}

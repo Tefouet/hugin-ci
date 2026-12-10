@@ -98,3 +98,20 @@ func load(l string) map[string]string {
 	_ = json.Unmarshal(data, &cat)
 	return cat
 }
+
+// Variants returns the message for key in every embedded locale, sorted by
+// language code. Locales that lack the key are skipped.
+func Variants(key string) []string {
+	entries, err := catalogFS.ReadDir("locales")
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries { // ReadDir returns entries sorted by file name
+		code := strings.TrimSuffix(e.Name(), ".json")
+		if msg, ok := load(code)[key]; ok {
+			out = append(out, msg)
+		}
+	}
+	return out
+}
