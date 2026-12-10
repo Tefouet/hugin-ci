@@ -221,13 +221,17 @@ type section struct {
 }
 
 // Checks summarises the log of a checks run (verify and the git hooks): one
-// unit per failed section, in log order.
+// unit per failed section, in log order, or a single "run" unit built from
+// the whole log when no section failed cleanly. Callers only ask for a run
+// that failed.
 func Checks(log io.Reader, root string) Summary {
 	var sum Summary
 	names := map[string]bool{}
 	var cur *section
+	var whole collector // the fallback when no section failed cleanly
 	eachLine(log, func(n int, raw string) bool {
 		line := strings.TrimRight(raw, "\r")
+		whole.add(line, n)
 		if name, ok := strings.CutPrefix(line, sectionPrefix); ok {
 			name = strings.TrimSpace(name)
 			names[name] = true
@@ -261,6 +265,11 @@ func Checks(log io.Reader, root string) Summary {
 		cur.add(line, n)
 		return true
 	})
+	if len(sum.Units) == 0 {
+		// A failed run with no failed section (a crash before any status
+		// line, or a log without sections): the unit is the whole run.
+		sum.Units = append(sum.Units, Unit{Kind: "run", StepIndex: -1, Lines: whole.lines("", 0, root)})
+	}
 	return sum
 }
 

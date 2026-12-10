@@ -96,6 +96,25 @@ func TestChecksSkipsWriteSummaryBlock(t *testing.T) {
 	}
 }
 
+func TestChecksCrashWithoutStatusLine(t *testing.T) {
+	log := "── Node\nrunning\npanic: runtime error: boom\n"
+	sum := Checks(strings.NewReader(log), "/repo")
+	if len(sum.Units) != 1 || sum.Units[0].Kind != "run" || sum.Units[0].Name != "" {
+		t.Fatalf("units = %+v", sum.Units)
+	}
+	lines := sum.Units[0].Lines
+	if len(lines) != 1 || !strings.Contains(lines[0].Text, "panic: runtime error") || lines[0].LogLine != 3 {
+		t.Errorf("lines = %+v", lines)
+	}
+}
+
+func TestChecksWithoutSections(t *testing.T) {
+	sum := Checks(strings.NewReader("starting\nerror: no config found\n"), "/repo")
+	if len(sum.Units) != 1 || sum.Units[0].Kind != "run" || len(sum.Units[0].Lines) != 1 {
+		t.Fatalf("units = %+v", sum.Units)
+	}
+}
+
 func TestChecksReasonFirst(t *testing.T) {
 	sum := Checks(strings.NewReader(fixture(t, "checks-actionlint-en.log")), "/repo")
 	if len(sum.Units) != 1 {
