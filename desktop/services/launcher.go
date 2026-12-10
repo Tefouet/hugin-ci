@@ -307,13 +307,30 @@ func resultMessage(root string, state LaunchState, code int, elapsed time.Durati
 			}
 		}
 	}
+	var first string
+	if store != nil && result == "failed" {
+		if row, err := store.Run(state.RunID); err == nil {
+			first = runFailure(store, row, root).First()
+		}
+	}
 	status := i18n.T("history.status." + result)
 	duration := elapsed.Round(100 * time.Millisecond)
+	message := i18n.T("app.notification.result", project, status, duration)
 	if state.Kind == LaunchAct {
-		return i18n.T("app.notification.act", project, state.File, status, duration)
+		message = i18n.T("app.notification.act", project, state.File, status, duration)
 	}
-	return i18n.T("app.notification.result", project, status, duration)
+	if first == "" {
+		return message
+	}
+	message += i18n.T("notify.failure.suffix", first)
+	if r := []rune(message); len(r) > notificationMax {
+		message = string(r[:notificationMax])
+	}
+	return message
 }
+
+// notificationMax is the longest notification body, in characters.
+const notificationMax = 120
 
 // newSevere counts the new high and critical findings that are not accepted.
 func newSevere(r *security.Result) int {

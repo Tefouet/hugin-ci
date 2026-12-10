@@ -13,6 +13,9 @@ import * as services$0 from "./services/models.js";
 import * as act$0 from "../internal/act/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as failsum$0 from "../internal/failsum/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as record$0 from "../internal/record/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -66,9 +69,20 @@ export function ExportLog(id: string): $CancellablePromise<string> {
     return $Call.ByID(2714574763, id);
 }
 
+/**
+ * Failure says why a run failed. Rows hold the project's base name, so the
+ * root that resolves absolute log paths is found among the known projects and
+ * left empty when none or several share that name.
+ */
+export function Failure(id: string): $CancellablePromise<failsum$0.Summary> {
+    return $Call.ByID(1778652201, id).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
 export function HistoryPage(result: string, search: string, after: record$0.Cursor | null): $CancellablePromise<services$0.HistoryPage> {
     return $Call.ByID(619971676, result, search, after).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType4($result);
     });
 }
 
@@ -87,13 +101,13 @@ export function LastProject(): $CancellablePromise<string> {
 
 export function Live(): $CancellablePromise<services$0.LiveState> {
     return $Call.ByID(402895479).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
 export function Log(id: string, offset: number): $CancellablePromise<services$0.LogChunk> {
     return $Call.ByID(3928828201, id, offset).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -102,7 +116,7 @@ export function Log(id: string, offset: number): $CancellablePromise<services$0.
  */
 export function LogTail(id: string): $CancellablePromise<string[]> {
     return $Call.ByID(29025271, id).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
 }
 
@@ -120,19 +134,19 @@ export function OpenSource(root: string, file: string): $CancellablePromise<void
 
 export function Preferences(): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(3579928677).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
 export function Projects(): $CancellablePromise<$models.ProjectView[]> {
     return $Call.ByID(2386848479).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
 export function Quality(root: string): $CancellablePromise<services$0.QualityView> {
     return $Call.ByID(2813411086, root).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -185,7 +199,7 @@ export function ScanProfile(root: string): $CancellablePromise<string> {
  */
 export function ScanProgress(root: string): $CancellablePromise<services$0.ScanProgressView> {
     return $Call.ByID(1231785539, root).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType12($result);
     });
 }
 
@@ -202,7 +216,7 @@ export function ScanSecurity(root: string): $CancellablePromise<boolean> {
  */
 export function Security(root: string): $CancellablePromise<services$0.SecurityView> {
     return $Call.ByID(1788465923, root).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType13($result);
     });
 }
 
@@ -222,7 +236,7 @@ export function SetLastProject(root: string): $CancellablePromise<void> {
  */
 export function SetPreference(key: string, value: string): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(3639510670, key, value).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
@@ -245,7 +259,7 @@ export function SetScanSecurity(root: string, on: boolean): $CancellablePromise<
  */
 export function Steps(id: string): $CancellablePromise<services$0.StepsView> {
     return $Call.ByID(140294732, id).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType14($result);
     });
 }
 
@@ -255,7 +269,7 @@ export function StopCheck(root: string): $CancellablePromise<void> {
 
 export function Strings(): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(44296233).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
@@ -265,7 +279,7 @@ export function WorkflowRun(root: string, file: string): $CancellablePromise<str
 
 export function Workflows(root: string): $CancellablePromise<services$0.WorkflowsView> {
     return $Call.ByID(1215623801, root).then(($result: any) => {
-        return $$createType14($result);
+        return $$createType15($result);
     });
 }
 
@@ -273,15 +287,16 @@ export function Workflows(root: string): $CancellablePromise<services$0.Workflow
 const $$createType0 = act$0.PortUse.createFrom;
 const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = services$0.RunDetail.createFrom;
-const $$createType3 = services$0.HistoryPage.createFrom;
-const $$createType4 = services$0.LiveState.createFrom;
-const $$createType5 = services$0.LogChunk.createFrom;
-const $$createType6 = $Create.Array($Create.Any);
-const $$createType7 = $Create.Map($Create.Any, $Create.Any);
-const $$createType8 = $models.ProjectView.createFrom;
-const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = services$0.QualityView.createFrom;
-const $$createType11 = services$0.ScanProgressView.createFrom;
-const $$createType12 = services$0.SecurityView.createFrom;
-const $$createType13 = services$0.StepsView.createFrom;
-const $$createType14 = services$0.WorkflowsView.createFrom;
+const $$createType3 = failsum$0.Summary.createFrom;
+const $$createType4 = services$0.HistoryPage.createFrom;
+const $$createType5 = services$0.LiveState.createFrom;
+const $$createType6 = services$0.LogChunk.createFrom;
+const $$createType7 = $Create.Array($Create.Any);
+const $$createType8 = $Create.Map($Create.Any, $Create.Any);
+const $$createType9 = $models.ProjectView.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = services$0.QualityView.createFrom;
+const $$createType12 = services$0.ScanProgressView.createFrom;
+const $$createType13 = services$0.SecurityView.createFrom;
+const $$createType14 = services$0.StepsView.createFrom;
+const $$createType15 = services$0.WorkflowsView.createFrom;

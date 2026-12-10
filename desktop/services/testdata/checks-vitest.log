@@ -1,0 +1,14 @@
+▶ Workflows (Actionlint)
+── Workflows (Actionlint)
+✓ réussi (0s)
+▶ Node
+── Node
+@app/db:test:  × PostgreSQL : money() n'est appliqué qu'à des colonnes existantes
+@app/db:test:  FAIL  src/money.test.ts > money > colonnes
+@app/db:test: {"timestamp":"2026-12-07T14:35:17Z","error":"read ECONNRESET"}
+@app/db:test: AssertionError: expected 1 to be 2
+✗ secrets · 91ms
+✗ échec (12.3s)
+
+✓ Workflows (Actionlint) (0s)
+✗ Node (12.3s)

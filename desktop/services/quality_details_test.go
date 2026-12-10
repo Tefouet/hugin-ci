@@ -242,3 +242,29 @@ func TestSourcePath(t *testing.T) {
 		}
 	}
 }
+
+func TestSourcePathRefusesSymlinkOutside(t *testing.T) {
+	i18n.Init("en")
+	root := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "hosts")
+	if err := os.WriteFile(outside, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "link")); err != nil {
+		t.Skip("no symlinks:", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "real.go"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real.go", filepath.Join(root, "inside")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := SourcePath(root, "link"); err == nil {
+		t.Fatalf("followed a link out of the root: %q", got)
+	}
+	for _, file := range []string{"real.go", "inside"} {
+		if _, err := SourcePath(root, file); err != nil {
+			t.Errorf("refused %q: %v", file, err)
+		}
+	}
+}

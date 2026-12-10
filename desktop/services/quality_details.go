@@ -365,7 +365,19 @@ func SourcePath(root, file string) (string, error) {
 		return "", errors.New(i18n.T("app.err.source", file))
 	}
 	path := filepath.Join(root, local)
-	info, err := os.Stat(path)
+	// A link inside the project must not lead out of it.
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", errors.New(i18n.T("app.err.source", file))
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", errors.New(i18n.T("app.err.source", file))
+	}
+	if rel, err := filepath.Rel(realRoot, real); err != nil || !filepath.IsLocal(rel) {
+		return "", errors.New(i18n.T("app.err.source", file))
+	}
+	info, err := os.Stat(real)
 	if err != nil || !info.Mode().IsRegular() {
 		return "", errors.New(i18n.T("app.err.source", file))
 	}

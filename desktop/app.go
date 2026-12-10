@@ -16,6 +16,7 @@ import (
 
 	"github.com/Tefouet/hugin-ci/desktop/services"
 	"github.com/Tefouet/hugin-ci/internal/act"
+	"github.com/Tefouet/hugin-ci/internal/failsum"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/notify"
 	"github.com/Tefouet/hugin-ci/internal/record"
@@ -282,6 +283,29 @@ func (a *App) OpenSource(root, file string) error {
 		return errors.New(i18n.T("app.err.opensource", err))
 	}
 	return nil
+}
+
+// Failure says why a run failed. Rows hold the project's base name, so the
+// root that resolves absolute log paths is found among the known projects and
+// left empty when none or several share that name.
+func (a *App) Failure(id string) (failsum.Summary, error) {
+	root := ""
+	if run, err := a.history.Detail(id); err == nil {
+		roots, err := a.projects.List()
+		if err != nil {
+			return failsum.Summary{}, err
+		}
+		var match []string
+		for _, r := range roots {
+			if filepath.Base(r) == run.Row.Project {
+				match = append(match, r)
+			}
+		}
+		if len(match) == 1 {
+			root = match[0]
+		}
+	}
+	return a.history.Failure(id, root)
 }
 
 func (a *App) start(root string, kind services.LaunchKind, args ...string) error {
