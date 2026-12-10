@@ -24,14 +24,65 @@ var (
 	// turboPrefix is the `package:task: ` prefix Turborepo puts on each line.
 	turboPrefix = regexp.MustCompile(`^[@\w./-]+:[A-Za-z][\w:-]*:\s+`)
 
-	noiseRe  = regexp.MustCompile(`(?i)"error"\s*:|\b0 errors|potentially fixable|stderr \||\b0 failed`)
-	strongRe = regexp.MustCompile(`(?i)^(×|✕|✗ \.github/|FAIL\s)|error TS\d+|assertionerror|panicked at|test result: failed|^--- FAIL|^error(\[\w+\])?:|^\w*error: |exception:|leaks found|^finding:|could not find|^fatal:|cannot find|unexpected key|::error|^[^\s:]+\.[A-Za-z]{1,5}:\d+:\d+`)
-	weakRe   = regexp.MustCompile(`(?i)elifecycle|exited \(\d+\)|command failed|^✗ |level=error|job failed|error|failed`)
+	// ansiRe is a CSI escape sequence (colours, cursor moves).
+	ansiRe = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
+
+	// The rules below run on the lowercased line, and only once a cheap
+	// substring test says they can match: most lines match none, and a
+	// case-insensitive unanchored pattern over each of them was the whole cost.
+	noiseRe = regexp.MustCompile(`"error"\s*:|\b0 errors|potentially fixable|stderr \||\b0 failed`)
+	// strongStartRe holds the strong rules anchored at the start of the line.
+	strongStartRe = regexp.MustCompile(`^(?:×|✕|✗ \.github/|fail\s|--- fail|error(?:\[\w+\])?:|\w*error: |finding:|fatal:|exitcode '\d+'|[^\s:]+\.[a-z]{1,5}:\d+:\d+)`)
+	errorTSRe     = regexp.MustCompile(`error ts\d+`)
+	exitedRe      = regexp.MustCompile(`exited \(\d+\)`)
 
 	eslintRowRe = regexp.MustCompile(`^(\d+:\d+)\s+error\s+(.*)$`)
 	barePathRe  = regexp.MustCompile(`^(?:\.{0,2}/)?[\w@.\-/]*/[\w@.\-]+\.[A-Za-z]{1,5}$`)
 	locationRe  = regexp.MustCompile(`(?:^|[\s(])((?:\.{0,2}/)?[\w@.\-/]+\.[A-Za-z]{1,5}):(\d+)(?::(\d+))?`)
 )
+
+// strongWords are the strong rules that may match anywhere in a line.
+var strongWords = []string{
+	"assertionerror", "panicked at", "test result: failed", "exception:", "leaks found",
+	"could not find", "cannot find", "unexpected key", "::error", "command not found",
+}
+
+// noiseWords are the substrings one of which a noise line contains.
+var noiseWords = []string{`"error"`, "0 error", "0 failed", "potentially fixable", "stderr |"}
+
+// stripANSI removes terminal escape sequences.
+func stripANSI(s string) string {
+	if strings.IndexByte(s, 0x1b) < 0 {
+		return s
+	}
+	return ansiRe.ReplaceAllString(s, "")
+}
+
+func containsAny(s string, words []string) bool {
+	for _, w := range words {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// strength rates a cleaned line (lowercased): strong, weak or not kept.
+func strength(lower string) int {
+	if containsAny(lower, noiseWords) && noiseRe.MatchString(lower) {
+		return strengthNone
+	}
+	if strongStartRe.MatchString(lower) || containsAny(lower, strongWords) ||
+		(strings.Contains(lower, "error ts") && errorTSRe.MatchString(lower)) {
+		return strengthStrong
+	}
+	if strings.Contains(lower, "error") || strings.Contains(lower, "failed") ||
+		strings.Contains(lower, "elifecycle") || strings.HasPrefix(lower, "✗ ") ||
+		(strings.Contains(lower, "exited (") && exitedRe.MatchString(lower)) {
+		return strengthWeak
+	}
+	return strengthNone
+}
 
 // cleaner classifies log lines one at a time; it remembers the last bare path
 // so ESLint rows (which only carry line:col) can be given their file.
@@ -41,25 +92,29 @@ type cleaner struct{ lastPath string }
 func classify(line string) (string, int) { return (&cleaner{}).line(line) }
 
 func (c *cleaner) line(raw string) (string, int) {
-	text := strings.TrimSpace(actTimePrefix.ReplaceAllString(strings.TrimSpace(raw), ""))
-	match := strings.TrimSpace(turboPrefix.ReplaceAllString(text, ""))
+	text := strings.TrimSpace(stripANSI(raw))
+	if strings.HasPrefix(text, "time=") {
+		text = strings.TrimSpace(actTimePrefix.ReplaceAllString(text, ""))
+	}
+	match := text
+	if strings.IndexByte(text, ':') > 0 {
+		match = strings.TrimSpace(turboPrefix.ReplaceAllString(text, ""))
+	}
 
-	if barePathRe.MatchString(match) {
+	if match != "" && !strings.ContainsAny(match, " \t") && strings.Contains(match, "/") && barePathRe.MatchString(match) {
 		c.lastPath = match
 		return "", strengthNone
 	}
-	if m := eslintRowRe.FindStringSubmatch(match); m != nil && c.lastPath != "" {
-		return c.lastPath + ":" + m[1] + "  " + strings.TrimSpace(m[2]), strengthStrong
+	if match != "" && match[0] >= '0' && match[0] <= '9' && c.lastPath != "" {
+		if m := eslintRowRe.FindStringSubmatch(match); m != nil {
+			return c.lastPath + ":" + m[1] + "  " + strings.TrimSpace(m[2]), strengthStrong
+		}
 	}
-	switch {
-	case noiseRe.MatchString(match):
+	s := strength(strings.ToLower(match))
+	if s == strengthNone {
 		return "", strengthNone
-	case strongRe.MatchString(match):
-		return text, strengthStrong
-	case weakRe.MatchString(match):
-		return text, strengthWeak
 	}
-	return "", strengthNone
+	return text, s
 }
 
 // locate finds the first file:line[:col] in text that lies inside root. Paths

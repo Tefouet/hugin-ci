@@ -23,6 +23,13 @@ func TestClassify(t *testing.T) {
 		{"0 errors noise", `boutikoh-web:typecheck: - 0 errors`, "", 0},
 		{"timestamp line", `boutikoh-web:typecheck: 12:16:44 [types] Generated 140ms`, "", 0},
 		{"stderr noise", `@optistore/web:test: stderr | src/x.test.ts > route`, "", 0},
+		{"ansi error colon", "\x1b[0m\x1b[0m\x1b[1m\x1b[31merror:\x1b[0m couldn't check the lockfile", "error: couldn't check the lockfile", 2},
+		{"ansi turbo FAIL", "\x1b[36m@x/web:test: \x1b[0m\x1b[31mFAIL\x1b[0m src/a.test.ts", "@x/web:test: FAIL src/a.test.ts", 2},
+		{"command not found", `/var/run/act/workflow/4: line 2: cargo: command not found`, "", 2},
+		{"act exitcode", `exitcode '127': command not found, please refer to https://github.com/nektos/act/issues/107 for more information`, "", 2},
+		{"act exitcode alone", `exitcode '2': failure`, "", 2},
+		{"plain line", `Downloading node 24.23.0 for linux-x64`, "", 0},
+		{"exited code", `api exited (1)`, "", 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -38,6 +45,18 @@ func TestClassify(t *testing.T) {
 				t.Errorf("text = %q, want %q", got, want)
 			}
 		})
+	}
+}
+
+func TestStripANSI(t *testing.T) {
+	for in, want := range map[string]string{
+		"\x1b[1m\x1b[31merror:\x1b[0m x": "error: x",
+		"plain":                          "plain",
+		"\x1b[2K\x1b[1Gdone":             "done",
+	} {
+		if got := stripANSI(in); got != want {
+			t.Errorf("stripANSI(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

@@ -41,6 +41,14 @@ type Line struct {
 	Line, Col int
 }
 
+// Title names the unit for people: "job · step" for a step, the name otherwise.
+func (u Unit) Title() string {
+	if u.Kind == "step" && u.Job != "" {
+		return u.Job + " · " + u.Name
+	}
+	return u.Name
+}
+
 // ForRun summarises a finished run by its kind: "workflow" runs read the log
 // and the steps file, "verify" and the git hooks read the checks log. A run
 // that did not fail, or of another kind, has no summary.
@@ -57,17 +65,21 @@ func ForRun(kind string, failed bool, log io.Reader, steps *act.Steps, root stri
 	return Summary{}
 }
 
-// First is "<unit name> — <first line>" for the first unit that has a line,
-// the bare line when the unit has no name, and "" when there is none.
+// First is "<unit title> — <first line>" for the first unit that has a line,
+// the bare line when the unit has no title, the title of the first unit when
+// no unit has a line, and "" when there is no unit.
 func (s Summary) First() string {
 	for _, u := range s.Units {
 		if len(u.Lines) == 0 {
 			continue
 		}
-		if u.Name == "" {
+		if u.Title() == "" {
 			return u.Lines[0].Text
 		}
-		return u.Name + " — " + u.Lines[0].Text
+		return u.Title() + " — " + u.Lines[0].Text
+	}
+	if len(s.Units) > 0 {
+		return s.Units[0].Title()
 	}
 	return ""
 }
@@ -213,9 +225,15 @@ func statusPatterns(keys ...string) []statusPattern {
 	var out []statusPattern
 	for _, key := range keys {
 		for _, format := range i18n.Variants(key) {
+			// The last %s is the duration, in parentheses at the end of the
+			// line: anchoring it keeps a reason with parentheses whole.
 			quoted := regexp.QuoteMeta(format)
+			pattern := quoted
+			if last := strings.LastIndex(quoted, "%s"); last >= 0 {
+				pattern = strings.ReplaceAll(quoted[:last], "%s", "(.+)") + "([^()]*)" + quoted[last+2:]
+			}
 			out = append(out, statusPattern{
-				re:        regexp.MustCompile("^" + strings.ReplaceAll(quoted, "%s", "(.+?)") + "$"),
+				re:        regexp.MustCompile("^" + pattern + "$"),
 				hasReason: strings.Count(format, "%s") == 2,
 			})
 		}
@@ -251,7 +269,7 @@ func Checks(log io.Reader, root string) Summary {
 	var cur *section
 	var whole collector // the fallback when no section failed cleanly
 	eachLine(log, func(n int, raw string) bool {
-		line := strings.TrimRight(raw, "\r")
+		line := stripANSI(strings.TrimRight(raw, "\r"))
 		whole.add(line, n)
 		if name, ok := strings.CutPrefix(line, sectionPrefix); ok {
 			name = strings.TrimSpace(name)
@@ -322,7 +340,7 @@ func Workflow(log io.Reader, steps *act.Steps, root string) Summary {
 	byID := map[string]*jobLog{}
 	var run lineSet
 	eachLine(log, func(n int, raw string) bool {
-		line := strings.TrimRight(raw, "\r")
+		line := stripANSI(strings.TrimRight(raw, "\r"))
 		m := jobLineRe.FindStringSubmatch(line)
 		if m == nil {
 			if text := strings.TrimSpace(line); strings.HasPrefix(text, "✗ ") {

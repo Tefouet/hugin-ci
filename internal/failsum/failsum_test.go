@@ -232,12 +232,60 @@ func TestFirst(t *testing.T) {
 	if got := (Summary{}).First(); got != "" {
 		t.Errorf("empty First = %q", got)
 	}
-	if got := (Summary{Units: []Unit{{Name: "x"}}}).First(); got != "" {
-		t.Errorf("First without lines = %q", got)
+	if got := (Summary{Units: []Unit{{Name: "x"}}}).First(); got != "x" {
+		t.Errorf("First without lines = %q, want the unit title", got)
+	}
+	step := Unit{Kind: "step", Name: "Setup Node", Job: "quality", Lines: []Line{{Text: "boom"}}}
+	if got := (Summary{Units: []Unit{step}}).First(); got != "quality · Setup Node — boom" {
+		t.Errorf("step First = %q", got)
+	}
+	// A unit with a line wins over an earlier unit without one.
+	if got := (Summary{Units: []Unit{{Kind: "job", Name: "a"}, step}}).First(); got != "quality · Setup Node — boom" {
+		t.Errorf("First = %q", got)
 	}
 }
 
-// largeRun is a ~1 MiB log with failing sections and jobs, and a ~1.1 MB steps file.
+func TestUnitTitle(t *testing.T) {
+	for _, c := range []struct {
+		u    Unit
+		want string
+	}{
+		{Unit{Kind: "step", Job: "build", Name: "Test"}, "build · Test"},
+		{Unit{Kind: "job", Job: "build", Name: "build"}, "build"},
+		{Unit{Kind: "check", Name: "Node"}, "Node"},
+		{Unit{Kind: "run"}, ""},
+	} {
+		if got := c.u.Title(); got != c.want {
+			t.Errorf("Title(%+v) = %q, want %q", c.u, got, c.want)
+		}
+	}
+}
+
+func TestChecksReasonWithParentheses(t *testing.T) {
+	log := "── Node\nok\n✗ failed: tests (a) broke (3s)\n"
+	sum := Checks(strings.NewReader(log), "/repo")
+	if len(sum.Units) != 1 || len(sum.Units[0].Lines) == 0 || sum.Units[0].Lines[0].Text != "tests (a) broke" {
+		t.Fatalf("units = %+v", sum.Units)
+	}
+}
+
+func TestChecksANSIReason(t *testing.T) {
+	log := "── Node\nok\n✗ failed: \x1b[31mlockfile is stale\x1b[0m (3s)\n"
+	sum := Checks(strings.NewReader(log), "/repo")
+	if len(sum.Units) != 1 || len(sum.Units[0].Lines) == 0 || sum.Units[0].Lines[0].Text != "lockfile is stale" {
+		t.Fatalf("units = %+v", sum.Units)
+	}
+}
+
+func TestWorkflowRunLineANSI(t *testing.T) {
+	sum := Workflow(strings.NewReader("\x1b[31m✗ act stopped: boom\x1b[0m\n"), nil, "/repo")
+	if len(sum.Units) != 1 || sum.Units[0].Lines[0].Text != "✗ act stopped: boom" {
+		t.Fatalf("units = %+v", sum.Units)
+	}
+}
+
+// largeRun is a ~1 MiB log with failing sections and jobs, and a ~1.1 MB steps
+// file whose failed step has no strong line.
 func largeRun(t testing.TB) (log, stepsFile string) {
 	var b strings.Builder
 	for i := 0; b.Len() < 1<<20; i++ {
@@ -256,7 +304,8 @@ func largeRun(t testing.TB) (log, stepsFile string) {
 	}
 	var s strings.Builder
 	for i := 0; s.Len() < 1_100_000; i++ {
-		fmt.Fprintf(&s, `{"job":"build","variant":"CI/build","stage":"Main","step":"Test","id":"1","raw":true,"msg":"line %d AssertionError: expected %d"}`+"\n", i, i)
+		// The failed step prints a lot and no strong line: every line is classified.
+		fmt.Fprintf(&s, `{"job":"build","variant":"CI/build","stage":"Main","step":"Test","id":"1","raw":true,"msg":"  ⬇ Downloading https://registry.example.org/pkg-%d/-/pkg-%d.tgz (%d kB) for the workspace graph of @scope/package-name"}`+"\n", i, i, i)
 	}
 	s.WriteString(`{"job":"build","variant":"CI/build","stage":"Main","step":"Test","id":"1","result":"failure","msg":"Failure"}` + "\n")
 	return b.String(), s.String()
