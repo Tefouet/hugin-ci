@@ -158,6 +158,60 @@ func TestWorkflowFailedStep(t *testing.T) {
 	}
 }
 
+func TestWorkflowActMessages(t *testing.T) {
+	// act writes the error of a step as its own message, next to the result,
+	// and a "Set up job" failure has no output of its own at all.
+	sum := Workflow(strings.NewReader(""), readSteps(t, "workflow-act-errors.steps.jsonl"), "/repo")
+	want := []struct{ title, first string }{
+		{"cargo-check · Cargo check", "/var/run/act/workflow/4: line 2: cargo: command not found"},
+		{"deploy · actions/setup-node@v4", "archive/tar: write too long"},
+		{"build · Set up job", "context canceled"},
+		{"e2e-web · Set up job", "failed to start container: Error response from daemon: failed to set up container networking: Bind for 0.0.0.0:5432 failed: port is already allocated"},
+		{"api-integration · Setup pnpm", "❗  ::error::Error: ENOTEMPTY: directory not empty, rmdir '/repo/setup-pnpm'"},
+	}
+	if len(sum.Units) != len(want) {
+		t.Fatalf("units = %+v", sum.Units)
+	}
+	for i, w := range want {
+		u := sum.Units[i]
+		if u.Title() != w.title || len(u.Lines) == 0 || u.Lines[0].Text != w.first {
+			t.Errorf("unit %d = %q %+v, want %q first %q", i, u.Title(), u.Lines, w.title, w.first)
+		}
+		for _, l := range u.Lines {
+			if strings.Contains(l.Text, "Failure - ") || l.Text == "<nil>" || strings.HasPrefix(l.Text, "Cleaning up") || l.Text == "exit status 1" {
+				t.Errorf("unit %d kept act chatter %q", i, l.Text)
+			}
+		}
+	}
+	// The exitcode message is strong too: both lines are kept, output first.
+	if l := sum.Units[0].Lines; len(l) != 2 || !strings.HasPrefix(l[1].Text, "exitcode '127'") {
+		t.Errorf("cargo lines = %+v", l)
+	}
+}
+
+func TestWorkflowJobActErrorFromLog(t *testing.T) {
+	// Without a steps file, act's error just before the failed step is all
+	// the log says of a job that failed while setting up.
+	log := "[build] ⭐ Run Set up job\n" +
+		"[build]   🐳  docker pull image=ubuntu:act-latest\n" +
+		"[build] context canceled\n" +
+		"[build]   ❌  Failure - Set up job\n" +
+		"[build] 🏁  Job failed\n" +
+		"[lint]   🐳  docker pull image=ubuntu:act-latest\n" +
+		"[lint]   ❌  Failure - Set up job\n" +
+		"[lint] 🏁  Job failed\n"
+	sum := Workflow(strings.NewReader(log), nil, "/repo")
+	if len(sum.Units) != 2 {
+		t.Fatalf("units = %+v", sum.Units)
+	}
+	if l := sum.Units[0].Lines; len(l) != 1 || l[0].Text != "context canceled" || l[0].LogLine != 3 {
+		t.Errorf("build lines = %+v", l)
+	}
+	if l := sum.Units[1].Lines; len(l) != 0 {
+		t.Errorf("lint lines = %+v, want none (only chatter)", l)
+	}
+}
+
 func TestWorkflowStopped(t *testing.T) {
 	sum := Workflow(strings.NewReader(fixture(t, "workflow-stopped.log")), nil, "/repo")
 	if len(sum.Units) != 1 || sum.Units[0].Kind != "run" {

@@ -30,6 +30,9 @@ func TestClassify(t *testing.T) {
 		{"act exitcode alone", `exitcode '2': failure`, "", 2},
 		{"plain line", `Downloading node 24.23.0 for linux-x64`, "", 0},
 		{"exited code", `api exited (1)`, "", 1},
+		{"pnpm audit", "\x1b[31m10\x1b[39m vulnerabilities found", "10 vulnerabilities found", 2},
+		{"cargo audit", `error: 7 vulnerabilities found!`, "", 2},
+		{"no vulnerabilities", `found 0 vulnerabilities found`, "", 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

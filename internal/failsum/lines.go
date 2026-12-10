@@ -30,7 +30,7 @@ var (
 	// The rules below run on the lowercased line, and only once a cheap
 	// substring test says they can match: most lines match none, and a
 	// case-insensitive unanchored pattern over each of them was the whole cost.
-	noiseRe = regexp.MustCompile(`"error"\s*:|\b0 errors|potentially fixable|stderr \||\b0 failed`)
+	noiseRe = regexp.MustCompile(`"error"\s*:|\b0 errors|potentially fixable|stderr \||\b0 failed|\b0 vulnerabilities`)
 	// strongStartRe holds the strong rules anchored at the start of the line.
 	strongStartRe = regexp.MustCompile(`^(?:×|✕|✗ \.github/|fail\s|--- fail|error(?:\[\w+\])?:|\w*error: |finding:|fatal:|exitcode '\d+'|[^\s:]+\.[a-z]{1,5}:\d+:\d+)`)
 	errorTSRe     = regexp.MustCompile(`error ts\d+`)
@@ -45,10 +45,11 @@ var (
 var strongWords = []string{
 	"assertionerror", "panicked at", "test result: failed", "exception:", "leaks found",
 	"could not find", "cannot find", "unexpected key", "::error", "command not found",
+	"vulnerabilities found",
 }
 
 // noiseWords are the substrings one of which a noise line contains.
-var noiseWords = []string{`"error"`, "0 error", "0 failed", "potentially fixable", "stderr |"}
+var noiseWords = []string{`"error"`, "0 error", "0 failed", "0 vulnerabilities", "potentially fixable", "stderr |"}
 
 // stripANSI removes terminal escape sequences.
 func stripANSI(s string) string {

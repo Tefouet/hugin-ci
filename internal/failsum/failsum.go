@@ -120,6 +120,8 @@ const maxBuffered = 16 << 20
 type rawLine struct {
 	n    int
 	text string
+	// act is set on act's own messages about a step, as opposed to its output.
+	act bool
 }
 
 // collector holds the lines of one unit (a section, a job, a step) and only
@@ -130,13 +132,19 @@ type collector struct {
 	size int
 }
 
-func (c *collector) add(text string, n int) {
-	if c.size+len(text) > maxBuffered {
+func (c *collector) add(text string, n int) { c.addLine(rawLine{n: n, text: text}) }
+
+func (c *collector) addLine(l rawLine) {
+	if c.size+len(l.text) > maxBuffered {
 		return
 	}
-	c.size += len(text)
-	c.raw = append(c.raw, rawLine{n, text})
+	c.size += len(l.text)
+	c.raw = append(c.raw, l)
 }
+
+// actChatterRe matches act's messages about a step that never say why it
+// failed: its progress markers, its result line, and its bookkeeping.
+var actChatterRe = regexp.MustCompile(`^(?:⭐|🐳|🚀|⚙|❓|✅|❌|☁|💬|🏁|🧪|🔧)|^(?:<nil>|exit status \d+)$|^(?:Cleaning up |Reevaluate condition|Result condition)`)
 
 // lines classifies the collected lines in order and returns the best of them,
 // with a reason the tool gave (at log line `at`, "" for none) ahead of them.
@@ -148,7 +156,21 @@ func (c *collector) lines(reason string, at int, root string) []Line {
 		if len(kept.strong) >= maxStrong {
 			break
 		}
-		text, strength := clean.line(r.text)
+		if !r.act {
+			text, strength := clean.line(r.text)
+			kept.addAt(text, strength, r.n)
+			continue
+		}
+		// What act says of a failed step, chatter aside, is its error
+		// ("context canceled"): at least a weak line.
+		msg := strings.TrimSpace(stripANSI(r.text))
+		if msg == "" || actChatterRe.MatchString(msg) {
+			continue
+		}
+		text, strength := clean.line(msg)
+		if strength == strengthNone {
+			text, strength = msg, strengthWeak
+		}
 		kept.addAt(text, strength, r.n)
 	}
 	return build(reason, at, &kept, root)
@@ -321,14 +343,19 @@ func isMarked(line string) bool {
 // Workflows.
 
 var (
-	jobLineRe   = regexp.MustCompile(`^\[([^\]]+)\] ?(.*)$`)
-	jobFailedRe = regexp.MustCompile(`^\s*(?:🏁|❌)\s+Job failed`)
+	jobLineRe    = regexp.MustCompile(`^\[([^\]]+)\] ?(.*)$`)
+	jobFailedRe  = regexp.MustCompile(`^\s*(?:🏁|❌)\s+Job failed`)
+	stepFailedRe = regexp.MustCompile(`^\s*❌\s+Failure - `)
 )
 
 type jobLog struct {
 	id string
 	collector
 	failed bool
+	// prev is the job's last line; actError is the line act wrote just
+	// before the job's first failed step, unless that line is chatter.
+	prev     rawLine
+	actError rawLine
 }
 
 // Workflow summarises the log of an act run, with its steps file when there
@@ -358,6 +385,12 @@ func Workflow(log io.Reader, steps *act.Steps, root string) Summary {
 			j.failed = true
 			return true
 		}
+		if j.actError.text == "" && stepFailedRe.MatchString(m[2]) {
+			if msg := strings.TrimSpace(j.prev.text); msg != "" && !actChatterRe.MatchString(msg) {
+				j.actError = rawLine{n: j.prev.n, text: msg}
+			}
+		}
+		j.prev = rawLine{n: n, text: m[2]}
 		j.add(m[2], n)
 		return true
 	})
@@ -373,9 +406,7 @@ func Workflow(log io.Reader, steps *act.Steps, root string) Summary {
 					failedStep[job.ID] = true
 					var c collector
 					for _, out := range step.Lines {
-						if out.Raw {
-							c.add(out.Text, 0)
-						}
+						c.addLine(rawLine{text: out.Text, act: !out.Raw})
 					}
 					sum.Units = append(sum.Units, Unit{
 						Kind: "step", Name: step.Name, Job: job.ID, Caller: job.Caller, Variant: v.Name,
@@ -387,8 +418,16 @@ func Workflow(log io.Reader, steps *act.Steps, root string) Summary {
 	}
 	for _, j := range jobs {
 		if j.failed && !failedStep[j.id] {
+			lines := j.lines("", 0, root)
+			if len(lines) == 0 && j.actError.text != "" {
+				// The log cannot tell output from act's messages: without a
+				// better line, act's error before the failed step says why.
+				var only lineSet
+				only.addAt(j.actError.text, strengthWeak, j.actError.n)
+				lines = build("", 0, &only, root)
+			}
 			sum.Units = append(sum.Units, Unit{
-				Kind: "job", Name: j.id, Job: j.id, StepIndex: -1, Lines: j.lines("", 0, root),
+				Kind: "job", Name: j.id, Job: j.id, StepIndex: -1, Lines: lines,
 			})
 		}
 	}

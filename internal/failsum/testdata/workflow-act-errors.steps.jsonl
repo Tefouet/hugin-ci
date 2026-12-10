@@ -1,0 +1,22 @@
+{"t":"2026-12-09T10:29:56+01:00","job":"cargo-check","variant":"CI/cargo-check","stage":"Main","step":"Cargo check","id":"4","msg":"⭐ Run Main Cargo check"}
+{"t":"2026-12-09T10:29:56+01:00","job":"cargo-check","variant":"CI/cargo-check","stage":"Main","step":"Cargo check","id":"4","msg":"  🐳  docker exec cmd=[bash -e /var/run/act/workflow/4] user= workdir="}
+{"t":"2026-12-09T10:29:56+01:00","job":"cargo-check","variant":"CI/cargo-check","stage":"Main","step":"Cargo check","id":"4","raw":true,"msg":"/var/run/act/workflow/4: line 2: cargo: command not found\n"}
+{"t":"2026-12-09T10:29:56+01:00","job":"cargo-check","variant":"CI/cargo-check","stage":"Main","step":"Cargo check","id":"4","result":"failure","ns":47837417,"msg":"  ❌  Failure - Main Cargo check [47.837417ms]"}
+{"t":"2026-12-09T10:29:56+01:00","job":"cargo-check","variant":"CI/cargo-check","stage":"Main","step":"Cargo check","id":"4","msg":"exitcode '127': command not found, please refer to https://github.com/nektos/act/issues/107 for more information"}
+{"t":"2026-12-09T01:08:58+01:00","job":"deploy","variant":"DB/deploy","stage":"Main","step":"actions/setup-node@v4","id":"2","msg":"⭐ Run Main actions/setup-node@v4"}
+{"t":"2026-12-09T01:08:58+01:00","job":"deploy","variant":"DB/deploy","stage":"Main","step":"actions/setup-node@v4","id":"2","msg":"  🐳  docker cp src=/home/user/.cache/act/actions-setup-node@v4/ dst=/var/run/act/actions/actions-setup-node@v4/"}
+{"t":"2026-12-09T01:08:58+01:00","job":"deploy","variant":"DB/deploy","stage":"Main","step":"actions/setup-node@v4","id":"2","msg":"<nil>"}
+{"t":"2026-12-09T01:08:58+01:00","job":"deploy","variant":"DB/deploy","stage":"Main","step":"actions/setup-node@v4","id":"2","result":"failure","ns":152192167,"msg":"  ❌  Failure - Main actions/setup-node@v4 [152.192167ms]"}
+{"t":"2026-12-09T01:08:58+01:00","job":"deploy","variant":"DB/deploy","stage":"Main","step":"actions/setup-node@v4","id":"2","msg":"archive/tar: write too long"}
+{"t":"2026-12-09T00:44:14+01:00","job":"build","variant":"CI/build","step":"Set up job","id":"--setup-job","msg":"⭐ Run Set up job"}
+{"t":"2026-12-09T00:44:14+01:00","job":"build","variant":"CI/build","step":"Set up job","id":"--setup-job","msg":"🚀  Start image=catthehacker/ubuntu:act-latest"}
+{"t":"2026-12-09T00:44:14+01:00","job":"build","variant":"CI/build","step":"Set up job","id":"--setup-job","msg":"  🐳  docker pull image=catthehacker/ubuntu:act-latest platform=linux/amd64 username= forcePull=true"}
+{"t":"2026-12-09T00:56:36+01:00","job":"build","variant":"CI/build","step":"Set up job","id":"--setup-job","msg":"context canceled"}
+{"t":"2026-12-09T00:56:36+01:00","job":"build","variant":"CI/build","step":"Set up job","id":"--setup-job","result":"failure","msg":"  ❌  Failure - Set up job"}
+{"t":"2026-12-09T01:04:24+01:00","job":"e2e-web","variant":"CI/e2e-web","step":"Set up job","id":"--setup-job","msg":"Cleaning up services for job e2e-web"}
+{"t":"2026-12-09T01:04:24+01:00","job":"e2e-web","variant":"CI/e2e-web","step":"Set up job","id":"--setup-job","msg":"failed to start container: Error response from daemon: failed to set up container networking: Bind for 0.0.0.0:5432 failed: port is already allocated"}
+{"t":"2026-12-09T01:04:24+01:00","job":"e2e-web","variant":"CI/e2e-web","step":"Set up job","id":"--setup-job","result":"failure","msg":"  ❌  Failure - Set up job"}
+{"t":"2026-12-09T10:35:55+01:00","job":"api-integration","variant":"CI/api-integration","stage":"Main","step":"Setup pnpm","id":"1","msg":"  ❓  ::group::Running self-installer..."}
+{"t":"2026-12-09T10:35:55+01:00","job":"api-integration","variant":"CI/api-integration","stage":"Main","step":"Setup pnpm","id":"1","msg":"  ❗  ::error::Error: ENOTEMPTY: directory not empty, rmdir '/repo/setup-pnpm'"}
+{"t":"2026-12-09T10:35:55+01:00","job":"api-integration","variant":"CI/api-integration","stage":"Main","step":"Setup pnpm","id":"1","result":"failure","ns":5728341292,"msg":"  ❌  Failure - Main Setup pnpm [5.728341292s]"}
+{"t":"2026-12-09T10:35:55+01:00","job":"api-integration","variant":"CI/api-integration","stage":"Main","step":"Setup pnpm","id":"1","msg":"exit status 1"}
