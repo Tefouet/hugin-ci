@@ -88,14 +88,34 @@ func DiagnoseVerbose(ctx context.Context, verbose bool, dir, dataDir string, con
 		out = append(out, item(Info, i18n.T("doctor.act.missing"), fix))
 	}
 	out = append(out, downloadedToolItems(verbose)...)
+	userDir := ""
+	if len(configDir) > 0 {
+		userDir = configDir[0]
+	}
+	if d, ok := trustItem(userDir); ok {
+		out = append(out, d)
+	}
 	if repoErr == nil {
-		userDir := ""
-		if len(configDir) > 0 {
-			userDir = configDir[0]
-		}
 		out = append(out, toolItems(ctx, repo, userDir)...)
 	}
 	return out
+}
+
+// trustItem reports the repository commands approval mode of the user
+// config. "warn" gets a suggestion: "ask" blocks a push from a repository the
+// user never approved, which matters to anyone cloning other people's code.
+func trustItem(userDir string) (Diagnosis, bool) {
+	cfg, err := config.Load("", userDir)
+	if err != nil {
+		return Diagnosis{}, false // the config error is reported with the tools
+	}
+	switch cfg.Hooks.Trust {
+	case "ask":
+		return item(OK, i18n.T("doctor.trust.ok"), ""), true
+	case "warn":
+		return item(Info, i18n.T("doctor.trust.ask"), "hooks: { trust: ask }"), true
+	}
+	return Diagnosis{}, false
 }
 
 // downloadedToolItems reports the pinned tools downloaded for this platform:

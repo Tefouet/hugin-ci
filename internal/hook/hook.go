@@ -359,6 +359,12 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 		h.finish(0)
 		return 0
 	}
+	if reason := trustGate(e, repo, cfg, m, out); reason != "" {
+		h.event(trustID, record.StatusFailed, reason)
+		sendNotification(e, cfg, m, true, reason)
+		h.finish(1)
+		return 1
+	}
 	var target quality.Target
 	var targetErr error
 	salt := cfg.Hash() + "|" + e.Version

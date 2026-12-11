@@ -435,3 +435,19 @@ func TestDoctorSaysNothingOfMissingDownload(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestDoctorTrustHint(t *testing.T) {
+	ctx := context.Background()
+	dir, data := t.TempDir(), filepath.Join(t.TempDir(), "data")
+	user := t.TempDir()
+	ds := Diagnose(ctx, dir, data, user)
+	hint := find(ds, Info, i18n.T("doctor.trust.ask"))
+	if len(hint) != 1 || hint[0].Fix != "hooks: { trust: ask }" {
+		t.Fatalf("warn mode: %+v", ds)
+	}
+	testutil.Write(t, user, map[string]string{"hugin-ci/config.yml": "hooks:\n  trust: ask\n"})
+	ds = Diagnose(ctx, dir, data, user)
+	if len(find(ds, OK, i18n.T("doctor.trust.ok"))) != 1 {
+		t.Fatalf("ask mode: %+v", ds)
+	}
+}

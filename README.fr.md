@@ -461,6 +461,38 @@ Un contournement est toujours explicite :
   commande et enregistre le contournement dans l'historique (statut `ignoré`)
   et dans le journal de l'exécution.
 
+## Approbation des commandes
+
+Un push lance ce que le dépôt définit : les scripts de son `package.json`,
+les `commands:` de `.hugin-ci.yml`, ses tests. Sur un dépôt qu'on vient de
+cloner, c'est du code jamais lu. hugin-ci retient les commandes approuvées
+pour chaque projet (dans son dossier de données, jamais dans le dépôt) et
+signale quand elles changent. Le mode se règle dans le `config.yml`
+utilisateur :
+
+```yaml
+hooks:
+  trust: warn   # warn (par défaut) | ask | off
+```
+
+- `warn` : avant les contrôles, hugin-ci affiche les commandes nouvelles ou
+  modifiées, puis les approuve. Rien ne bloque.
+- `ask` : un push dont les commandes sont nouvelles ou modifiées est bloqué,
+  avec leur liste. Approuve-les avec `hugin-ci trust` dans le projet, ou avec
+  le bouton de l'exécution bloquée dans l'application. `verify` ne bloque
+  jamais : c'est toi qui l'as lancé.
+- `off` : aucun contrôle.
+
+`hugin-ci trust --list` affiche les projets approuvés, `--forget <chemin>` en
+retire un. Le `.hugin-ci.yml` d'un dépôt ne peut pas changer ce réglage.
+
+Les journaux ne contiennent jamais de secret en clair : les valeurs des
+variables d'environnement nommées comme `*TOKEN*`, `*SECRET*`, `*PASSWORD*`,
+`*API_KEY*` ou `*AUTH*` deviennent `REDACTED(<NOM>)`, et ce que Gitleaks
+reconnaît devient `REDACTED`, dans le terminal, l'historique, les étapes
+d'act et l'application. `HUGIN_CI_NO_REDACT=1` désactive le masquage pour une
+exécution, ce que le journal indique alors.
+
 ## Exécuter un workflow en local
 
 Depuis le dépôt, indiquez le nom du fichier dans `.github/workflows/` et, si besoin, un événement.
@@ -598,6 +630,7 @@ compilation sur macOS a été vérifiée.
 | `history [--limit N]`, `logs <id>` | Consulter l'historique et un journal |
 | `watch [--project <texte>] [--once] [--log [<id>]]` | Suivre les exécutions locales, leurs contrôles ou un journal |
 | `ui` | Ouvrir l’interface interactive (aussi `hugin-ci` seul dans un terminal) |
+| `trust [--list] [--forget CHEMIN]` | Approuver les commandes que ce dépôt fait lancer aux hooks |
 | `version` | Afficher la version |
 
 ## Migration depuis outils-ci
