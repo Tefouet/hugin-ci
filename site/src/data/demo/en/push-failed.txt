@@ -1,0 +1,24 @@
+$ git push
+▶ Go
+── Go
+$ go vet ./...
+$ go test -json -coverprofile=/tmp/hugin-ci-run/go.cover ./...
+=== RUN   TestTotalWithDiscount
+    total_test.go:13: TotalWithDiscount = 1801, want 1800
+--- FAIL: TestTotalWithDiscount (0.00s)
+FAIL
+coverage: 100.0% of statements
+FAIL	example.com/invoice	0.362s
+✗ failed: go test -json -coverprofile=/tmp/hugin-ci-run/go.cover ./... failed: exit status 1 (800ms)
+▶ Quality gate
+── Quality gate
+quality: Go dead code not measured: deadcode does not apply to a module without a main package
+✓ passed (100ms)
+
+✗ Go (800ms)
+✓ Quality gate (100ms)
+
+Why it failed:
+  Go — --- FAIL: TestTotalWithDiscount (0.00s)
+  Go — FAIL	example.com/invoice	0.362s
+error: failed to push some refs to 'github.com:acme/invoice.git'

@@ -1,0 +1,17 @@
+$ git push
+▶ Go
+── Go
+$ go vet ./...
+$ go test -json -coverprofile=/tmp/hugin-ci-run/go.cover ./...
+coverage: 100.0% of statements
+ok  	example.com/invoice	0.412s	coverage: 100.0% of statements
+✓ réussi (800ms)
+▶ Barrière qualité
+── Barrière qualité
+qualité : code mort Go non mesuré : deadcode ne s'applique pas à un module sans package main
+✓ réussi (100ms)
+
+✓ Go (800ms)
+✓ Barrière qualité (100ms)
+To github.com:acme/invoice.git
+   5b91b8a..3c58289  main -> main

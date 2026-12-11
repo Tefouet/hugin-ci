@@ -1,0 +1,24 @@
+$ git push
+▶ Go
+── Go
+$ go vet ./...
+$ go test -json -coverprofile=/tmp/hugin-ci-run/go.cover ./...
+=== RUN   TestTotalWithDiscount
+    total_test.go:13: TotalWithDiscount = 1801, want 1800
+--- FAIL: TestTotalWithDiscount (0.00s)
+FAIL
+coverage: 100.0% of statements
+FAIL	example.com/invoice	0.397s
+✗ échec : go test -json -coverprofile=/tmp/hugin-ci-run/go.cover ./... a échoué : exit status 1 (800ms)
+▶ Barrière qualité
+── Barrière qualité
+qualité : code mort Go non mesuré : deadcode ne s'applique pas à un module sans package main
+✓ réussi (100ms)
+
+✗ Go (800ms)
+✓ Barrière qualité (100ms)
+
+Pourquoi l’échec :
+  Go — --- FAIL: TestTotalWithDiscount (0.00s)
+  Go — FAIL	example.com/invoice	0.397s
+error: failed to push some refs to 'github.com:acme/invoice.git'

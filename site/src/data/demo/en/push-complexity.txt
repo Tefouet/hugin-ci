@@ -1,0 +1,22 @@
+$ git push
+▶ Go
+── Go
+$ go vet ./...
+$ go test -json -coverprofile=/tmp/hugin-ci-run/go.cover ./...
+coverage: 100.0% of statements
+ok  	example.com/invoice	0.378s	coverage: 100.0% of statements
+✓ passed (800ms)
+▶ Quality gate
+── Quality gate
+quality: 1 degradation compared with 0d2ebe1
+  shipping.go:4  Shipping  complexity 15 > 12
+Fix them, or record a deliberate exception with: hugin-ci accept   (then commit .hugin-ci/accepted.json)
+quality: Go dead code not measured: deadcode does not apply to a module without a main package
+✗ failed: 1 degradation (100ms)
+
+✓ Go (800ms)
+✗ Quality gate (100ms)
+
+Why it failed:
+  Quality gate — 1 degradation
+error: failed to push some refs to 'github.com:acme/invoice.git'

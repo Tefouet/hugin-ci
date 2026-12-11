@@ -1,0 +1,11 @@
+$ git commit -m "Connect the payment API"
+▶ Secrets (Gitleaks)
+── Secrets (Gitleaks)
+config.go:4  github-pat  
+const apiToken = "REDACTED"
+✗ failed: 1 secret(s) detected (100ms)
+
+✗ Secrets (Gitleaks) (100ms)
+
+Why it failed:
+  Secrets (Gitleaks) — 1 secret(s) detected

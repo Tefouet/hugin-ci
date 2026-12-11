@@ -1,0 +1,17 @@
+$ git push
+▶ Go
+── Go
+$ go vet ./...
+$ go test -json -coverprofile=/tmp/hugin-ci-run/go.cover ./...
+coverage: 100.0% of statements
+ok  	example.com/invoice	0.392s	coverage: 100.0% of statements
+✓ passed (800ms)
+▶ Quality gate
+── Quality gate
+quality: Go dead code not measured: deadcode does not apply to a module without a main package
+✓ passed (100ms)
+
+✓ Go (800ms)
+✓ Quality gate (100ms)
+To github.com:acme/invoice.git
+   32df6d1..0d2ebe1  main -> main
