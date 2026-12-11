@@ -28,6 +28,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/notify"
 	"github.com/Tefouet/hugin-ci/internal/quality"
 	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/secrets"
 	"github.com/Tefouet/hugin-ci/internal/toolget"
 	"github.com/Tefouet/hugin-ci/internal/workflows"
 )
@@ -165,6 +166,16 @@ func Act(ctx context.Context, e Env, file, event, job string) int {
 	}
 	h := openHistory(e, record.Meta{Project: filepath.Base(repo.Root), Branch: repo.Branch(ctx), Kind: "workflow", Source: source})
 	out := io.MultiWriter(e.Stdout, h.output())
+	getenv := e.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	if getenv("HUGIN_CI_NO_REDACT") == "1" {
+		fmt.Fprintln(out, i18n.T("hook.redact.off"))
+	} else {
+		// act lines are already cut: only Line is used.
+		w.Redact = secrets.NewRedactor(io.Discard, repo.Root, secrets.EnvTargets(checks.CleanEnv(os.Environ()))).Line
+	}
 	if job != "" {
 		if others := slices.DeleteFunc(slices.Clone(selection), func(id string) bool { return id == job }); len(others) > 0 {
 			fmt.Fprintln(out, i18n.T("act.job.selection", job, strings.Join(others, ", ")))
@@ -323,7 +334,7 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 	}
 
 	h := openHistory(e, meta)
-	out := io.MultiWriter(e.Stdout, h.output())
+	out := h.redacted(io.MultiWriter(e.Stdout, h.output()), repo.Root, getenv)
 	if m.worktree && hasUncommittedChanges(ctx, repo) {
 		msg := i18n.T("hook.warn.dirty")
 		fmt.Fprintln(e.Stderr, msg)
@@ -647,6 +658,19 @@ type history struct {
 	stderr io.Writer
 	store  *record.Store // nil when unavailable
 	run    *record.Run   // nil when unavailable
+	// red, when set, carries the run's output; finish flushes it first.
+	red *secrets.Redactor
+}
+
+// redacted returns w behind a secrets redactor that finish flushes, or w
+// itself, after a notice, when HUGIN_CI_NO_REDACT=1.
+func (h *history) redacted(w io.Writer, root string, getenv func(string) string) io.Writer {
+	if getenv("HUGIN_CI_NO_REDACT") == "1" {
+		fmt.Fprintln(w, i18n.T("hook.redact.off"))
+		return w
+	}
+	h.red = secrets.NewRedactor(w, root, secrets.EnvTargets(checks.CleanEnv(os.Environ())))
+	return h.red
 }
 
 func openHistory(e Env, m record.Meta) *history {
@@ -756,6 +780,10 @@ func (h *history) failure(kind, root string) failsum.Summary {
 
 // finish records the exit code and closes the store.
 func (h *history) finish(code int) {
+	if h.red != nil {
+		h.red.Close()
+		h.red = nil
+	}
 	if h.run == nil {
 		return
 	}

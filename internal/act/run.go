@@ -31,6 +31,9 @@ type Workflow struct {
 	// Job limits the run to this job and the jobs it needs; "" runs the
 	// whole file.
 	Job string
+	// Redact, when set, removes the secrets of each act line before it is
+	// printed or written to Steps.
+	Redact func(string) string
 
 	files []workflows.File // the repository's workflows, for local calls
 }
@@ -157,6 +160,15 @@ func (w Workflow) Run(ctx context.Context, event string, out io.Writer, onChange
 	steps := newStepSink(w.Steps, selected)
 	stream := &lineStream{emit: func(b []byte) {
 		l := ParseLine(b)
+		if w.Redact != nil {
+			// Only the shown text: a JSON line shows its message, a text
+			// line itself.
+			if l.JSON {
+				l.Msg = w.Redact(l.Msg)
+			} else {
+				l.Raw = w.Redact(l.Raw)
+			}
+		}
 		if l.JobID != "" {
 			started = true
 		}

@@ -289,3 +289,25 @@ echo '{"jobID":"a","msg":"end","jobResult":"success"}'
 		t.Fatalf("act args %q", data)
 	}
 }
+
+func TestActStepsRedacted(t *testing.T) {
+	root := fakeAct(t, `printf '%s\n' '{"jobID":"a","stage":"Main","step":"test","stepID":["0"],"msg":"token SECRETVALUE42","raw_output":true}' >&2
+echo 'plain SECRETVALUE42'
+echo '{"jobID":"a","msg":"end","jobResult":"success"}' >&2
+`)
+	w, err := LoadWorkflow(root, "ci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, steps bytes.Buffer
+	w.Steps = &steps
+	w.Redact = func(s string) string { return strings.ReplaceAll(s, "SECRETVALUE42", "REDACTED(X)") }
+	if _, err := w.Run(t.Context(), "push", &out, func(Change) {}); err != nil {
+		t.Fatal(err)
+	}
+	for name, got := range map[string]string{"out": out.String(), "steps": steps.String()} {
+		if strings.Contains(got, "SECRETVALUE42") || !strings.Contains(got, "REDACTED(X)") {
+			t.Errorf("%s not redacted:\n%s", name, got)
+		}
+	}
+}

@@ -855,6 +855,7 @@
   "app.workflow.rerunjob": "Relancer ce job",
   "app.history.partial": "%d jobs sur %d exécutés",
   "app.launch.job": "%s · job %s",
+  "hook.redact.off": "HUGIN_CI_NO_REDACT=1 : les secrets ne sont pas masqués dans cette exécution.",
   "ui.short": "Ouvrir l’interface interactive",
   "ui.err.notty": "hugin-ci ui a besoin d’un terminal",
   "ui.tab.home": "Accueil",
