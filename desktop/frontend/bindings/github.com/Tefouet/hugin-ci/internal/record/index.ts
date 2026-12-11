@@ -3,5 +3,8 @@
 
 export {
     Cursor,
-    Status
+    Info,
+    Provenance,
+    Status,
+    ToolUse
 } from "./models.js";

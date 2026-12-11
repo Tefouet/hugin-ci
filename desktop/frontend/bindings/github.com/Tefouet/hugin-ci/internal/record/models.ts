@@ -33,6 +33,81 @@ export class Cursor {
     }
 }
 
+/**
+ * Info is what a run checked: the commit, whether the working tree had
+ * changes, the hugin-ci version and, for act runs, the network mode.
+ */
+export class Info {
+    "commit": string;
+    "dirty": boolean;
+    "version": string;
+    "network"?: string;
+
+    /** Creates a new Info instance. */
+    constructor($$source: Partial<Info> = {}) {
+        if (!("commit" in $$source)) {
+            this["commit"] = "";
+        }
+        if (!("dirty" in $$source)) {
+            this["dirty"] = false;
+        }
+        if (!("version" in $$source)) {
+            this["version"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Info instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Info {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Info($$parsedSource as Partial<Info>);
+    }
+}
+
+/**
+ * Provenance is the record of what a run ran. Recorded is false for runs
+ * made before it was kept.
+ */
+export class Provenance {
+    "recorded": boolean;
+    "info": Info;
+    "tools": ToolUse[];
+
+    /** Creates a new Provenance instance. */
+    constructor($$source: Partial<Provenance> = {}) {
+        if (!("recorded" in $$source)) {
+            this["recorded"] = false;
+        }
+        if (!("info" in $$source)) {
+            this["info"] = (new Info());
+        }
+        if (!("tools" in $$source)) {
+            this["tools"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Provenance instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Provenance {
+        const $$createField1_0 = $$createType0;
+        const $$createField2_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("info" in $$parsedSource) {
+            $$parsedSource["info"] = $$createField1_0($$parsedSource["info"]);
+        }
+        if ("tools" in $$parsedSource) {
+            $$parsedSource["tools"] = $$createField2_0($$parsedSource["tools"]);
+        }
+        return new Provenance($$parsedSource as Partial<Provenance>);
+    }
+}
+
 export enum Status {
     /**
      * The Go zero value for the underlying type of the enum.
@@ -55,3 +130,45 @@ export enum Status {
      */
     StatusNotApplicable = "not_applicable",
 };
+
+/**
+ * ToolUse is one tool a run used, with its version and where it came from:
+ * project, path, downloaded, or for act images pinned or actrc.
+ */
+export class ToolUse {
+    "check": string;
+    "tool": string;
+    "version": string;
+    "source": string;
+
+    /** Creates a new ToolUse instance. */
+    constructor($$source: Partial<ToolUse> = {}) {
+        if (!("check" in $$source)) {
+            this["check"] = "";
+        }
+        if (!("tool" in $$source)) {
+            this["tool"] = "";
+        }
+        if (!("version" in $$source)) {
+            this["version"] = "";
+        }
+        if (!("source" in $$source)) {
+            this["source"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ToolUse instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ToolUse {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ToolUse($$parsedSource as Partial<ToolUse>);
+    }
+}
+
+// Private type creation functions
+const $$createType0 = Info.createFrom;
+const $$createType1 = ToolUse.createFrom;
+const $$createType2 = $Create.Array($$createType1);

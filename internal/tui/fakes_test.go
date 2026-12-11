@@ -15,7 +15,10 @@ type fakeHistory struct {
 	err        error
 	queries    []record.HistoryQuery
 	liveEvents []record.Event
+	provenance map[string]record.Provenance
 }
+
+func (h *fakeHistory) Provenance(id string) (record.Provenance, error) { return h.provenance[id], nil }
 
 func (h *fakeHistory) Live(time.Time) ([]record.RunInfo, []record.Event, error) {
 	if h.err != nil {

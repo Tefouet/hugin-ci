@@ -30,8 +30,9 @@ type HistoryPage struct {
 }
 
 type RunDetail struct {
-	Row    RunRow
-	Checks []watch.CheckView
+	Row        RunRow
+	Checks     []watch.CheckView
+	Provenance record.Provenance
 }
 
 type LogChunk struct {
@@ -106,7 +107,11 @@ func (h *History) Detail(id string) (RunDetail, error) {
 		views = snap.Recent
 	}
 	view := views[0]
-	return RunDetail{Row: runRow(r, view.State), Checks: view.Checks}, nil
+	prov, err := s.Provenance(id)
+	if err != nil {
+		return RunDetail{}, historyError(err)
+	}
+	return RunDetail{Row: runRow(r, view.State), Checks: view.Checks, Provenance: prov}, nil
 }
 
 func historyError(err error) error {

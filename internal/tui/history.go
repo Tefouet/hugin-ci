@@ -26,9 +26,10 @@ type (
 		err  error
 	}
 	histDetailMsg struct {
-		info    record.RunInfo
-		events  []record.Event
-		summary failsum.Summary
+		info       record.RunInfo
+		events     []record.Event
+		summary    failsum.Summary
+		provenance record.Provenance
 	}
 	histLogMsg struct {
 		lines []string
@@ -63,7 +64,8 @@ func (m *Model) loadDetail(info record.RunInfo) tea.Cmd {
 	h, root := m.o.History, m.o.Root
 	return func() tea.Msg {
 		events, _ := h.Events(info.ID)
-		return histDetailMsg{info: info, events: events, summary: loadSummary(h, info, root)}
+		prov, _ := h.Provenance(info.ID)
+		return histDetailMsg{info: info, events: events, summary: loadSummary(h, info, root), provenance: prov}
 	}
 }
 
@@ -253,6 +255,7 @@ func (m *Model) detailLines(d *histDetailMsg) []string {
 	r := d.info
 	lines := []string{
 		fmt.Sprintf("%s · %s · %s · %s · %s", r.ID, dashed(r.Project), dashed(r.Branch), r.Kind, i18n.T("history.status."+r.State(record.PIDAlive))),
+		provenanceLine(d.provenance),
 		i18n.T("ui.history.detailhint"), "",
 	}
 	lines = append(lines, checkLines(d.events)...)

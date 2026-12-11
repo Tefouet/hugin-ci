@@ -3,6 +3,7 @@ import type { LiveState, RunDetail, RunRow } from "../bindings/github.com/Tefoue
 import type { Cursor } from "../bindings/github.com/Tefouet/hugin-ci/internal/record/models";
 import { t } from "./i18n";
 import { partialCount } from "./job-run";
+import { provenanceLine } from "./provenance";
 import { checks, status } from "./live";
 import { SelectedRun } from "./selected-run";
 import { historyRowState } from "./history-row";
@@ -50,7 +51,7 @@ function exportButton(row: RunRow, onError: (message: string) => void) {
   return control;
 }
 
-function detailHeader({ Row: row, Checks }: RunDetail, rerun?: HTMLElement, exporter?: HTMLElement) {
+function detailHeader({ Row: row, Checks, Provenance }: RunDetail, rerun?: HTMLElement, exporter?: HTMLElement) {
   const header = el("header");
   const top = el("div", "row");
   top.append(el("h2", "project-name", row.Project), status(row.State));
@@ -72,7 +73,7 @@ function detailHeader({ Row: row, Checks }: RunDetail, rerun?: HTMLElement, expo
   else if (row.Ended && !row.Ended.startsWith("0001-")) {
     field("duration", duration(Date.parse(row.Ended) - Date.parse(row.Started)));
   } else field("duration", "–");
-  header.append(top, fields);
+  header.append(top, fields, el("p", "meta provenance", provenanceLine(Provenance, t)));
   const partial = row.Kind === "workflow" ? partialCount(Checks ?? []) : undefined;
   if (partial) header.append(el("p", "meta", t("app.history.partial", partial.run, partial.total)));
   header.append(checks(Checks, row.State === "running"));

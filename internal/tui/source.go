@@ -14,6 +14,7 @@ type History interface {
 	Runs(q record.HistoryQuery) ([]record.RunInfo, error)
 	Run(id string) (record.RunInfo, error)
 	Events(id string) ([]record.Event, error)
+	Provenance(id string) (record.Provenance, error)
 	LogPath(id string) (string, error)
 	StepsPath(id string) (string, error)
 	// Live returns what hugin-ci watch shows: running and recent runs with
@@ -80,6 +81,11 @@ func (h storeHistory) Run(id string) (r record.RunInfo, err error) {
 func (h storeHistory) Events(id string) (ev []record.Event, err error) {
 	err = h.with(func(s *record.Store) error { ev, err = s.RunEvents(id); return err })
 	return ev, err
+}
+
+func (h storeHistory) Provenance(id string) (p record.Provenance, err error) {
+	err = h.with(func(s *record.Store) error { p, err = s.Provenance(id); return err })
+	return p, err
 }
 
 func (h storeHistory) LogPath(id string) (p string, err error) {
