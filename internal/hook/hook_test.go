@@ -585,8 +585,7 @@ func TestVerify(t *testing.T) {
 	// Verify marks the tree passed, gate included, so a push of the same
 	// tree (HEAD, same base) is cached.
 	h.stdout.Reset()
-	h.env.Stdin = strings.NewReader(pushLine("main", testutil.Git(t, dir, "rev-parse", "HEAD"), zeros))
-	if code := PrePush(context.Background(), h.env); code != 0 {
+	if code := pushHEAD(t, h, dir); code != 0 {
 		t.Fatalf("push = %d", code)
 	}
 	if got := markerCount(t, marker); got != 2 || !strings.Contains(h.stdout.String(), i18n.T("hook.cached")) {
@@ -643,6 +642,14 @@ func complexGo() string {
 // gateCfg keeps the gate free of external tools: no coverage report and no
 // dead-code tool are needed, and Go complexity uses the built-in measurer.
 const gateCfg = "quality:\n  coverage: 0\n  deadcode: false\n"
+
+// pushHEAD runs the pre-push hook for main at dir's HEAD, as a push that
+// creates the branch on the remote.
+func pushHEAD(t *testing.T, h *harness, dir string) int {
+	t.Helper()
+	h.env.Stdin = strings.NewReader(pushLine("main", testutil.Git(t, dir, "rev-parse", "HEAD"), zeros))
+	return PrePush(context.Background(), h.env)
+}
 
 // pushLine is one pre-push stdin line for refs/heads/<branch>.
 func pushLine(branch, local, remote string) string {
@@ -751,12 +758,18 @@ func repoWithOrigin(t *testing.T) string {
 func degradedRepo(t *testing.T, extraCfg string) string {
 	t.Helper()
 	dir := repoWithOrigin(t)
-	testutil.Commit(t, dir, map[string]string{
+	testutil.Commit(t, dir, degradedFiles(extraCfg))
+	return dir
+}
+
+// degradedFiles is a Go module whose only function is over the complexity
+// threshold, with the gate on and the go check a no-op.
+func degradedFiles(extraCfg string) map[string]string {
+	return map[string]string{
 		"go.mod":        "module example.com/m\n\ngo 1.26\n",
 		".hugin-ci.yml": "commands:\n  go: ['exit 0']\n" + gateCfg + extraCfg,
 		"busy.go":       complexGo(),
-	})
-	return dir
+	}
 }
 
 func TestVerifyRunsGate(t *testing.T) {
@@ -1282,14 +1295,9 @@ func TestPrePushFirstPushSkipsGate(t *testing.T) {
 	// project is not "what the push changes": the gate is skipped, even in
 	// strict mode, and the push goes through.
 	dir := testutil.NewRepo(t)
-	testutil.Commit(t, dir, map[string]string{
-		"go.mod":        "module example.com/m\n\ngo 1.26\n",
-		".hugin-ci.yml": "strict: true\ncommands:\n  go: ['exit 0']\n" + gateCfg,
-		"busy.go":       complexGo(),
-	})
+	testutil.Commit(t, dir, degradedFiles("strict: true\n"))
 	h := newHarness(t, dir)
-	h.env.Stdin = strings.NewReader(pushLine("main", testutil.Git(t, dir, "rev-parse", "HEAD"), zeros))
-	if code := PrePush(context.Background(), h.env); code != 0 {
+	if code := pushHEAD(t, h, dir); code != 0 {
 		t.Fatalf("code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
 	}
 	if !strings.Contains(h.stdout.String(), i18n.T("quality.skipped.nobase")) {
