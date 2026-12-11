@@ -25,29 +25,31 @@ function docsPage(rel) {
   return m ? m[1] : null;
 }
 
+/** Root-relative links in one html file that leave base or lead nowhere. */
+function brokenIn(dist, prefix, rel) {
+  const html = readFileSync(join(dist, rel), 'utf8');
+  const broken = [];
+  for (const [, raw] of html.matchAll(ATTR)) {
+    const href = raw.replaceAll('&amp;', '&');
+    if (!href.startsWith('/') || href.startsWith('//')) continue;
+    const path = href.split(/[?#]/)[0];
+    const ok = (path + '/').startsWith(prefix) && resolves(dist, path.slice(prefix.length));
+    if (!ok) broken.push({ from: rel, href: raw });
+  }
+  return broken;
+}
+
+/** Docs pages that exist in one locale only. */
+function missingTwinsOf(files) {
+  const pages = new Set(files.map(docsPage).filter(Boolean));
+  return [...pages].filter((p) => !pages.has(p.startsWith('fr/') ? p.slice(3) : 'fr/' + p));
+}
+
 export function checkLinks(dist, base, { twins = true } = {}) {
   const prefix = base.endsWith('/') ? base : base + '/';
   const files = walk(dist).map((f) => relative(dist, f).split(sep).join('/'));
-  const broken = [];
-  for (const rel of files.filter((f) => f.endsWith('.html'))) {
-    const html = readFileSync(join(dist, rel), 'utf8');
-    for (const [, raw] of html.matchAll(ATTR)) {
-      const href = raw.replaceAll('&amp;', '&');
-      if (!href.startsWith('/') || href.startsWith('//')) continue;
-      const path = href.split(/[?#]/)[0];
-      const ok = (path + '/').startsWith(prefix) && resolves(dist, path.slice(prefix.length));
-      if (!ok) broken.push({ from: rel, href: raw });
-    }
-  }
-  const missingTwins = [];
-  if (twins) {
-    const pages = new Set(files.map(docsPage).filter(Boolean));
-    for (const p of pages) {
-      const twin = p.startsWith('fr/') ? p.slice(3) : 'fr/' + p;
-      if (!pages.has(twin)) missingTwins.push(p);
-    }
-  }
-  return { broken, missingTwins };
+  const broken = files.filter((f) => f.endsWith('.html')).flatMap((rel) => brokenIn(dist, prefix, rel));
+  return { broken, missingTwins: twins ? missingTwinsOf(files) : [] };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

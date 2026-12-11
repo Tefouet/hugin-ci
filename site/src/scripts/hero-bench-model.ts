@@ -79,63 +79,86 @@ function travel(t: number, legs: [number, number, number][], from: number) {
 
 const verdictOf = (failsAt: Station | null): number =>
   failsAt === 'scan' ? T.scanned : failsAt === 'press' ? T.pressed : T.read;
-const stopOf = (failsAt: Station) => STOP[failsAt];
+
+const reaches = (scene: Scene, station: Station): boolean => {
+  const order: Station[] = ['scan', 'press', 'gate'];
+  return !scene.failsAt || order.indexOf(station) <= order.indexOf(scene.failsAt);
+};
+
+/** Where the crate is: falls out of the hopper under gravity, rides the belt
+ *  from stop to stop, and on a failure goes back and fades. */
+function crateAt(scene: Scene, t: number) {
+  const fall = span(t, 0, T.land);
+  const legs: [number, number, number][] = [[T.land, T.atScan, STOP.scan]];
+  if (reaches(scene, 'press')) legs.push([T.leaveScan, T.atPress, STOP.press]);
+  if (reaches(scene, 'gate')) legs.push([T.leavePress, T.atGate, STOP.gate]);
+  let opacity = 1;
+  if (scene.failsAt) {
+    const v = verdictOf(scene.failsAt) + HOLD;
+    legs.push([v, v + BACK, STOP.start]);
+    opacity = 1 - span(t, v + BACK * 0.4, v + BACK);
+  } else legs.push([T.open, T.atOrigin, STOP.origin]);
+  return { x: travel(t, legs, STOP.start), z: DROP * (1 - fall * fall), opacity };
+}
+
+/** A station's motion: 0 → 1 → 0 while the crate is in it. */
+const stroke = (t: number, from: number, to: number, on: boolean) =>
+  on && t >= from && t < to ? Math.sin(span(t, from, to) * Math.PI) : 0;
+
+function needleAt(scene: Scene, t: number) {
+  if (!reaches(scene, 'gate') || t < T.atGate) return 0;
+  const read = scene.complexity * out(span(t, T.atGate, T.read));
+  return scene.failsAt ? read * (1 - span(t, T.read + HOLD, T.read + HOLD + BACK)) : read;
+}
+
+function panelAt(scene: Scene, t: number) {
+  if (scene.failsAt) return 0;
+  return out(span(t, T.read + 0.1, T.open)) * (1 - ease(span(t, T.atOrigin + 0.2, scene.duration - 0.2)));
+}
+
+/** A station runs while the crate is in it, then shows its verdict until
+ *  the run ends. */
+function lampsAt(scene: Scene, t: number): Pose['lamps'] {
+  const lamps: Pose['lamps'] = { scan: 'off', press: 'off', gate: 'off', origin: 'off' };
+  const windows: [Station, number, number][] = [
+    ['scan', T.atScan, T.scanned],
+    ['press', T.atPress, T.pressed],
+    ['gate', T.atGate, T.read],
+  ];
+  for (const [name, from, to] of windows) {
+    if (!reaches(scene, name) || t < from) continue;
+    lamps[name] = t < to ? 'run' : scene.failsAt === name ? 'fail' : 'ok';
+  }
+  if (!scene.failsAt && t >= T.atOrigin) lamps.origin = 'ok';
+  return lamps;
+}
+
+/** The readout's step: the last station whose verdict time has passed. */
+function stepAt(scene: Scene, t: number): Step {
+  const marks: [number, Station][] = [
+    [T.scanned, 'scan'],
+    [T.pressed, 'press'],
+    [T.read, 'gate'],
+  ];
+  let step: Step = 'scan';
+  for (const [time, station] of marks) {
+    if (t < time || !reaches(scene, station)) break;
+    if (scene.failsAt === station) return `${station}-fail` as Step;
+    step = station === 'scan' ? 'press' : station === 'press' ? 'gate' : 'pass';
+  }
+  return step;
+}
 
 export function poseAt(scene: Scene, t: number): Pose {
-  const fails = scene.failsAt;
-  const lamps: Pose['lamps'] = { scan: 'off', press: 'off', gate: 'off', origin: 'off' };
-
-  // Falls out of the hopper under gravity, then lands.
-  const fall = span(t, 0, T.land);
-  const z = DROP * (1 - fall * fall);
-
-  const legs: [number, number, number][] = [[T.land, T.atScan, STOP.scan]];
-  if (fails !== 'scan') legs.push([T.leaveScan, T.atPress, STOP.press]);
-  if (fails !== 'scan' && fails !== 'press') legs.push([T.leavePress, T.atGate, STOP.gate]);
-  if (!fails) legs.push([T.open, T.atOrigin, STOP.origin]);
-
-  let opacity = 1;
-  if (fails) {
-    const v = verdictOf(fails);
-    legs.push([v + HOLD, v + HOLD + BACK, STOP.start]);
-    opacity = 1 - span(t, v + HOLD + BACK * 0.4, v + HOLD + BACK);
-  }
-  const x = travel(t, legs, STOP.start);
-
-  const beam = t >= T.atScan && t < T.scanned ? Math.sin(span(t, T.atScan, T.scanned) * Math.PI) : 0;
-  const reachesPress = fails !== 'scan';
-  const ram = reachesPress && t >= T.atPress && t < T.pressed ? Math.sin(span(t, T.atPress, T.pressed) * Math.PI) : 0;
-
-  const reachesGate = reachesPress && fails !== 'press';
-  let needle = 0;
-  if (reachesGate && t >= T.atGate) {
-    needle = scene.complexity * out(span(t, T.atGate, T.read));
-    if (fails) needle *= 1 - span(t, T.read + HOLD, T.read + HOLD + BACK);
-  }
-
-  let panel = 0;
-  if (!fails) panel = out(span(t, T.read + 0.1, T.open)) * (1 - ease(span(t, T.atOrigin + 0.2, scene.duration - 0.2)));
-
-  // Lamps: a station runs while the crate is in it, then shows its verdict
-  // until the run ends.
-  const station = (name: Station, from: number, to: number, reached: boolean) => {
-    if (!reached || t < from) return;
-    lamps[name] = t < to ? 'run' : fails === name ? 'fail' : 'ok';
+  return {
+    ...crateAt(scene, t),
+    beam: stroke(t, T.atScan, T.scanned, true),
+    ram: stroke(t, T.atPress, T.pressed, reaches(scene, 'press')),
+    panel: panelAt(scene, t),
+    needle: needleAt(scene, t),
+    lamps: lampsAt(scene, t),
+    step: stepAt(scene, t),
   };
-  station('scan', T.atScan, T.scanned, true);
-  station('press', T.atPress, T.pressed, reachesPress);
-  station('gate', T.atGate, T.read, reachesGate);
-  if (!fails && t >= T.atOrigin) lamps.origin = 'ok';
-
-  let step: Step = 'scan';
-  if (fails === 'scan' && t >= T.scanned) step = 'scan-fail';
-  else if (reachesPress && t >= T.scanned) step = 'press';
-  if (fails === 'press' && t >= T.pressed) step = 'press-fail';
-  else if (reachesGate && t >= T.pressed) step = 'gate';
-  if (fails === 'gate' && t >= T.read) step = 'gate-fail';
-  else if (!fails && t >= T.read) step = 'pass';
-
-  return { x, z, opacity, beam, ram, panel, needle, lamps, step };
 }
 
 export function sceneAt(clock: number): { scene: Scene; t: number } {

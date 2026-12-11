@@ -4,7 +4,6 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"bytes"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -26,67 +25,12 @@ import (
 	"time"
 
 	"github.com/Tefouet/hugin-ci/internal/i18n"
+	"github.com/Tefouet/hugin-ci/internal/testutil"
 )
 
-type tarEntry struct {
-	name     string
-	data     []byte
-	typeflag byte
-	linkname string
-}
-
-func buildTarGz(t *testing.T, entries ...tarEntry) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
-	tw := tar.NewWriter(gz)
-	for _, e := range entries {
-		tf := e.typeflag
-		if tf == 0 {
-			tf = tar.TypeReg
-		}
-		hdr := &tar.Header{Name: e.name, Mode: 0o755, Size: int64(len(e.data)), Typeflag: tf, Linkname: e.linkname}
-		if tf != tar.TypeReg {
-			hdr.Size = 0
-		}
-		if err := tw.WriteHeader(hdr); err != nil {
-			t.Fatal(err)
-		}
-		if tf == tar.TypeReg {
-			if _, err := tw.Write(e.data); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	if err := tw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := gz.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
+// buildZip is a release zip as the tools ship them: a README, then the binary.
 func buildZip(t *testing.T, name string, data []byte) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	w, err := zw.Create("README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, _ = w.Write([]byte("readme"))
-	w, err = zw.Create(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Write(data); err != nil {
-		t.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
+	return testutil.Zip(t, testutil.Entry{Name: "README.md", Data: []byte("readme")}, testutil.Entry{Name: name, Data: data})
 }
 
 func sum(b []byte) string {
@@ -247,7 +191,7 @@ func TestFetchTarGz(t *testing.T) {
 	setup(t, "linux/amd64")
 	i18n.Init("en")
 	bin := []byte("trivy-binary-content")
-	arc := buildTarGz(t, tarEntry{name: "LICENSE", data: []byte("mit")}, tarEntry{name: "trivy", data: bin})
+	arc := testutil.TarGz(t, testutil.Entry{Name: "LICENSE", Data: []byte("mit")}, testutil.Entry{Name: "trivy", Data: bin})
 	srv, _ := servePayload(t, arc)
 	pinsOverride = []Pin{archivePin(srv.URL, "trivy", "1.0.0", "tar.gz", "trivy", arc, bin)}
 	var progress bytes.Buffer
@@ -265,7 +209,7 @@ func TestFetchTarGz(t *testing.T) {
 func TestFetchTarGzDotSlashEntry(t *testing.T) {
 	setup(t, "linux/amd64")
 	bin := []byte("osv")
-	arc := buildTarGz(t, tarEntry{name: "./dist/osv-scanner", data: bin})
+	arc := testutil.TarGz(t, testutil.Entry{Name: "./dist/osv-scanner", Data: bin})
 	srv, _ := servePayload(t, arc)
 	pinsOverride = []Pin{archivePin(srv.URL, "osv", "2.0.0", "tar.gz", "dist/osv-scanner", arc, bin)}
 	got, err := Fetch(context.Background(), "osv", nil)
@@ -303,7 +247,7 @@ func TestFetchRaw(t *testing.T) {
 func TestFetchArchiveMismatch(t *testing.T) {
 	setup(t, "linux/amd64")
 	bin := []byte("bin")
-	arc := buildTarGz(t, tarEntry{name: "trivy", data: bin})
+	arc := testutil.TarGz(t, testutil.Entry{Name: "trivy", Data: bin})
 	srv, _ := servePayload(t, append(arc, 0))
 	pinsOverride = []Pin{archivePin(srv.URL, "trivy", "1.0.0", "tar.gz", "trivy", arc, bin)}
 	_, err := Fetch(context.Background(), "trivy", io.Discard)
@@ -316,7 +260,7 @@ func TestFetchArchiveMismatch(t *testing.T) {
 
 func TestFetchBinaryMismatch(t *testing.T) {
 	setup(t, "linux/amd64")
-	arc := buildTarGz(t, tarEntry{name: "trivy", data: []byte("evil")})
+	arc := testutil.TarGz(t, testutil.Entry{Name: "trivy", Data: []byte("evil")})
 	srv, _ := servePayload(t, arc)
 	pinsOverride = []Pin{archivePin(srv.URL, "trivy", "1.0.0", "tar.gz", "trivy", arc, []byte("good"))}
 	_, err := Fetch(context.Background(), "trivy", io.Discard)
@@ -330,7 +274,7 @@ func TestFetchBinaryMismatch(t *testing.T) {
 func TestFetchRefusesTraversal(t *testing.T) {
 	setup(t, "linux/amd64")
 	bin := []byte("x")
-	arc := buildTarGz(t, tarEntry{name: "../x", data: bin})
+	arc := testutil.TarGz(t, testutil.Entry{Name: "../x", Data: bin})
 	srv, _ := servePayload(t, arc)
 	pinsOverride = []Pin{archivePin(srv.URL, "trivy", "1.0.0", "tar.gz", "../x", arc, bin)}
 	if _, err := Fetch(context.Background(), "trivy", io.Discard); err == nil {
@@ -341,7 +285,7 @@ func TestFetchRefusesTraversal(t *testing.T) {
 
 func TestFetchRefusesSymlink(t *testing.T) {
 	setup(t, "linux/amd64")
-	arc := buildTarGz(t, tarEntry{name: "trivy", typeflag: tar.TypeSymlink, linkname: "/bin/sh"})
+	arc := testutil.TarGz(t, testutil.Entry{Name: "trivy", Typeflag: tar.TypeSymlink, Linkname: "/bin/sh"})
 	srv, _ := servePayload(t, arc)
 	pinsOverride = []Pin{archivePin(srv.URL, "trivy", "1.0.0", "tar.gz", "trivy", arc, []byte("x"))}
 	if _, err := Fetch(context.Background(), "trivy", io.Discard); err == nil {
@@ -636,14 +580,14 @@ func TestExtractRules(t *testing.T) {
 		binary  string
 		wantErr bool
 	}{
-		{"tar ok nested", "tar.gz", buildTarGz(t, tarEntry{name: "d/tool", data: good}), "d/tool", false},
-		{"tar missing", "tar.gz", buildTarGz(t, tarEntry{name: "other", data: good}), "tool", true},
-		{"tar abs", "tar.gz", buildTarGz(t, tarEntry{name: "/tool", data: good}), "/tool", true},
-		{"tar dotdot inside", "tar.gz", buildTarGz(t, tarEntry{name: "a/../../tool", data: good}), "a/../../tool", true},
-		{"tar hardlink", "tar.gz", buildTarGz(t, tarEntry{name: "tool", typeflag: tar.TypeLink, linkname: "other"}), "tool", true},
-		{"tar symlink elsewhere ignored", "tar.gz", buildTarGz(t, tarEntry{name: "lnk", typeflag: tar.TypeSymlink, linkname: "/etc"}, tarEntry{name: "tool", data: good}), "tool", false},
+		{"tar ok nested", "tar.gz", testutil.TarGz(t, testutil.Entry{Name: "d/tool", Data: good}), "d/tool", false},
+		{"tar missing", "tar.gz", testutil.TarGz(t, testutil.Entry{Name: "other", Data: good}), "tool", true},
+		{"tar abs", "tar.gz", testutil.TarGz(t, testutil.Entry{Name: "/tool", Data: good}), "/tool", true},
+		{"tar dotdot inside", "tar.gz", testutil.TarGz(t, testutil.Entry{Name: "a/../../tool", Data: good}), "a/../../tool", true},
+		{"tar hardlink", "tar.gz", testutil.TarGz(t, testutil.Entry{Name: "tool", Typeflag: tar.TypeLink, Linkname: "other"}), "tool", true},
+		{"tar symlink elsewhere ignored", "tar.gz", testutil.TarGz(t, testutil.Entry{Name: "lnk", Typeflag: tar.TypeSymlink, Linkname: "/etc"}, testutil.Entry{Name: "tool", Data: good}), "tool", false},
 		// The entry matches the wanted name once cleaned; its own name is refused.
-		{"tar entry name dotdot", "tar.gz", buildTarGz(t, tarEntry{name: "x/../trivy", data: good}), "trivy", true},
+		{"tar entry name dotdot", "tar.gz", testutil.TarGz(t, testutil.Entry{Name: "x/../trivy", Data: good}), "trivy", true},
 		{"zip ok", "zip", buildZip(t, "bin/tool", good), "bin/tool", false},
 		{"zip dotdot", "zip", buildZip(t, "../tool", good), "../tool", true},
 		{"zip backslash dotdot", "zip", buildZip(t, `..\tool`, good), `..\tool`, true},

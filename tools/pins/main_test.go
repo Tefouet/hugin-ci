@@ -2,7 +2,6 @@ package main
 
 import (
 	"archive/tar"
-	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -18,6 +17,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Tefouet/hugin-ci/internal/testutil"
 )
 
 func sum(b []byte) string {
@@ -40,23 +41,6 @@ func tarGz(t *testing.T, name string, data []byte) []byte {
 		t.Fatal(err)
 	}
 	if err := gz.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
-func zipOf(t *testing.T, name string, data []byte) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	w, err := zw.Create(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Write(data); err != nil {
-		t.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
 	return buf.Bytes()
@@ -159,7 +143,7 @@ func TestBuildOK(t *testing.T) {
 	linBin := []byte("linux binary")
 	winBin := []byte("windows binary")
 	linArc := tarGz(t, "tool", linBin)
-	winArc := zipOf(t, "tool.exe", winBin)
+	winArc := testutil.Zip(t, testutil.Entry{Name: "tool.exe", Data: winBin})
 	sums := sum(linArc) + "  tool_1.2.3_linux_amd64.tar.gz\n" + sum(winArc) + "  tool_1.2.3_windows_amd64.zip\n"
 	url, c := serveFiles(t, map[string][]byte{
 		"/v1.2.3/tool_1.2.3_linux_amd64.tar.gz": linArc,

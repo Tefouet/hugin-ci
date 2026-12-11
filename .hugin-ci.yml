@@ -7,3 +7,8 @@ quality:
     - "**/testdata/**"
     - "**/*.min.js"
     - internal/testutil/**
+    # Third-party code copied as is (the anatomy kit, MIT): not ours to refactor.
+    - site/scripts/hero-figure/kit/**
+    # The small Go project the site's demos are recorded on. Its flaws are
+    # deliberate: shipping.go is the "complexity 15 > 12" the demo shows.
+    - site/scripts/demo/**

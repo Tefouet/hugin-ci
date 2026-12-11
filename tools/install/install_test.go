@@ -3,10 +3,6 @@
 package install_test
 
 import (
-	"archive/tar"
-	"archive/zip"
-	"bytes"
-	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -19,6 +15,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/Tefouet/hugin-ci/internal/testutil"
 )
 
 const version = "9.9.9"
@@ -34,57 +32,15 @@ func archiveName() string {
 	return fmt.Sprintf("hugin-ci_%s_%s_%s%s", version, runtime.GOOS, runtime.GOARCH, ext)
 }
 
-func tarGz(t *testing.T, name string, body []byte) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
-	tw := tar.NewWriter(gz)
-	for _, f := range []struct {
-		name string
-		body []byte
-	}{{name, body}, {"LICENSE", []byte("MIT")}} {
-		if err := tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o755, Size: int64(len(f.body))}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tw.Write(f.body); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := tw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := gz.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
-func zipped(t *testing.T, name string, body []byte) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	w, err := zw.Create(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Write(body); err != nil {
-		t.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
 // fakeRelease builds the archive for this platform and its checksums.txt.
 // A goodSum of false writes a wrong checksum.
 func fakeRelease(t *testing.T, goodSum bool) release {
 	t.Helper()
 	var archive []byte
 	if runtime.GOOS == "windows" {
-		archive = zipped(t, "hugin-ci.exe", []byte("fake exe"))
+		archive = testutil.Zip(t, testutil.Entry{Name: "hugin-ci.exe", Data: []byte("fake exe")}, testutil.Entry{Name: "LICENSE", Data: []byte("MIT")})
 	} else {
-		archive = tarGz(t, "hugin-ci", []byte("#!/bin/sh\necho fake\n"))
+		archive = testutil.TarGz(t, testutil.Entry{Name: "hugin-ci", Data: []byte("#!/bin/sh\necho fake\n")}, testutil.Entry{Name: "LICENSE", Data: []byte("MIT")})
 	}
 	sum := sha256.Sum256(archive)
 	hexSum := hex.EncodeToString(sum[:])

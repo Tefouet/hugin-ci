@@ -176,15 +176,21 @@ function hopperFront() {
   return out.join('');
 }
 
+// A square post standing on the plate, with seam bands at seams.
+const post = (x, y, h, seams) => {
+  const plan = box(x - 4, y, 8, 8, 1.5);
+  return S(k.slabOf(plan, 0, h, P, 3, 0.4), { tone: 'mid', inner: L(seams.map((z) => k.sideSeam(plan, z, P, 3)).join(''), { tone: 'faint' }) });
+};
+// One of the gate panel's two guide rails.
+const guide = (y) => S(k.slabOf(box(GATE_X - 2, y, 4, 3, 0.6), 24, 76, P, 2), { tone: 'lo', crease: 'none' });
+
 // ---- Station 1: the secrets scanner (git commit) ----
 function scannerBack() {
-  const post = box(SCAN_X - 4, -44, 8, 8, 1.5);
-  return S(k.slabOf(post, 0, 76, P, 3, 0.4), { tone: 'mid', inner: L(k.sideSeam(post, 30, P, 3), { tone: 'faint' }) });
+  return post(SCAN_X, -44, 76, [30]);
 }
 function scannerFront() {
   const out = [];
-  const post = box(SCAN_X - 4, 36, 8, 8, 1.5);
-  out.push(S(k.slabOf(post, 0, 76, P, 3, 0.4), { tone: 'mid', inner: L(k.sideSeam(post, 30, P, 3), { tone: 'faint' }) }));
+  out.push(post(SCAN_X, 36, 76, [30]));
   const bar = box(SCAN_X - 5, -44, 10, 88, 2);
   out.push(S(k.slabOf(bar, 76, 8, P, 3, 0.5), { tone: 'mid' }));
   out.push(D([-38, -20, 20, 38].map((y) => at([SCAN_X, y, 84])), { size: 0.45 }));
@@ -235,11 +241,7 @@ function pressFront() {
 
 // ---- Station 3: the quality gate ----
 function gateBack() {
-  const out = [];
-  const post = box(GATE_X - 4, -44, 8, 8, 1.5);
-  out.push(S(k.slabOf(post, 0, 100, P, 3, 0.4), { tone: 'mid', inner: L(k.sideSeam(post, 40, P, 3), { tone: 'faint' }) }));
-  out.push(S(k.slabOf(box(GATE_X - 2, -36, 4, 3, 0.6), 24, 76, P, 2), { tone: 'lo', crease: 'none' }));
-  return out.join('');
+  return post(GATE_X, -44, 100, [40]) + guide(-36);
 }
 // The panel, built closed; the live code lifts it.
 function gatePanel() {
@@ -249,9 +251,7 @@ function gatePanel() {
 }
 function gateFront() {
   const out = [];
-  out.push(S(k.slabOf(box(GATE_X - 2, 33, 4, 3, 0.6), 24, 76, P, 2), { tone: 'lo', crease: 'none' }));
-  const post = box(GATE_X - 4, 36, 8, 8, 1.5);
-  out.push(S(k.slabOf(post, 0, 100, P, 3, 0.4), { tone: 'mid', inner: L(k.sideSeam(post, 40, P, 3), { tone: 'faint' }) }));
+  out.push(guide(33), post(GATE_X, 36, 100, [40]));
   const beam = box(GATE_X - 5, -44, 10, 88, 2);
   out.push(S(k.slabOf(beam, 100, 8, P, 3, 0.5), { tone: 'mid' }));
   out.push(D([-38, 38].map((y) => at([GATE_X, y, 108])), { size: 0.45 }));
