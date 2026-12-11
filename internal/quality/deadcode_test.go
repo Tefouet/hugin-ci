@@ -176,6 +176,9 @@ func TestFindUnusedKnipMissingAndIgnoredDirs(t *testing.T) {
 }
 
 func TestFindUnusedRunsFakeTool(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake vulture is a POSIX shell script")
+	}
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "a.py"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)

@@ -81,7 +81,8 @@ func TestFrameGolden(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got != string(want) {
+			// A Windows checkout may turn the files' LF into CRLF.
+			if got != strings.ReplaceAll(string(want), "\r\n", "\n") {
 				t.Errorf("%s differs:\n%s\nwant:\n%s", file, got, want)
 			}
 		}

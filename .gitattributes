@@ -1,0 +1,2 @@
+# Golden files compare byte for byte: keep LF on every checkout.
+*.golden text eol=lf

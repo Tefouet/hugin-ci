@@ -455,10 +455,9 @@ func TestScanIDFileWrittenAfterInsert(t *testing.T) {
 	dir := testutil.NewRepo(t)
 	dataDir, _ := isolate(t)
 	chdir(t, dir)
-	root, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
+	// The root as the CLI finds it (git's long path; on Windows os.Getwd
+	// may give a short 8.3 name, hence another project ID).
+	root := filepath.FromSlash(testutil.Git(t, dir, "rev-parse", "--show-toplevel"))
 	project := record.ProjectID(root)
 	store, err := record.Open(dataDir)
 	if err != nil {

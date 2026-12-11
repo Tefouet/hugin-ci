@@ -41,8 +41,8 @@ var knipKinds = []string{"exports", "nsExports", "types", "nsTypes", "enumMember
 // repoRel makes a tool-reported path repo-relative with forward slashes.
 // Paths outside root are rejected.
 func repoRel(root, p string) (string, bool) {
-	if filepath.IsAbs(p) {
-		rel, err := filepath.Rel(root, p)
+	if isRooted(p) {
+		rel, err := filepath.Rel(root, onVolume(root, p))
 		if err != nil {
 			return "", false
 		}

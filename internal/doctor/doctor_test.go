@@ -3,7 +3,6 @@ package doctor
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -109,15 +108,7 @@ func TestLegacyAndModern(t *testing.T) {
 // onlyGitOnPath sets PATH to a dir holding only a symlink to git.
 func onlyGitOnPath(t *testing.T) {
 	t.Helper()
-	gitPath, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatal(err)
-	}
-	bin := t.TempDir()
-	if err := os.Symlink(gitPath, filepath.Join(bin, "git")); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin)
+	t.Setenv("PATH", testutil.GitOnlyPath(t, t.TempDir()))
 }
 
 func TestMissingCargo(t *testing.T) {
@@ -180,7 +171,9 @@ func TestMissingExecutable(t *testing.T) {
 	}
 	ds := Diagnose(ctx, repo, data)
 	errs := find(ds, Error, "no longer exists")
-	if len(errs) != 1 || !strings.Contains(errs[0].Message, exe) || errs[0].Fix != "Run: hugin-ci install" {
+	// The hook script may hold the path with forward slashes (Windows).
+	named := strings.Contains(errs[0].Message, exe) || strings.Contains(errs[0].Message, filepath.ToSlash(exe))
+	if len(errs) != 1 || !named || errs[0].Fix != "Run: hugin-ci install" {
 		t.Fatalf("want one missing-exe error naming %s, got %+v", exe, ds)
 	}
 }

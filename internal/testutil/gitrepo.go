@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -97,4 +98,23 @@ func Commit(t testing.TB, dir string, files map[string]string) {
 	Write(t, dir, files)
 	Git(t, dir, "add", "-A")
 	Git(t, dir, "commit", "-q", "-m", "test commit")
+}
+
+// GitOnlyPath makes bin a PATH directory where git is found and returns the
+// PATH value to set: bin alone holding a symlink to git, or on Windows bin
+// then git's own directory (a symlinked git.exe would not find the rest of
+// its installation). Tools the test puts in bin come first.
+func GitOnlyPath(t testing.TB, bin string) string {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		return bin + string(os.PathListSeparator) + filepath.Dir(git)
+	}
+	if err := os.Symlink(git, filepath.Join(bin, "git")); err != nil {
+		t.Fatal(err)
+	}
+	return bin
 }

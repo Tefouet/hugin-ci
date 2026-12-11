@@ -50,12 +50,27 @@ func (h LineHits) merge(o LineHits) {
 	}
 }
 
+// isRooted reports whether p is absolute, or rooted without a volume
+// ("\\x" or "/x" on Windows, which reports and tools print): such a path is
+// taken on root's volume rather than as relative to root.
+func isRooted(p string) bool {
+	return filepath.IsAbs(p) || (p != "" && os.IsPathSeparator(p[0]))
+}
+
+// onVolume gives a rooted path root's volume (Windows); others unchanged.
+func onVolume(root, p string) string {
+	if !filepath.IsAbs(p) && p != "" && os.IsPathSeparator(p[0]) {
+		return filepath.VolumeName(root) + p
+	}
+	return p
+}
+
 // relToRoot makes p repo-relative with forward slashes. Absolute paths are
 // taken relative to root; paths outside root are dropped (ok=false).
 func relToRoot(root, p string) (string, bool) {
 	p = filepath.FromSlash(strings.ReplaceAll(p, `\`, "/"))
-	if filepath.IsAbs(p) {
-		rel, err := filepath.Rel(root, p)
+	if isRooted(p) {
+		rel, err := filepath.Rel(root, onVolume(root, p))
 		if err != nil {
 			return "", false
 		}
@@ -150,7 +165,7 @@ func isFile(p string) bool {
 // of searchDirs(root, dir) where the file exists, else against root.
 func lcovPath(root, dir, p string) (string, bool) {
 	q := filepath.FromSlash(strings.ReplaceAll(p, `\`, "/"))
-	if !filepath.IsAbs(q) {
+	if !isRooted(q) {
 		for _, d := range searchDirs(root, dir) {
 			if c := filepath.Join(d, q); isFile(c) {
 				if rel, ok := relToRoot(root, c); ok {
@@ -241,7 +256,7 @@ func parseCobertura(r io.Reader, root, dir string) (LineHits, error) {
 }
 
 func coberturaPath(root, dir string, sources []string, filename string) (string, bool) {
-	if filepath.IsAbs(filepath.FromSlash(strings.ReplaceAll(filename, `\`, "/"))) {
+	if isRooted(filepath.FromSlash(strings.ReplaceAll(filename, `\`, "/"))) {
 		return relToRoot(root, filename)
 	}
 	if len(sources) == 0 {
@@ -250,8 +265,8 @@ func coberturaPath(root, dir string, sources []string, filename string) (string,
 	first := ""
 	for _, s := range sources {
 		src := filepath.FromSlash(strings.ReplaceAll(s, `\`, "/"))
-		bases := []string{src}
-		if !filepath.IsAbs(src) {
+		bases := []string{onVolume(root, src)}
+		if !isRooted(src) {
 			bases = nil
 			for _, d := range searchDirs(root, dir) {
 				bases = append(bases, filepath.Join(d, src))

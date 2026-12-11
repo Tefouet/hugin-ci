@@ -2,6 +2,7 @@
 package failsum
 
 import (
+	pathpkg "path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -121,16 +122,18 @@ func (c *cleaner) line(raw string) (string, int) {
 // locate finds the first file:line[:col] in text that lies inside root. Paths
 // are returned relative to root; anything that escapes root is ignored.
 func locate(text, root string) (path string, line, col int) {
-	root = filepath.Clean(root)
+	// locationRe matches slash paths only, as tools print them on every
+	// system: work in slash form, so Windows gets the same paths.
+	root = pathpkg.Clean(filepath.ToSlash(root))
 	for _, m := range locationRe.FindAllStringSubmatch(text, -1) {
-		p := filepath.Clean(m[1])
-		if filepath.IsAbs(p) {
+		p := pathpkg.Clean(m[1])
+		if pathpkg.IsAbs(p) {
 			if !strings.HasPrefix(p, root+"/") {
 				continue
 			}
 			p = strings.TrimPrefix(p, root+"/")
 		}
-		if !filepath.IsLocal(p) {
+		if !filepath.IsLocal(filepath.FromSlash(p)) {
 			continue
 		}
 		line, _ = strconv.Atoi(m[2])

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,6 +42,9 @@ jobs:
 // docker so the run reaches (or stops before) act without touching the real ones.
 func actJobHarness(t *testing.T, workflow string) *harness {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("fake act and docker are POSIX shell scripts")
+	}
 	dir := testutil.NewRepo(t)
 	testutil.Commit(t, dir, map[string]string{
 		".hugin-ci.yml":            "lang: fr\n",

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -44,7 +45,7 @@ func TestTrustCmdList(t *testing.T) {
 	}
 	runCLI(t, "", "trust")
 	r := runCLI(t, "", "trust", "--list")
-	if r.code != 0 || !strings.Contains(r.stdout, "hugin") && !strings.Contains(r.stdout, "/") {
+	if r.code != 0 || !strings.Contains(r.stdout, filepath.Base(dir)) {
 		t.Fatalf("list:\n%s", r.stdout)
 	}
 }

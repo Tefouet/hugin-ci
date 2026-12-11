@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"runtime"
 	"strconv"
 	"syscall"
 	"testing"
@@ -60,7 +61,11 @@ func TestBusyPortsSeesAListener(t *testing.T) {
 
 	owner := func(context.Context, string) (int, string) { return 42, "probe" }
 	uses := busyPorts(context.Background(), []string{held, freePort}, portBusy, owner)
-	if len(uses) != 1 || uses[0].Port != held || uses[0].Stop != "kill 42" {
+	stop := "kill 42"
+	if runtime.GOOS == "windows" {
+		stop = "taskkill /PID 42"
+	}
+	if len(uses) != 1 || uses[0].Port != held || uses[0].Stop != stop {
 		t.Fatalf("uses %+v", uses)
 	}
 }

@@ -501,10 +501,6 @@ func TestPushNotifyPolicy(t *testing.T) {
 }
 
 func TestStrictNotRun(t *testing.T) {
-	git, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, tc := range []struct {
 		strict bool
 		code   int
@@ -515,14 +511,7 @@ func TestStrictNotRun(t *testing.T) {
 				"pyproject.toml": "[tool.pytest.ini_options]\n",
 				".hugin-ci.yml":  fmt.Sprintf("strict: %v\n", tc.strict),
 			})
-			bin := t.TempDir()
-			if err := os.Symlink(git, filepath.Join(bin, "git")); err != nil {
-				if runtime.GOOS == "windows" {
-					t.Skipf("symlink unavailable: %v", err)
-				}
-				t.Fatal(err)
-			}
-			t.Setenv("PATH", bin) // git only: pytest is missing
+			t.Setenv("PATH", testutil.GitOnlyPath(t, t.TempDir())) // git only: pytest is missing
 			h := newHarness(t, dir)
 			h.env.Stdin = strings.NewReader("refs/heads/main 1111111111111111111111111111111111111111 refs/heads/main " + zeros + "\n")
 			if code := PrePush(context.Background(), h.env); code != tc.code {
@@ -1116,17 +1105,11 @@ func TestAcceptRefusesOnGateTimeout(t *testing.T) {
 }
 
 func TestAcceptKeepsUnmeasuredEntries(t *testing.T) {
-	git, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatal(err)
-	}
 	// PATH holds git only: the deadcode tool is missing on this machine, so
 	// the dead-code exception a teammate accepted must survive this accept,
 	// while the complexity rule, measured, still prunes its stale entry.
 	bin := t.TempDir()
-	if err := os.Symlink(git, filepath.Join(bin, "git")); err != nil {
-		t.Fatal(err)
-	}
+	path := testutil.GitOnlyPath(t, bin)
 	dir := testutil.NewRepo(t)
 	testutil.Commit(t, dir, map[string]string{
 		"go.mod":        "module example.com/m\n\ngo 1.26\n",
@@ -1144,7 +1127,7 @@ func TestAcceptKeepsUnmeasuredEntries(t *testing.T) {
 	}
 	testutil.Git(t, dir, "add", "-A")
 	testutil.Git(t, dir, "commit", "-q", "-m", "exceptions")
-	t.Setenv("PATH", bin)
+	t.Setenv("PATH", path)
 
 	h := newHarness(t, dir)
 	h.env.Stdin = nil
