@@ -41,6 +41,7 @@ const d = t(locale);
   }
   .hero__text {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.75rem;
   }
   .hero__lead {
@@ -51,6 +52,7 @@ const d = t(locale);
   }
   .hero__install {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.6rem;
     max-width: 44rem;
   }
@@ -80,7 +82,7 @@ const d = t(locale);
   }
   @media (max-width: 52rem) {
     .hero {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
     .hero__mark {
       order: -1;
