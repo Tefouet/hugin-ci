@@ -862,6 +862,7 @@
   "config.err.hookstrust": "%s : hooks.trust %q invalide (attendu : warn, ask ou off)",
   "doctor.trust.ask": "Les nouvelles commandes du dépôt sont seulement affichées, jamais bloquées (hooks.trust: warn). Si tu pousses depuis des dépôts que tu n’as pas écrits, mets ceci dans ton config.yml utilisateur :",
   "doctor.trust.ok": "Les commandes du dépôt demandent ton approbation avant qu’un push les lance (hooks.trust: ask)",
+  "history.flag.json": "Afficher les exécutions en JSON, avec le commit, les outils et les images de chacune",
   "hook.redact.off": "HUGIN_CI_NO_REDACT=1 : les secrets ne sont pas masqués dans cette exécution.",
   "trust.already": "Ces commandes sont déjà approuvées.",
   "trust.approved": "Commandes approuvées.",

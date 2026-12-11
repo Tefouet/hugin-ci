@@ -587,7 +587,7 @@ been verified.
 | `verify` | Run the push checks, quality gate included, without pushing |
 | `accept` | Record the current quality degradations in `.hugin-ci/accepted.json` (you commit it) |
 | `scan [--profile quick\|full\|release] [--out DIR] [--open]` | Analyse the whole project and write a quality report; never blocks |
-| `history [--limit N]`, `logs <id>` | Browse the history and a log |
+| `history [--limit N] [--json]`, `logs <id>` | Browse the history and a log; `--json` adds what each run ran: commit, changed tree, tool versions, act images |
 | `watch [--project <text>] [--once] [--log [<id>]]` | Watch local runs and checks or follow a log |
 | `ui` | Open the interactive screen (also `hugin-ci` alone in a terminal) |
 | `trust [--list] [--forget PATH]` | Approve the commands this repository makes the hooks run |

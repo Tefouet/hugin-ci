@@ -270,14 +270,10 @@ var defaultPlatforms = []string{
 // Without one act asks interactively and, with no terminal to answer, exits
 // before running any job. An existing actrc keeps the user's own choice.
 func platformArgs(root, home, configDir, xdg string, exists func(string) bool) []string {
-	for _, path := range actrcPaths(root, home, configDir, xdg) {
-		if exists(path) {
-			return nil
-		}
-	}
+	ps, _ := Platforms(root, home, configDir, xdg, exists)
 	var args []string
-	for _, platform := range defaultPlatforms {
-		args = append(args, "-P", platform)
+	for _, p := range ps {
+		args = append(args, "-P", p.Label+"="+p.Image)
 	}
 	return args
 }

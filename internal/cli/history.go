@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -30,6 +31,7 @@ func openStore() (*record.Store, error) {
 
 func newHistoryCmd() *cobra.Command {
 	var limit int
+	var asJSON bool
 	c := &cobra.Command{
 		Use:   "history",
 		Short: i18n.T("history.short"),
@@ -48,6 +50,9 @@ func newHistoryCmd() *cobra.Command {
 				return err
 			}
 			out := cmd.OutOrStdout()
+			if asJSON {
+				return writeHistoryJSON(out, s, runs)
+			}
 			if len(runs) == 0 {
 				fmt.Fprintln(out, i18n.T("history.empty"))
 				return nil
@@ -57,7 +62,46 @@ func newHistoryCmd() *cobra.Command {
 		},
 	}
 	c.Flags().IntVar(&limit, "limit", 20, i18n.T("history.flag.limit"))
+	c.Flags().BoolVar(&asJSON, "json", false, i18n.T("history.flag.json"))
 	return c
+}
+
+// historyItem is one run of history --json.
+type historyItem struct {
+	ID         string            `json:"id"`
+	Project    string            `json:"project"`
+	Branch     string            `json:"branch"`
+	Kind       string            `json:"kind"`
+	Source     string            `json:"source"`
+	Started    time.Time         `json:"started"`
+	Ended      *time.Time        `json:"ended,omitempty"`
+	Code       *int              `json:"code"`
+	State      string            `json:"state"`
+	Provenance record.Provenance `json:"provenance"`
+}
+
+// writeHistoryJSON prints runs, newest first, with what each one ran, as a
+// JSON array.
+func writeHistoryJSON(out io.Writer, s *record.Store, runs []record.RunInfo) error {
+	items := []historyItem{}
+	for _, ri := range runs {
+		p, err := s.Provenance(ri.ID)
+		if err != nil {
+			return err
+		}
+		if p.Tools == nil {
+			p.Tools = []record.ToolUse{}
+		}
+		it := historyItem{ID: ri.ID, Project: ri.Project, Branch: ri.Branch, Kind: ri.Kind, Source: ri.Source,
+			Started: ri.Started, Code: ri.Code, State: ri.State(record.PIDAlive), Provenance: p}
+		if !ri.Ended.IsZero() {
+			ended := ri.Ended
+			it.Ended = &ended
+		}
+		items = append(items, it)
+	}
+	enc := json.NewEncoder(out)
+	return enc.Encode(items)
 }
 
 func writeHistory(out io.Writer, runs []record.RunInfo, now time.Time) {

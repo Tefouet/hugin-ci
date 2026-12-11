@@ -862,6 +862,7 @@
   "config.err.hookstrust": "%s: invalid hooks.trust %q (expected warn, ask or off)",
   "doctor.trust.ask": "New repository commands are only shown, never blocked (hooks.trust: warn). If you push from repositories you did not write, set this in your user config.yml:",
   "doctor.trust.ok": "Repository commands need your approval before a push runs them (hooks.trust: ask)",
+  "history.flag.json": "Print the runs as JSON, with the commit, tools and images of each",
   "hook.redact.off": "HUGIN_CI_NO_REDACT=1: secrets are not redacted in this run.",
   "trust.already": "These commands are already approved.",
   "trust.approved": "Commands approved.",

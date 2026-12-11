@@ -103,7 +103,7 @@ func Open(dataDir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
+	if _, err := db.Exec(schema + provenanceSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -219,6 +219,11 @@ func (s *Store) prune(now time.Time) error {
 	for _, id := range ids {
 		if _, err := s.db.Exec(`DELETE FROM events WHERE run_id=?`, id); err != nil {
 			return err
+		}
+		for _, table := range []string{"run_info", "run_tools"} {
+			if _, err := s.db.Exec(`DELETE FROM `+table+` WHERE run_id=?`, id); err != nil {
+				return err
+			}
 		}
 		if _, err := s.db.Exec(`DELETE FROM runs WHERE id=?`, id); err != nil {
 			return err

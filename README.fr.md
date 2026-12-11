@@ -627,7 +627,7 @@ compilation sur macOS a été vérifiée.
 | `verify` | Lancer les contrôles du push, barrière qualité comprise, sans pousser |
 | `accept` | Enregistrer les dégradations de qualité actuelles dans `.hugin-ci/accepted.json`. Validez ce fichier avec un commit. |
 | `scan [--profile quick\|full\|release] [--out DOSSIER] [--open]` | Analyser tout le projet et écrire un rapport qualité ; ne bloque jamais |
-| `history [--limit N]`, `logs <id>` | Consulter l'historique et un journal |
+| `history [--limit N] [--json]`, `logs <id>` | Consulter l’historique et un journal ; `--json` ajoute ce que chaque exécution a lancé : commit, arbre modifié, versions des outils, images d’act |
 | `watch [--project <texte>] [--once] [--log [<id>]]` | Suivre les exécutions locales, leurs contrôles ou un journal |
 | `ui` | Ouvrir l’interface interactive (aussi `hugin-ci` seul dans un terminal) |
 | `trust [--list] [--forget CHEMIN]` | Approuver les commandes que ce dépôt fait lancer aux hooks |

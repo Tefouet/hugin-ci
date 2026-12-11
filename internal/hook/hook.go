@@ -165,6 +165,7 @@ func Act(ctx context.Context, e Env, file, event, job string) int {
 		source = "manual"
 	}
 	h := openHistory(e, record.Meta{Project: filepath.Base(repo.Root), Branch: repo.Branch(ctx), Kind: "workflow", Source: source})
+	h.setInfo(runInfo(ctx, repo, e.Version))
 	out := io.MultiWriter(e.Stdout, h.output())
 	getenv := e.Getenv
 	if getenv == nil {
@@ -237,6 +238,7 @@ func Act(ctx context.Context, e Env, file, event, job string) int {
 	}
 	w.Steps = h.steps()
 	w.Host = e.ActHost
+	h.collectTools(func() []record.ToolUse { return actTools(ctx, repo.Root, e.ActHost) })
 	if w.Host {
 		fmt.Fprintln(out, i18n.T("act.host"))
 	}
@@ -334,6 +336,7 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 	}
 
 	h := openHistory(e, meta)
+	h.setInfo(runInfo(ctx, repo, e.Version))
 	out := h.redacted(io.MultiWriter(e.Stdout, h.output()), repo.Root, getenv)
 	if m.worktree && hasUncommittedChanges(ctx, repo) {
 		msg := i18n.T("hook.warn.dirty")
@@ -413,6 +416,8 @@ func execute(ctx context.Context, e Env, repo gitx.Repo, cfg config.Config, m mo
 	onEvent := func(id string, st checks.Status, reason string) {
 		h.event(id, recordStatus(st), reason)
 	}
+	// After the cache check: a cache hit runs no tool.
+	h.collectTools(func() []record.ToolUse { return toolUses(ctx, repo.Root, checks.Requirements(repo, cfg)) })
 	started := time.Now()
 	rep := checks.RunAll(checkCtx, cs, out, onEvent)
 	var gateRep *quality.Report
@@ -666,6 +671,31 @@ type history struct {
 	run    *record.Run   // nil when unavailable
 	// red, when set, carries the run's output; finish flushes it first.
 	red *secrets.Redactor
+	// tools, when set, delivers the tools the run used; finish records them.
+	tools <-chan []record.ToolUse
+}
+
+// setInfo records what the run checks; a failure only warns.
+func (h *history) setInfo(i record.Info) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.run == nil {
+		return
+	}
+	if err := h.run.SetInfo(i); err != nil {
+		h.warn(err)
+	}
+}
+
+// collectTools looks up the tools in the background, so the checks never
+// wait for it; finish waits and records them.
+func (h *history) collectTools(f func() []record.ToolUse) {
+	if h.run == nil {
+		return
+	}
+	ch := make(chan []record.ToolUse, 1)
+	go func() { ch <- f() }()
+	h.tools = ch
 }
 
 // redacted returns w behind a secrets redactor that finish flushes, or w
@@ -793,8 +823,16 @@ func (h *history) finish(code int) {
 	if h.run == nil {
 		return
 	}
+	var tools []record.ToolUse
+	if h.tools != nil {
+		tools = <-h.tools
+		h.tools = nil
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if err := h.run.AddTools(tools); err != nil {
+		h.warn(err)
+	}
 	if err := h.run.Finish(code); err != nil {
 		h.warn(err)
 	}
