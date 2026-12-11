@@ -1,4 +1,5 @@
-// Command pins regenerates internal/toolget/pins.json from tools/pins/pins.yaml.
+// Command pins regenerates internal/toolget/pins.json from tools/pins/pins.yaml,
+// or with -images internal/act/images.json from tools/pins/images.yaml.
 // It downloads every listed asset, checks it against the checksum its
 // publisher released, and records the SHA-256 of the extracted binary.
 // Run it from the repository root: go run ./tools/pins
@@ -11,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -314,6 +316,19 @@ func newClient() *http.Client {
 }
 
 func run() error {
+	images := flag.Bool("images", false, "resolve the act runner images of "+imagesSource+" to digests and write "+imagesOutput)
+	flag.Parse()
+	if *images {
+		src, err := readImages()
+		if err != nil {
+			return err
+		}
+		if err := runImages(context.Background(), newClient(), src, imagesOutput); err != nil {
+			return err
+		}
+		fmt.Printf("wrote %s: %d images\n", imagesOutput, len(src))
+		return nil
+	}
 	data, err := os.ReadFile(sourceFile)
 	if err != nil {
 		return err

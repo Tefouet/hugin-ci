@@ -259,12 +259,15 @@ func errorMessage(l Line) string {
 }
 
 // defaultPlatforms are the images of act's "Medium" first-run choice.
-var defaultPlatforms = []string{
-	"ubuntu-latest=catthehacker/ubuntu:act-latest",
-	"ubuntu-24.04=catthehacker/ubuntu:act-24.04",
-	"ubuntu-22.04=catthehacker/ubuntu:act-22.04",
-	"ubuntu-20.04=catthehacker/ubuntu:act-20.04",
-}
+// defaultPlatforms maps the GitHub runner labels to images pinned by digest,
+// as "label=image@sha256:…".
+var defaultPlatforms = func() []string {
+	var ps []string
+	for _, p := range ImagePins() {
+		ps = append(ps, p.Label+"="+p.Image+"@"+p.Digest)
+	}
+	return ps
+}()
 
 // platformArgs maps the GitHub runners to images when act has no configuration.
 // Without one act asks interactively and, with no terminal to answer, exits

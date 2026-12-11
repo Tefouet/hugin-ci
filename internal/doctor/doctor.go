@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/Tefouet/hugin-ci/internal/act"
 	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/config"
 	"github.com/Tefouet/hugin-ci/internal/gitx"
@@ -86,6 +87,12 @@ func DiagnoseVerbose(ctx context.Context, verbose bool, dir, dataDir string, con
 			fix = "brew install act"
 		}
 		out = append(out, item(Info, i18n.T("doctor.act.missing"), fix))
+	} else {
+		root := dir
+		if repoErr == nil {
+			root = repo.Root
+		}
+		out = append(out, actImagesItem(root))
 	}
 	out = append(out, downloadedToolItems(verbose)...)
 	userDir := ""
@@ -99,6 +106,22 @@ func DiagnoseVerbose(ctx context.Context, verbose bool, dir, dataDir string, con
 		out = append(out, toolItems(ctx, repo, userDir)...)
 	}
 	return out
+}
+
+// actImagesItem says which images act runs jobs in: the ones hugin-ci pins
+// by digest, or those of the user's actrc, which hugin-ci leaves alone.
+func actImagesItem(root string) Diagnosis {
+	home, _ := os.UserHomeDir()
+	configDir, _ := os.UserConfigDir()
+	if _, fromActrc := act.Platforms(root, home, configDir, os.Getenv("XDG_CONFIG_HOME"), fileExists); fromActrc {
+		return item(Info, i18n.T("doctor.act.images.actrc"), "")
+	}
+	return item(OK, i18n.T("doctor.act.images.pinned"), "")
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // trustItem reports the repository commands approval mode of the user

@@ -1,0 +1,26 @@
+[
+  {
+    "label": "ubuntu-20.04",
+    "image": "catthehacker/ubuntu",
+    "tag": "act-20.04",
+    "digest": "sha256:12758971effd1bb92bf7fee18fe22a9d4ce57f35ce8e2c3175ae22244d95d2cc"
+  },
+  {
+    "label": "ubuntu-22.04",
+    "image": "catthehacker/ubuntu",
+    "tag": "act-22.04",
+    "digest": "sha256:3683f05c112e0de5cd627c69f9a227782cba4c33650f1d282313409549211adf"
+  },
+  {
+    "label": "ubuntu-24.04",
+    "image": "catthehacker/ubuntu",
+    "tag": "act-24.04",
+    "digest": "sha256:da2c57d26339dace39c0ffafc4e9bab1d4226b8d5340c36915c883e2050044a3"
+  },
+  {
+    "label": "ubuntu-latest",
+    "image": "catthehacker/ubuntu",
+    "tag": "act-latest",
+    "digest": "sha256:db781e887cc8caf5b0bc42ae9b8101b2a882c8fd1c29070b64d73b3cd5a7fd39"
+  }
+]

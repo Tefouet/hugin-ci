@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tefouet/hugin-ci/internal/act"
 	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/record"
 	"github.com/Tefouet/hugin-ci/internal/testutil"
@@ -114,20 +115,21 @@ func TestActRecordsImages(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "xdg"))
-	act, err := exec.LookPath("act")
+	actBin, err := exec.LookPath("act")
 	if err != nil {
 		t.Fatal(err)
 	}
-	fakeTool(t, filepath.Dir(act), "act", `[ "$1" = --version ] && echo 'act version 0.2.99'; exit 0`+"\n")
+	fakeTool(t, filepath.Dir(actBin), "act", `[ "$1" = --version ] && echo 'act version 0.2.99'; exit 0`+"\n")
 	Act(context.Background(), h.env, "ci.yml", "push", "")
 	p := provenanceOf(t, h.env.DataDir)
-	want := []record.ToolUse{
-		{Check: "act", Tool: "ubuntu-latest", Version: "catthehacker/ubuntu:act-latest", Source: "pinned"},
-		{Check: "act", Tool: "ubuntu-24.04", Version: "catthehacker/ubuntu:act-24.04", Source: "pinned"},
-		{Check: "act", Tool: "ubuntu-22.04", Version: "catthehacker/ubuntu:act-22.04", Source: "pinned"},
-		{Check: "act", Tool: "ubuntu-20.04", Version: "catthehacker/ubuntu:act-20.04", Source: "pinned"},
-		{Check: "act", Tool: "act", Version: "act version 0.2.99", Source: "path"},
+	var want []record.ToolUse
+	for _, pin := range act.ImagePins() {
+		want = append(want, record.ToolUse{Check: "act", Tool: pin.Label, Version: pin.Image + "@" + pin.Digest, Source: "pinned"})
 	}
+	if len(want) != 4 || want[0].Tool != "ubuntu-latest" {
+		t.Fatalf("pins %+v", want)
+	}
+	want = append(want, record.ToolUse{Check: "act", Tool: "act", Version: "act version 0.2.99", Source: "path"})
 	if !slices.Equal(p.Tools, want) || p.Info.Commit == "" {
 		t.Fatalf("got  %+v\nwant %+v", p, want)
 	}

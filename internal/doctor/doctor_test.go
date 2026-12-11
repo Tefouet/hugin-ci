@@ -451,3 +451,29 @@ func TestDoctorTrustHint(t *testing.T) {
 		t.Fatalf("ask mode: %+v", ds)
 	}
 }
+
+func TestDoctorActImages(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX script")
+	}
+	ctx := context.Background()
+	bin := t.TempDir()
+	testutil.Write(t, bin, map[string]string{"act": "#!/bin/sh\nexit 0\n"})
+	if err := os.Chmod(filepath.Join(bin, "act"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "xdg"))
+	dir, data := t.TempDir(), filepath.Join(t.TempDir(), "data")
+	ds := Diagnose(ctx, dir, data, t.TempDir())
+	if len(find(ds, OK, i18n.T("doctor.act.images.pinned"))) != 1 {
+		t.Fatalf("no actrc: %+v", ds)
+	}
+	testutil.Write(t, home, map[string]string{".actrc": "-P ubuntu-latest=node:20\n"})
+	ds = Diagnose(ctx, dir, data, t.TempDir())
+	if len(find(ds, Info, i18n.T("doctor.act.images.actrc"))) != 1 {
+		t.Fatalf("actrc: %+v", ds)
+	}
+}

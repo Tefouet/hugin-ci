@@ -482,6 +482,11 @@ and the run's state follows the jobs that ran. `<id>` is a job ID of that file
 (not of a workflow it calls); an unknown one is refused with the list of IDs.
 
 The command uses the project's `.actrc` and needs `act` on PATH and a running Docker engine.
+Without any actrc, hugin-ci gives act the `catthehacker/ubuntu` runner images
+pinned by digest (`ubuntu-latest=catthehacker/ubuntu@sha256:…`): a job always
+runs in the image hugin-ci was released with, and a tag moved on Docker Hub
+changes nothing. An actrc keeps your own images; `hugin-ci doctor` says which
+applies.
 If either prerequisite is missing, the run exits with code 2 and records the reason for each job.
 
 Follow jobs with `hugin-ci watch` and read their output with `hugin-ci logs <id>`.

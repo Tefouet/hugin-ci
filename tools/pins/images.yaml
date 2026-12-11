@@ -1,0 +1,15 @@
+# Runner images act gets when no actrc exists. go run ./tools/pins -images
+# resolves each tag to its digest on Docker Hub and writes
+# internal/act/images.json.
+- label: ubuntu-latest
+  image: catthehacker/ubuntu
+  tag: act-latest
+- label: ubuntu-24.04
+  image: catthehacker/ubuntu
+  tag: act-24.04
+- label: ubuntu-22.04
+  image: catthehacker/ubuntu
+  tag: act-22.04
+- label: ubuntu-20.04
+  image: catthehacker/ubuntu
+  tag: act-20.04

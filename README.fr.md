@@ -513,6 +513,11 @@ workflow qu’il appelle) ; un identifiant inconnu est refusé, avec la liste de
 identifiants.
 
 La commande utilise le fichier `.actrc` du projet. Elle nécessite `act` dans le PATH et un moteur Docker en marche.
+Sans aucun actrc, hugin-ci donne à act les images de runner `catthehacker/ubuntu`
+épinglées par digest (`ubuntu-latest=catthehacker/ubuntu@sha256:…`) : un job
+tourne toujours dans l'image avec laquelle hugin-ci a été publié, et un tag
+déplacé sur Docker Hub ne change rien. Un actrc garde tes propres images ;
+`hugin-ci doctor` indique lequel des deux s'applique.
 Si un prérequis manque, la commande renvoie le code 2 et enregistre le motif pour chaque job.
 
 Suivez les jobs avec `hugin-ci watch` et consultez leur sortie avec `hugin-ci logs <id>`.
