@@ -169,7 +169,13 @@ func (m *Model) logRows() int { return max(3, m.height-10) }
 // runRow is one run in a list: mark, project, branch, kind, duration, age.
 func runRow(r record.RunInfo, now time.Time) string {
 	state := r.State(record.PIDAlive)
-	return fmt.Sprintf("%s %-14s %-12s %-10s %-8s %s", watch.RunMark(state), dashed(r.Project), dashed(r.Branch), r.Kind, runDuration(r, state, now), age(r.Started, now))
+	return strings.Join([]string{watch.RunMark(state), fit(dashed(r.Project), 14), fit(dashed(r.Branch), 18), fit(r.Kind, 10), fit(runDuration(r, state, now), 8), age(r.Started, now)}, " ")
+}
+
+// fit cuts s to w display cells, marking a cut with "…", and pads it to w.
+func fit(s string, w int) string {
+	s = ansi.Truncate(s, w, "…")
+	return s + strings.Repeat(" ", w-ansi.StringWidth(s))
 }
 
 func dashed(s string) string {

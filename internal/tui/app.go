@@ -256,7 +256,9 @@ func (m *Model) View() tea.View {
 func (m *Model) header() []string {
 	title := "hugin-ci"
 	if m.o.Project != "" {
-		title += " · " + m.o.Project
+		if m.o.Project != title { // hugin-ci's own repo: do not say it twice
+			title += " · " + m.o.Project
+		}
 		if m.o.Branch != "" {
 			title += " · " + m.o.Branch
 		}
