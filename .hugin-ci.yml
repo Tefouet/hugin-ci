@@ -1,0 +1,9 @@
+quality:
+  # The default list, plus the test helpers: internal/testutil is used only
+  # by tests, so deadcode sees it unused and no test of its own covers it.
+  ignore:
+    - vendor/**
+    - node_modules/**
+    - "**/testdata/**"
+    - "**/*.min.js"
+    - internal/testutil/**

@@ -57,12 +57,16 @@ func isRooted(p string) bool {
 	return filepath.IsAbs(p) || (p != "" && os.IsPathSeparator(p[0]))
 }
 
-// onVolume gives a rooted path root's volume (Windows); others unchanged.
+// onVolume gives a rooted path (see isRooted) root's volume when it has
+// none (Windows "\\x"); a path with its own volume, or any path on other
+// systems, where there are no volumes, is unchanged.
 func onVolume(root, p string) string {
-	if !filepath.IsAbs(p) && p != "" && os.IsPathSeparator(p[0]) {
-		return filepath.VolumeName(root) + p
+	own := filepath.VolumeName(p)
+	vol := own
+	if vol == "" {
+		vol = filepath.VolumeName(root)
 	}
-	return p
+	return vol + p[len(own):]
 }
 
 // relToRoot makes p repo-relative with forward slashes. Absolute paths are
@@ -265,9 +269,10 @@ func coberturaPath(root, dir string, sources []string, filename string) (string,
 	first := ""
 	for _, s := range sources {
 		src := filepath.FromSlash(strings.ReplaceAll(s, `\`, "/"))
-		bases := []string{onVolume(root, src)}
-		if !isRooted(src) {
-			bases = nil
+		var bases []string
+		if isRooted(src) {
+			bases = []string{onVolume(root, src)}
+		} else {
 			for _, d := range searchDirs(root, dir) {
 				bases = append(bases, filepath.Join(d, src))
 			}
