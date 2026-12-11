@@ -24,20 +24,35 @@ const d = t(locale);
 <style>
   .trust__grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr);
     gap: clamp(2rem, 6vw, 5rem);
     align-items: start;
   }
   .trust__list {
+    list-style: none;
     margin: 0;
-    padding-left: 1.25rem;
+    padding: 0;
     display: grid;
-    gap: 1.1rem;
     font-size: var(--step-1);
     line-height: 1.45;
   }
-  .trust__list li::marker {
-    color: var(--c-mint);
+  .trust__list li {
+    position: relative;
+    padding: 1.1rem 0 1.1rem 2.25rem;
+    border-top: 1px solid var(--c-line);
+  }
+  .trust__list li:last-child {
+    border-bottom: 1px solid var(--c-line);
+  }
+  /* A segment of the logo's pipeline bar, as the list marker. */
+  .trust__list li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: calc(1.1rem + 0.62em);
+    width: 1.1rem;
+    height: 0.3rem;
+    background: var(--c-mint);
   }
   @media (max-width: 52rem) {
     .trust__grid {

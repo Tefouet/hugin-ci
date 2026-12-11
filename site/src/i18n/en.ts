@@ -48,6 +48,7 @@ export const en = {
     replay: 'Replay',
     skip: 'Show all',
     terminalLabel: 'Terminal recording',
+    windowTitle: 'invoice — zsh',
   },
   pipeline: {
     title: 'Three moments, checked every time',
@@ -97,6 +98,12 @@ export const en = {
     },
     cta: 'Build the app',
     note: 'macOS for now. The app is built from source with Wails while it isn’t published.',
+    tray: {
+      title: 'Its icon in the menu bar tells you where things stand:',
+      idle: 'Idle: nothing is running',
+      running: 'Checks running',
+      failed: 'The last run failed',
+    },
   },
   trust: {
     title: 'It only ever says yes or no',
@@ -112,7 +119,7 @@ export const en = {
     verify: 'Verify a release',
   },
   install: {
-    title: 'Install',
+    title: 'Install it once',
     lead: 'The script downloads the latest release, checks it against the published SHA-256 and puts hugin-ci in your user directory. No sudo.',
     tabs: {
       unix: 'macOS and Linux',
@@ -123,8 +130,13 @@ export const en = {
     goNote: 'Needs Go 1.26 or later.',
     manualBody: 'Download the archive for your platform from the releases page, check it against `checksums.txt`, and put `hugin-ci` on your `PATH`.',
     manualLink: 'Releases on GitHub',
-    then: 'Then turn on the hooks and check the setup:',
-    thenNote: '`install` changes your global Git configuration only. `doctor` tells you what is missing and how to fix it.',
+    steps: {
+      get: 'Get the binary',
+      hooks: 'Turn on the hooks',
+      hooksNote: 'Changes your global Git configuration only. Every repository on this machine is covered.',
+      check: 'Check the setup',
+      checkNote: 'Tells you what is missing and how to fix it.',
+    },
     readDocs: 'Read the docs',
   },
   footer: {

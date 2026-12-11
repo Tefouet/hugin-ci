@@ -50,6 +50,7 @@ export const fr: Dict = {
     replay: 'Rejouer',
     skip: 'Tout afficher',
     terminalLabel: 'Enregistrement du terminal',
+    windowTitle: 'invoice — zsh',
   },
   pipeline: {
     title: 'Trois moments, vérifiés à chaque fois',
@@ -99,6 +100,12 @@ export const fr: Dict = {
     },
     cta: 'Compiler l’application',
     note: 'macOS pour l’instant. L’application se compile depuis les sources avec Wails tant qu’elle n’est pas publiée.',
+    tray: {
+      title: 'Son icône dans la barre de menus indique où en sont les choses :',
+      idle: 'Au repos : rien ne tourne',
+      running: 'Vérifications en cours',
+      failed: 'La dernière exécution a échoué',
+    },
   },
   trust: {
     title: 'Il ne fait que dire oui ou non',
@@ -114,7 +121,7 @@ export const fr: Dict = {
     verify: 'Vérifier une version',
   },
   install: {
-    title: 'Installation',
+    title: 'Installez-le une fois',
     lead: 'Le script télécharge la dernière release, la vérifie avec le SHA-256 publié et place hugin-ci dans votre dossier utilisateur. Sans sudo.',
     tabs: {
       unix: 'macOS et Linux',
@@ -125,8 +132,13 @@ export const fr: Dict = {
     goNote: 'Nécessite Go 1.26 ou plus récent.',
     manualBody: 'Téléchargez l’archive de votre plateforme sur la page des releases, vérifiez-la avec `checksums.txt` et placez `hugin-ci` dans votre `PATH`.',
     manualLink: 'Releases sur GitHub',
-    then: 'Ensuite, activez les hooks et vérifiez l’installation :',
-    thenNote: '`install` ne modifie que votre configuration Git globale. `doctor` vous dit ce qui manque et comment le corriger.',
+    steps: {
+      get: 'Récupérez le binaire',
+      hooks: 'Activez les hooks',
+      hooksNote: 'Ne modifie que votre configuration Git globale. Tous les dépôts de cette machine sont couverts.',
+      check: 'Vérifiez l’installation',
+      checkNote: 'Vous dit ce qui manque et comment le corriger.',
+    },
     readDocs: 'Lire la doc',
   },
   footer: {

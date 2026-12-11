@@ -32,8 +32,10 @@
   --step-2: 1.7rem;
   --step-3: 2.3rem;
   --step-4: clamp(2.4rem, 1.6rem + 3.6vw, 4.4rem);
+  --step-5: clamp(2.9rem, 1.4rem + 5.6vw, 6.4rem);
 
   --measure: 64ch;
   --radius-s: 4px;
   --radius-m: 8px;
+  --radius-l: 14px;
 }

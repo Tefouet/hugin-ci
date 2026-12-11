@@ -1,5 +1,7 @@
 ---
 import CopyCommand from './CopyCommand.astro';
+import Contours from './Contours.astro';
+import symbol from '../assets/brand/hugin-ci-symbol-dark.svg?raw';
 import Rich from './Rich.astro';
 import { t, localePath, type Locale } from '../i18n/index.ts';
 import { installCommands, releases } from '../data/links.ts';
@@ -17,12 +19,18 @@ const panels = [
 ];
 ---
 <section id="install" class="section install" aria-labelledby="install-title">
-  <div class="wrap">
-    <div class="section__head">
+  <Contours class="install__map" />
+  <div class="wrap install__grid">
+    <div class="install__head">
+      <div class="install__mark" aria-hidden="true" set:html={symbol} />
       <h2 id="install-title">{d.install.title}</h2>
       <p class="section__lead">{d.install.lead}</p>
+      <p><a class="install__docs" href={localePath(locale, 'docs/install/')}>{d.install.readDocs}</a></p>
     </div>
 
+    <ol class="install__steps">
+    <li class="install__step">
+    <h3>{d.install.steps.get}</h3>
     <div class="tabs" data-tabs>
       <div class="tabs__list" role="tablist" aria-labelledby="install-title" hidden>
         {panels.map((p, i) => (
@@ -33,20 +41,20 @@ const panels = [
       </div>
 
       <div role="tabpanel" id="panel-unix" aria-labelledby="tab-unix" class="tabs__panel">
-        <h3 class="tabs__heading">{d.install.tabs.unix}</h3>
+        <h4 class="tabs__heading">{d.install.tabs.unix}</h4>
         <CopyCommand command={installCommands.sh} locale={locale} />
       </div>
       <div role="tabpanel" id="panel-windows" aria-labelledby="tab-windows" class="tabs__panel">
-        <h3 class="tabs__heading">{d.install.tabs.windows}</h3>
+        <h4 class="tabs__heading">{d.install.tabs.windows}</h4>
         <CopyCommand command={installCommands.ps1} locale={locale} prompt="PS>" />
       </div>
       <div role="tabpanel" id="panel-go" aria-labelledby="tab-go" class="tabs__panel">
-        <h3 class="tabs__heading">{d.install.tabs.go}</h3>
+        <h4 class="tabs__heading">{d.install.tabs.go}</h4>
         <CopyCommand command={installCommands.go} locale={locale} />
         <p class="tabs__note">{d.install.goNote}</p>
       </div>
       <div role="tabpanel" id="panel-manual" aria-labelledby="tab-manual" class="tabs__panel">
-        <h3 class="tabs__heading">{d.install.tabs.manual}</h3>
+        <h4 class="tabs__heading">{d.install.tabs.manual}</h4>
         <p class="tabs__note"><Rich text={d.install.manualBody} /></p>
         <p class="tabs__links">
           <a href={releases}>{d.install.manualLink}</a>
@@ -55,13 +63,18 @@ const panels = [
       </div>
     </div>
 
-    <div class="install__then">
-      <p>{d.install.then}</p>
+    </li>
+    <li class="install__step">
+      <h3>{d.install.steps.hooks}</h3>
       <CopyCommand command="hugin-ci install" locale={locale} />
+      <p class="tabs__note">{d.install.steps.hooksNote}</p>
+    </li>
+    <li class="install__step">
+      <h3>{d.install.steps.check}</h3>
       <CopyCommand command="hugin-ci doctor" locale={locale} />
-      <p class="tabs__note"><Rich text={d.install.thenNote} /></p>
-      <p><a class="install__docs" href={localePath(locale, 'docs/install/')}>{d.install.readDocs}</a></p>
-    </div>
+      <p class="tabs__note">{d.install.steps.checkNote}</p>
+    </li>
+    </ol>
   </div>
 </section>
 
@@ -71,15 +84,81 @@ const panels = [
 </script>
 
 <style>
-  .tabs,
-  .install__then {
-    max-width: 44rem;
+  .install {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding-block: clamp(5rem, 12vw, 10rem);
+    background: radial-gradient(50rem 34rem at 15% 30%, rgb(20 128 94 / 0.22), transparent 70%);
+  }
+  .install :global(.install__map) {
+    color: var(--c-mint);
+    opacity: 0.08;
+    mask-image: radial-gradient(60% 70% at 20% 40%, #000 15%, transparent 85%);
+  }
+  .install__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    gap: clamp(2.5rem, 7vw, 6rem);
+    align-items: start;
+  }
+  .install__head {
+    display: grid;
+    gap: 1.25rem;
+    position: sticky;
+    top: 3rem;
+  }
+  .install__mark {
+    width: 6.5rem;
+  }
+  .install__mark :global(svg) {
+    width: 100%;
+    height: auto;
+  }
+  .install__head h2 {
+    font-size: var(--step-5);
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+  }
+  .install__steps {
+    list-style: none;
+    counter-reset: step;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 1rem;
+  }
+  .install__step {
+    counter-increment: step;
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
+    padding: clamp(1.25rem, 3vw, 1.75rem);
+    padding-left: calc(clamp(1.25rem, 3vw, 1.75rem) + 2.75rem);
+    border: 1px solid var(--c-line);
+    border-radius: var(--radius-l);
+    background: rgb(8 19 14 / 0.75);
+    backdrop-filter: blur(6px);
   }
-  .install__then {
-    margin-top: 3rem;
+  .install__step::before {
+    content: counter(step);
+    position: absolute;
+    left: clamp(1.25rem, 3vw, 1.75rem);
+    top: clamp(1.1rem, 2.8vw, 1.6rem);
+    font-size: var(--step-2);
+    font-weight: 700;
+    line-height: 1;
+    color: var(--c-mint);
+    font-variant-numeric: tabular-nums;
+  }
+  .install__step h3 {
+    font-size: var(--step-1);
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
   }
   .tabs__list {
     display: flex;
@@ -141,7 +220,15 @@ const panels = [
   }
   .install__docs {
     display: inline-block;
-    margin-top: 1rem;
+    padding-block: 0.6rem;
     font-weight: 700;
+  }
+  @media (max-width: 60rem) {
+    .install__grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .install__head {
+      position: static;
+    }
   }
 </style>

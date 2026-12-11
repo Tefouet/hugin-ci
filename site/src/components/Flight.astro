@@ -1,0 +1,210 @@
+---
+// Huginn's flight: the three moments hugin-ci checks, one chapter each, with
+// real output next to the words. A sticky copy of the logo's pipeline bar
+// follows the reader; the raven perches on the chapter being read.
+import Rich from './Rich.astro';
+import Terminal from './Terminal.astro';
+import GateEvidence from './GateEvidence.astro';
+import { t, type Locale } from '../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const d = t(locale);
+const [commit, push, gate] = d.pipeline.stages;
+const [blocked, failed, passed] = d.demo.scenes;
+// The raven of the symbol (docs/brand), unchanged, and the logo's three
+// segments, drawn wider apart to carry the labels.
+const raven =
+  'M 238 76 Q 214 52 178 46 C 166 40 148 40 140 52 Q 132 62 130 74 L 80 128 L 26 178 L 20 192 L 34 192 L 88 162 C 114 176 152 176 172 154 Q 191 134 194 114 Q 196 103 201 97 L 237 78 Z M 160 60 H 172 V 72 H 160 Z';
+const legs = 'M 124 166 H 133 V 204 H 124 Z M 146 160 H 155 V 204 H 146 Z';
+const segments = [20, 280, 540];
+const chapters = [
+  { stage: commit.name, title: commit.title, body: [commit.body] },
+  { stage: push.name, title: push.title, body: [push.body] },
+  { stage: gate.name, title: d.gate.title, body: [d.gate.lead, gate.body] },
+];
+---
+<section class="flight" data-flight aria-labelledby="flight-title">
+  <div class="wrap flight__head">
+    <h2 id="flight-title">{d.pipeline.title}</h2>
+    <p class="section__lead">{d.pipeline.lead} {d.demo.lead}</p>
+  </div>
+
+  <div class="flight__rail" aria-hidden="true">
+    <div class="wrap flight__rail-inner">
+      <svg viewBox="0 30 760 200" class="flight__svg">
+        {segments.map((x, i) => (
+          <g>
+            <rect class="flight__track" x={x} y="202" width="200" height="14" />
+            <rect class={`flight__fill flight__fill--${i}`} x={x} y="202" width="200" height="14" />
+          </g>
+        ))}
+        <g class="flight__raven">
+          <path fill-rule="evenodd" d={raven} />
+          <path d={legs} />
+        </g>
+      </svg>
+      <div class="flight__labels">
+        {chapters.map((c, i) => <span class={`flight__label flight__label--${i}`}>{c.stage}</span>)}
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap flight__chapters">
+    {chapters.map((c, i) => (
+      <article class="chapter" data-chapter={i} aria-labelledby={`chapter-${i}`}>
+        <div class="chapter__text">
+          {c.stage.startsWith('git ') ? <code class="chapter__stage">{c.stage}</code> : <span class="chapter__stage">{c.stage}</span>}
+          <h3 id={`chapter-${i}`}>{c.title}</h3>
+          {c.body.map((b) => <p><Rich text={b} /></p>)}
+        </div>
+        <div class="chapter__proof">
+          {i === 0 && <Terminal locale={locale} scenes={[blocked]} />}
+          {i === 1 && <Terminal locale={locale} scenes={[failed, passed]} />}
+          {i === 2 && <GateEvidence locale={locale} />}
+        </div>
+      </article>
+    ))}
+  </div>
+</section>
+
+<script>
+  import { initFlight } from '../scripts/flight.ts';
+  document.addEventListener('astro:page-load', () => {
+    for (const s of document.querySelectorAll<HTMLElement>('[data-flight]')) initFlight(s);
+  });
+</script>
+
+<style>
+  .flight {
+    --rail-h: 9rem;
+    position: relative;
+    padding-block: clamp(4rem, 10vw, 8rem) clamp(2rem, 6vw, 4rem);
+    background:
+      radial-gradient(60rem 40rem at 85% 0%, rgb(20 128 94 / 0.16), transparent 70%),
+      linear-gradient(var(--c-raven), var(--c-night) 30%, var(--c-night) 85%, var(--c-raven));
+  }
+  .flight__head {
+    display: grid;
+    gap: 1rem;
+    max-width: none;
+  }
+  .flight__head > * {
+    max-width: var(--measure);
+  }
+
+  /* The rail: sticky under the top edge, fading into the page. */
+  .flight__rail {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-block: 1.25rem 1.5rem;
+    margin-block: clamp(2rem, 5vw, 3rem) 0;
+    background: linear-gradient(var(--c-night) 70%, transparent);
+  }
+  .flight__rail-inner {
+    display: grid;
+    justify-items: start;
+    gap: 0.4rem;
+  }
+  .flight__svg {
+    width: min(100%, 22rem);
+    height: auto;
+    overflow: visible;
+  }
+  .flight__track {
+    fill: var(--c-line);
+  }
+  .flight__fill {
+    fill: var(--c-mint);
+    transform-box: fill-box;
+    transform-origin: left center;
+  }
+  .flight__raven {
+    fill: var(--c-mint);
+    transform: translateX(240.5px);
+    transition: transform 600ms cubic-bezier(0.34, 1.3, 0.5, 1);
+  }
+  .flight__labels {
+    width: min(100%, 22rem);
+    display: grid;
+    grid-template-columns: 20fr 200fr 60fr 200fr 60fr 200fr 20fr;
+    font-size: 0.75rem;
+    color: var(--c-paper-dim);
+  }
+  .flight__label {
+    text-align: center;
+    white-space: nowrap;
+    transition: color 260ms ease;
+  }
+  .flight__label--0 { grid-column: 2; }
+  .flight__label--1 { grid-column: 4; }
+  .flight__label--2 { grid-column: 6; }
+
+  /* With JS: segments fill as each chapter is read; the raven follows. */
+  [data-ready] .flight__fill--0 { transform: scaleX(var(--p0, 0)); }
+  [data-ready] .flight__fill--1 { transform: scaleX(var(--p1, 0)); }
+  [data-ready] .flight__fill--2 { transform: scaleX(var(--p2, 0)); }
+  [data-ready][data-active='0'] .flight__raven { transform: translateX(-19.5px); }
+  [data-ready][data-active='1'] .flight__raven { transform: translateX(240.5px); }
+  [data-ready][data-active='2'] .flight__raven { transform: translateX(500.5px); }
+  [data-ready][data-active='0'] .flight__label--0,
+  [data-ready][data-active='1'] .flight__label--1,
+  [data-ready][data-active='2'] .flight__label--2 {
+    color: var(--c-paper);
+  }
+
+  .flight__chapters {
+    display: grid;
+  }
+  .chapter {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.25fr);
+    gap: clamp(2rem, 5vw, 4.5rem);
+    align-items: start;
+    padding-block: clamp(3rem, 8vw, 6rem);
+  }
+  .chapter + .chapter {
+    border-top: 1px solid var(--c-line);
+  }
+  .chapter__text {
+    position: sticky;
+    top: calc(var(--rail-h) + 1.5rem);
+    display: grid;
+    gap: 1rem;
+  }
+  .chapter__stage {
+    color: var(--c-mint);
+    font-size: var(--step--1);
+  }
+  .chapter h3 {
+    font-size: var(--step-3);
+    letter-spacing: -0.01em;
+  }
+  .chapter p {
+    color: var(--c-paper-dim);
+    font-size: var(--step-1);
+    line-height: 1.5;
+  }
+  .chapter p + p {
+    font-size: var(--step-0);
+  }
+
+  @media (max-width: 60rem) {
+    .chapter {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .chapter__text {
+      position: static;
+    }
+    .flight__rail {
+      padding-block: 0.75rem 1rem;
+    }
+    .flight__svg,
+    .flight__labels {
+      width: min(100%, 15rem);
+    }
+  }
+</style>

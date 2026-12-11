@@ -1,0 +1,23 @@
+---
+// The contour map (scripts/contours.mjs): drawn in currentColor, decorative.
+import map from '../assets/contours.svg?raw';
+
+interface Props {
+  class?: string;
+}
+const { class: cls } = Astro.props;
+---
+<div class:list={['contours', cls]} aria-hidden="true" set:html={map} />
+
+<style>
+  .contours {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .contours :global(svg) {
+    width: 100%;
+    height: 100%;
+  }
+</style>

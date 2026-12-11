@@ -14,13 +14,7 @@ const output = gateExcerpt(files[`../data/demo/${locale}/push-complexity.txt`]);
 // The start of the new file, as git diff shows it: every line is added.
 const added = shipping.replace(/\n$/, '').split('\n').slice(0, 17);
 ---
-<section class="section gate" aria-labelledby="gate-title">
-  <div class="wrap">
-    <div class="section__head">
-      <h2 id="gate-title">{d.gate.title}</h2>
-      <p class="section__lead">{d.gate.lead}</p>
-    </div>
-
+<div class="gate">
     <div class="gate__grid">
       <figure class="gate__diff">
         <figcaption>{d.gate.diffLabel}</figcaption>
@@ -47,13 +41,12 @@ const added = shipping.replace(/\n$/, '').split('\n').slice(0, 17);
         <p><a href={localePath(locale, 'docs/quality-gate/')}>{d.gate.more}</a></p>
       </div>
     </div>
-  </div>
-</section>
+</div>
 
 <style>
   .gate__grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: clamp(1.5rem, 4vw, 3rem);
     align-items: start;
   }
@@ -73,7 +66,8 @@ const added = shipping.replace(/\n$/, '').split('\n').slice(0, 17);
     overflow-x: auto;
     background: var(--c-night);
     border: 1px solid var(--c-line);
-    border-radius: var(--radius-m);
+    border-radius: var(--radius-l);
+    box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.7);
     font-size: clamp(0.72rem, 0.66rem + 0.25vw, 0.82rem);
     line-height: 1.6;
     scrollbar-width: thin;
@@ -131,10 +125,5 @@ const added = shipping.replace(/\n$/, '').split('\n').slice(0, 17);
   .gate__accept {
     color: var(--c-paper-dim);
     max-width: 52ch;
-  }
-  @media (max-width: 52rem) {
-    .gate__grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
 </style>

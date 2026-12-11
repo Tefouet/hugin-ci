@@ -3,6 +3,9 @@ import { Image } from 'astro:assets';
 import type { ImageMetadata } from 'astro';
 import { t, localePath, type Locale } from '../i18n/index.ts';
 import { desktopApp } from '../data/links.ts';
+import idle from '../assets/tray/idle.png';
+import running from '../assets/tray/running.png';
+import failed from '../assets/tray/failed.png';
 
 interface Props {
   locale: Locale;
@@ -16,19 +19,47 @@ const order = ['live', 'history', 'workflows', 'failure'] as const;
 const shots = order
   .map((id) => ({ id, img: files[`../assets/app/${id}.png`]?.default, alt: d.desktop.shots[id] }))
   .filter((s) => s.img);
+// The app's real menu bar icons (desktop/build/tray), in the order a push
+// takes them: waiting, checks running, last run failed.
+const states = [
+  { id: 'idle', img: idle, label: d.desktop.tray.idle },
+  { id: 'running', img: running, label: d.desktop.tray.running },
+  { id: 'failed', img: failed, label: d.desktop.tray.failed },
+];
 ---
 <section class="section desktop" aria-labelledby="desktop-title">
   <div class="wrap">
-    <div class="section__head">
-      <h2 id="desktop-title">{d.desktop.title}</h2>
-      <p class="section__lead">{d.desktop.lead}</p>
-      <p class="desktop__cta">
-        <a href={localePath(locale, desktopApp.path)}>{d.desktop.cta}</a>
-        <span>{d.desktop.note}</span>
-      </p>
+    <div class="desktop__intro">
+      <div class="section__head">
+        <h2 id="desktop-title">{d.desktop.title}</h2>
+        <p class="section__lead">{d.desktop.lead}</p>
+        <p class="desktop__cta">
+          <a href={localePath(locale, desktopApp.path)}>{d.desktop.cta}</a>
+          <span>{d.desktop.note}</span>
+        </p>
+      </div>
+
+      <figure class="tray" data-tray>
+        <div class="tray__bar" aria-hidden="true">
+          <span class="tray__slot">
+            {states.map((st, i) => <img src={st.img.src} width="22" height="22" alt="" data-tray-icon={i} />)}
+          </span>
+        </div>
+        <figcaption>
+          <p class="tray__title">{d.desktop.tray.title}</p>
+          <ol class="tray__states">
+            {states.map((st, i) => (
+              <li data-tray-state={i}>
+                <img src={st.img.src} width="22" height="22" alt="" />
+                <span>{st.label}</span>
+              </li>
+            ))}
+          </ol>
+        </figcaption>
+      </figure>
     </div>
     {shots.length > 0 && (
-      <div class="desktop__shots">
+      <div class="desktop__shots" style="margin-top: clamp(3rem, 7vw, 5rem)">
         {shots.map((s) => (
           <figure>
             <Image src={s.img!} alt="" widths={[640, 1100, 1600]} sizes="(max-width: 52rem) 100vw, 50vw" />
@@ -40,7 +71,127 @@ const shots = order
   </div>
 </section>
 
+<script>
+  // Walks the menu bar icon through its states while the section is on
+  // screen. With reduced motion it stays on the first one.
+  document.addEventListener('astro:page-load', () => {
+    for (const fig of document.querySelectorAll<HTMLElement>('[data-tray]')) {
+      if (fig.dataset.ready) continue;
+      fig.dataset.ready = '1';
+      fig.dataset.state = '0';
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) continue;
+      let timer = 0;
+      const tick = () => {
+        fig.dataset.state = String((Number(fig.dataset.state) + 1) % 3);
+      };
+      const seen = new IntersectionObserver(([e]) => {
+        clearInterval(timer);
+        if (e.isIntersecting) timer = window.setInterval(tick, 1800);
+      });
+      seen.observe(fig);
+      document.addEventListener('astro:before-swap', () => {
+        clearInterval(timer);
+        seen.disconnect();
+      }, { once: true });
+    }
+  });
+</script>
+
 <style>
+  .desktop {
+    background: linear-gradient(var(--c-raven), #0e2219 50%, var(--c-raven));
+  }
+  .desktop__intro {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: clamp(2rem, 6vw, 5rem);
+    align-items: center;
+  }
+  .desktop__intro .section__head {
+    margin-bottom: 0;
+  }
+  .tray {
+    margin: 0;
+    display: grid;
+    gap: 1.5rem;
+    padding: clamp(1.25rem, 3vw, 2rem);
+    border: 1px solid var(--c-line);
+    border-radius: var(--radius-l);
+    background:
+      radial-gradient(30rem 16rem at 80% 0%, rgb(111 208 166 / 0.10), transparent 70%),
+      var(--c-night);
+    box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.7);
+  }
+  /* A slice of a dark menu bar, the icon at its real size, magnified. */
+  .tray__bar {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    height: 4.5rem;
+    padding-inline: 1.5rem;
+    border-radius: var(--radius-m);
+    background: linear-gradient(#2a2f2d, #232826);
+    box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.06);
+  }
+  .tray__slot {
+    position: relative;
+    width: 44px;
+    height: 44px;
+  }
+  .tray__slot img {
+    position: absolute;
+    inset: 0;
+    width: 44px;
+    height: 44px;
+    opacity: 0;
+    transform: scale(0.9);
+    transition: opacity 220ms ease, transform 220ms ease;
+  }
+  .tray__slot img[data-tray-icon='0'],
+  [data-state] .tray__slot img[data-tray-icon='0'] {
+    opacity: 1;
+    transform: none;
+  }
+  [data-state='1'] .tray__slot img[data-tray-icon='0'],
+  [data-state='2'] .tray__slot img[data-tray-icon='0'] {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  [data-state='1'] .tray__slot img[data-tray-icon='1'],
+  [data-state='2'] .tray__slot img[data-tray-icon='2'] {
+    opacity: 1;
+    transform: none;
+  }
+  .tray figcaption {
+    display: grid;
+    gap: 0.75rem;
+  }
+  .tray__title {
+    font-size: var(--step--1);
+    color: var(--c-paper-dim);
+  }
+  .tray__states {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.35rem;
+  }
+  .tray__states li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-m);
+    color: var(--c-paper-dim);
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+  [data-state='0'] [data-tray-state='0'],
+  [data-state='1'] [data-tray-state='1'],
+  [data-state='2'] [data-tray-state='2'] {
+    background: rgb(111 208 166 / 0.08);
+    color: var(--c-paper);
+  }
   .desktop__cta {
     display: grid;
     gap: 0.35rem;
@@ -58,21 +209,29 @@ const shots = order
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: clamp(1.5rem, 4vw, 2.5rem);
   }
-  figure {
+  .desktop__shots figure {
     margin: 0;
     display: grid;
     gap: 0.6rem;
   }
-  figure img {
+  .desktop__shots img {
     width: 100%;
     height: auto;
     border-radius: var(--radius-m);
   }
-  figcaption {
+  .desktop__shots figcaption {
     font-size: var(--step--1);
     color: var(--c-paper-dim);
   }
+  .tray__states img {
+    width: 22px;
+    height: 22px;
+    flex: none;
+  }
   @media (max-width: 52rem) {
+    .desktop__intro {
+      grid-template-columns: minmax(0, 1fr);
+    }
     .desktop__shots {
       grid-template-columns: minmax(0, 1fr);
     }
