@@ -1,0 +1,20 @@
+---
+import logo from '../assets/brand/hugin-ci-logo-dark.svg?raw';
+import { t, localePath, type Locale } from '../i18n/index.ts';
+import { repo } from '../data/links.ts';
+
+interface Props {
+  locale: Locale;
+  other: Locale;
+}
+const { locale, other } = Astro.props;
+const d = t(locale);
+---
+<header class="site-header">
+  <a class="site-header__logo" href={localePath(locale, '')} aria-label={d.nav.home} set:html={logo} />
+  <nav class="site-header__nav">
+    <a href={localePath(locale, 'docs/')}>{d.nav.docs}</a>
+    <a href={repo}>{d.nav.github}</a>
+    <a href={localePath(other, '')} hreflang={other} lang={other}>{d.nav.switchTo}</a>
+  </nav>
+</header>

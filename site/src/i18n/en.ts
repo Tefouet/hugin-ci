@@ -1,0 +1,136 @@
+// Every piece of homepage copy, in English. fr.ts has the same shape.
+export const en = {
+  meta: {
+    title: 'hugin-ci: your CI, before you push',
+    description:
+      'Local CI through global Git hooks. One binary checks every commit and every push, in all your repositories, on your own machine.',
+  },
+  nav: {
+    docs: 'Docs',
+    github: 'GitHub',
+    switchTo: 'Français',
+    skip: 'Skip to content',
+    home: 'hugin-ci home',
+  },
+  hero: {
+    title: 'The CI that runs before you push.',
+    lead:
+      'Install hugin-ci once and every repository on your machine gets the same checks. Each commit is scanned for secrets. Each push runs your tests, lints your workflows and measures what you changed. When something fails, the push stops here, before the remote CI ever sees it.',
+    installLabel: 'Install on macOS or Linux',
+    otherWays: 'Windows, Go and manual install',
+    desktop: 'Desktop app',
+  },
+  copy: {
+    button: 'Copy',
+    done: 'Copied',
+    failed: 'Select and copy',
+  },
+  demo: {
+    title: 'What it looks like',
+    lead: 'Real output from hugin-ci, recorded on a small Go project. Nothing here is mocked.',
+    scenes: [
+      {
+        id: 'commit-blocked',
+        tab: 'Secret in a commit',
+        caption: 'A token slipped into a file. Gitleaks catches it before the commit exists, and the output never prints it.',
+      },
+      {
+        id: 'push-failed',
+        tab: 'Failing test',
+        caption: 'A rounding bug. The push is blocked, and the first lines of the failure come back so you don’t dig through the log.',
+      },
+      {
+        id: 'push-passed',
+        tab: 'Fixed',
+        caption: 'Same push after the fix. Checks pass and Git carries on as usual.',
+      },
+    ],
+    replay: 'Replay',
+    skip: 'Show all',
+    terminalLabel: 'Terminal recording',
+  },
+  pipeline: {
+    title: 'Three moments, checked every time',
+    lead: 'No YAML to write per project. hugin-ci looks at what the repository contains and runs what fits.',
+    stages: [
+      {
+        name: 'git commit',
+        title: 'Secrets stay out of history',
+        body: 'Gitleaks, built in, scans the staged content. Your .gitleaks.toml and .gitleaksignore are honoured, and anything it finds is redacted in the output.',
+      },
+      {
+        name: 'git push',
+        title: 'Your project’s own checks',
+        body: 'Actionlint on .github/workflows, then the checks of each language it finds, in parallel: Node scripts with your package manager, cargo test, go vet and go test, Ruff and pytest.',
+      },
+      {
+        name: 'quality gate',
+        title: 'A gate on the diff, not the codebase',
+        body: 'Coverage, complexity, duplication, dead code and budgets, measured on the lines this push changes.',
+      },
+    ],
+  },
+  gate: {
+    title: 'Old debt never blocks you',
+    lead:
+      'The quality gate compares your push with what the remote already has. A function that was already too complex and didn’t get worse passes. A new one that crosses the threshold doesn’t.',
+    diffLabel: 'shipping.go, added in this push',
+    outputLabel: 'What the gate says',
+    rules: [
+      { name: 'Coverage', value: '80 % of changed lines' },
+      { name: 'Complexity', value: '12 per function you touched' },
+      { name: 'Duplication', value: '50 tokens' },
+      { name: 'Dead code', value: 'on changed lines' },
+    ],
+    accept: 'When the degradation is deliberate, hugin-ci accept records it as a committed exception, so the team can see it in review.',
+    more: 'How the quality gate works',
+  },
+  desktop: {
+    title: 'The same runs, in a window',
+    lead:
+      'The desktop app follows checks live, keeps the history with full logs, and shows why a run failed. In Workflows, you can read a job’s dependencies and run it locally with act.',
+    shots: {
+      live: 'Live: checks in progress and the latest results',
+      history: 'History: every run, filtered by result or project',
+      workflows: 'Workflows: job graph and Actionlint diagnostics',
+      failure: 'Why it failed, next to the log',
+    },
+    cta: 'Build the app',
+    note: 'macOS for now. The app is built from source with Wails while it isn’t published.',
+  },
+  trust: {
+    title: 'It only ever says yes or no',
+    lead: 'hugin-ci sits between you and git push. It never acts in your place.',
+    points: [
+      'It never pushes, never commits and never rewrites history.',
+      'It never writes inside a project unless you run hugin-ci install --repo there.',
+      'The hooks never reach the network. Your code stays on your machine.',
+      'It runs next to Husky, Lefthook or pre-commit, not instead of them.',
+      'Releases are signed with cosign and ship with an SBOM and build provenance.',
+      'One static binary for macOS, Linux and Windows. MIT licence.',
+    ],
+    verify: 'Verify a release',
+  },
+  install: {
+    title: 'Install',
+    lead: 'The script downloads the latest release, checks it against the published SHA-256 and puts hugin-ci in your user directory. No sudo.',
+    tabs: {
+      unix: 'macOS and Linux',
+      windows: 'Windows',
+      go: 'With Go',
+      manual: 'Manual',
+    },
+    goNote: 'Needs Go 1.26 or later.',
+    manualBody: 'Download the archive for your platform from the releases page, check it against checksums.txt, and put hugin-ci on your PATH.',
+    manualLink: 'Releases on GitHub',
+    then: 'Then turn on the hooks and check the setup:',
+    thenNote: 'install changes your global Git configuration only. doctor tells you what is missing and how to fix it.',
+    readDocs: 'Read the docs',
+  },
+  footer: {
+    licence: 'MIT licence',
+    brand: 'Huginn is Odin’s raven of thought: it flies over the world and comes back to say what it saw.',
+  },
+};
+
+export type Dict = typeof en;

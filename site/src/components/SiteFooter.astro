@@ -1,0 +1,20 @@
+---
+import symbol from '../assets/brand/hugin-ci-small.svg?raw';
+import { t, localePath, type Locale } from '../i18n/index.ts';
+import { repo } from '../data/links.ts';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const d = t(locale);
+---
+<footer class="site-footer">
+  <div class="site-footer__mark" aria-hidden="true" set:html={symbol} />
+  <p class="site-footer__brand">{d.footer.brand}</p>
+  <p class="site-footer__links">
+    <a href={localePath(locale, 'docs/')}>{d.nav.docs}</a>
+    <a href={repo}>{d.nav.github}</a>
+    <a href={`${repo}/blob/main/LICENSE`}>{d.footer.licence}</a>
+  </p>
+</footer>
