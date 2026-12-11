@@ -1,0 +1,72 @@
+---
+title: hugin-ci, simplement
+description: Ce que fait hugin-ci, pour celles et ceux qui créent des logiciels sans être développeurs de métier. Aucune connaissance de Git nécessaire pour commencer.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Pas besoin d’être développeur pour utiliser hugin-ci. Si vous créez une application avec un assistant IA comme Cursor, Claude Code, Windsurf ou Copilot, cette page est pour vous. Les développeurs peuvent passer directement à l’[installation](/fr/docs/install/).
+
+## Le problème qu’il règle
+
+Quand vous (ou votre assistant IA) modifiez un projet, deux choses peuvent mal tourner sans que personne ne s’en aperçoive :
+
+- **Un secret se retrouve dans le code.** Une clé d’API, un mot de passe ou un jeton est collé dans un fichier. Une fois dans un dépôt GitHub public, des robots qui fouillent GitHub à la recherche de clés peuvent le trouver et s’en servir.
+- **Quelque chose qui marchait est cassé.** Une modification corrige un écran et en casse un autre. Les tests l’auraient vu, mais personne ne les a lancés.
+
+hugin-ci repère les deux sur votre ordinateur, **avant** que la modification n’en sorte.
+
+## Comment ça marche
+
+Votre projet est enregistré avec **Git**, un outil qui garde chaque version de vos fichiers. Deux actions de Git comptent ici :
+
+- **commit** : enregistrer un instantané de vos modifications, sur votre ordinateur ;
+- **push** : envoyer ces instantanés vers GitHub (ou un autre serveur), où d’autres personnes, ou votre hébergement, peuvent les voir.
+
+hugin-ci se place devant les deux, comme un poste de contrôle :
+
+<Steps>
+
+1. **Avant chaque commit**, il cherche des secrets dans ce que vous allez enregistrer. S’il en trouve un, le commit n’a pas lieu, et il vous dit quel fichier et quelle ligne.
+
+2. **Avant chaque push**, il lance les vérifications de votre projet : ses tests, son lint, son build, et un contrôle qualité sur ce qui a changé. Si l’une échoue, rien n’est envoyé, et il affiche une courte section **Pourquoi l’échec**.
+
+3. **Quand tout passe**, le commit ou le push se fait normalement. Vous ne voyez même pas hugin-ci.
+
+</Steps>
+
+Ces postes de contrôle s’appellent des **hooks Git** : de petits programmes que Git lance avant un commit ou un push. hugin-ci les installe une seule fois pour tous les projets de votre ordinateur.
+
+<Aside type="tip" title="Avec un assistant IA">
+Quand votre assistant lance `git commit` ou `git push` et que hugin-ci le bloque, l’assistant lit la section **Pourquoi l’échec** dans son terminal et peut corriger la cause lui-même. Voir [Avec un assistant IA](/fr/docs/start/ai-assistants/).
+</Aside>
+
+## Ce qu’il ne fait jamais
+
+- Il ne fait jamais de commit ni de push à votre place, et ne réécrit jamais votre historique. Il laisse passer ou bloque seulement ce que vous (ou votre assistant) avez lancé.
+- Il n’envoie votre code nulle part. Tout se passe sur votre ordinateur.
+- Il ne modifie pas les fichiers de votre projet, sauf si vous le demandez avec `hugin-ci install --repo`.
+
+## Ce qu’il vous faut
+
+- Un ordinateur sous macOS, Linux ou Windows.
+- **Git**, installé. Tapez `git --version` dans un terminal pour vérifier. Sur macOS, s’il manque, la même commande propose de l’installer ; sur Windows, téléchargez-le sur [git-scm.com](https://git-scm.com/).
+- Un projet qui est un dépôt Git. Si votre assistant a créé le projet, c’est en général déjà le cas. Sinon, lancez `git init` dans le dossier du projet.
+
+### Ouvrir un terminal
+
+Toutes les commandes de ce site se tapent dans un **terminal**, une fenêtre où l’on tape des commandes au lieu de cliquer :
+
+- **Dans votre éditeur de code** (Cursor, VS Code, Windsurf) : menu **Terminal → New Terminal**. Il s’ouvre en bas, déjà dans le dossier de votre projet.
+- **macOS** : l’application **Terminal** (cherchez-la avec Cmd + Espace).
+- **Windows** : **PowerShell** (cherchez-le dans le menu Démarrer).
+
+Collez une commande, appuyez sur Entrée et lisez ce qu’elle affiche.
+
+## Et ensuite
+
+1. [Installer hugin-ci](/fr/docs/install/) : deux commandes à copier.
+2. [Avec un assistant IA](/fr/docs/start/ai-assistants/) : une règle à donner à votre assistant.
+3. [Quand un commit ou un push est bloqué](/fr/docs/start/blocked/) : ce que veut dire chaque message, et quoi faire.
+
+Un mot inconnu ? Le [glossaire](/fr/docs/start/glossary/) les explique, et la [FAQ](/fr/docs/start/faq/) répond aux questions habituelles.

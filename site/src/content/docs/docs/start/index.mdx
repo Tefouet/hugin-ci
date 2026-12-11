@@ -1,0 +1,72 @@
+---
+title: hugin-ci in plain words
+description: What hugin-ci does, for people who build software without being developers by trade. No Git knowledge needed to start.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+You don't need to be a developer to use hugin-ci. If you build an app with an AI assistant such as Cursor, Claude Code, Windsurf or Copilot, this page is for you. Developers can skip to [Install](/docs/install/).
+
+## The problem it solves
+
+When you (or your AI assistant) change a project, two things can go wrong without anyone noticing:
+
+- **A secret ends up in the code.** An API key, a password or a token is pasted into a file. Once it is on a public GitHub repository, bots that scan GitHub for keys can find it and use it.
+- **Something that worked is now broken.** A change fixes one screen and breaks another. Tests would have caught it, but nobody ran them.
+
+hugin-ci catches both on your own computer, **before** the change leaves it.
+
+## How it works
+
+Your project is saved with **Git**, a tool that keeps every version of your files. Two Git actions matter here:
+
+- **commit**: save a snapshot of your changes, on your computer;
+- **push**: send those snapshots to GitHub (or another server), where others, or your hosting, can see them.
+
+hugin-ci sits in front of both, like a checkpoint:
+
+<Steps>
+
+1. **Before each commit**, it looks for secrets in what you are about to save. If it finds one, the commit does not happen, and it tells you which file and which line.
+
+2. **Before each push**, it runs your project's checks: its tests, its lint, its build, and a quality check on what changed. If one fails, nothing is sent, and it prints a short **Why it failed** section.
+
+3. **When everything passes**, the commit or the push goes through as usual. You don't see hugin-ci at all.
+
+</Steps>
+
+These checkpoints are called **Git hooks**: small programs Git runs before a commit or a push. hugin-ci installs them once for every project on your computer.
+
+<Aside type="tip" title="Working with an AI assistant">
+When your assistant runs `git commit` or `git push` and hugin-ci blocks it, the assistant reads the **Why it failed** section in its terminal and can fix the cause itself. See [With an AI assistant](/docs/start/ai-assistants/).
+</Aside>
+
+## What it never does
+
+- It never commits or pushes for you, and never changes your history. It only lets through or blocks what you (or your assistant) started.
+- It never sends your code anywhere. Everything runs on your computer.
+- It never changes your project's files, unless you ask it to with `hugin-ci install --repo`.
+
+## What you need
+
+- A computer on macOS, Linux or Windows.
+- **Git**, installed. Type `git --version` in a terminal to check. On macOS, if it is missing, the same command offers to install it; on Windows, download it from [git-scm.com](https://git-scm.com/).
+- A project that is a Git repository. If your assistant created the project, it usually is. Otherwise, run `git init` in the project's folder.
+
+### Opening a terminal
+
+Every command on this site is typed in a **terminal**, a window where you type commands instead of clicking:
+
+- **In your code editor** (Cursor, VS Code, Windsurf): menu **Terminal → New Terminal**. It opens at the bottom, already in your project's folder.
+- **macOS**: the **Terminal** app (search for it with Cmd + Space).
+- **Windows**: **PowerShell** (search for it in the Start menu).
+
+Paste a command, press Enter, and read what it prints.
+
+## Next steps
+
+1. [Install hugin-ci](/docs/install/): two commands to copy.
+2. [With an AI assistant](/docs/start/ai-assistants/): one rule to give your assistant.
+3. [When a commit or push is blocked](/docs/start/blocked/): what each message means and what to do.
+
+Unknown word? The [glossary](/docs/start/glossary/) explains them, and the [FAQ](/docs/start/faq/) answers the usual questions.

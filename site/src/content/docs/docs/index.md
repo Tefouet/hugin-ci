@@ -3,6 +3,10 @@ title: Overview
 description: hugin-ci runs local CI through global Git hooks, on every commit and push in all your repositories.
 ---
 
+:::tip
+New to Git, or building with an AI assistant? Start with [hugin-ci in plain words](/docs/start/).
+:::
+
 hugin-ci is local CI through global Git hooks. You install one binary and run one command, and every commit and push in all your repositories is checked on your machine. There is no per-project setup and no wait for the remote CI.
 
 ## What it checks

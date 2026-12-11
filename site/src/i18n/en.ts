@@ -19,6 +19,7 @@ export const en = {
     installLabel: 'Install on macOS or Linux',
     otherWays: 'Windows, Go and manual install',
     desktop: 'Desktop app',
+    start: 'New to Git? Start here',
   },
   bench: {
     label:
@@ -96,6 +97,47 @@ export const en = {
     ],
     accept: 'When the degradation is deliberate, `hugin-ci accept` records it as a committed exception, so the team can see it in review.',
     more: 'How the quality gate works',
+  },
+  ai: {
+    title: 'Building with an AI assistant? It checks its work too.',
+    lead:
+      'Cursor, Claude Code, Windsurf or Copilot write code fast, and they make the same mistakes anyone does: an API key pasted into a file, a change that breaks a screen nobody looked at. hugin-ci stops them at the commit or the push. Your assistant reads why, fixes the cause and tries again. You don’t need to know Git for that.',
+    label: 'The loop between your assistant and hugin-ci',
+    example: 'An example session. The hugin-ci lines are its real output.',
+    assistant: 'Assistant',
+    steps: [
+      {
+        tab: 'It pushes',
+        say: 'The discount now applies at checkout. Pushing the change.',
+        out: ['$ git push', '▶ Go', '▶ Quality gate'],
+      },
+      {
+        tab: 'hugin-ci stops it',
+        out: [
+          '--- FAIL: TestTotalWithDiscount (0.00s)',
+          '✗ Go (800ms)',
+          'Why it failed:',
+          '  Go — --- FAIL: TestTotalWithDiscount (0.00s)',
+          "error: failed to push some refs to 'github.com:acme/invoice.git'",
+        ],
+      },
+      {
+        tab: 'It fixes the cause',
+        say: 'The push was blocked: TestTotalWithDiscount expected 1800 and got 1801. The discount was rounded before the tax was added. I fixed the order of the two steps, not the test, and I’m pushing again.',
+      },
+      {
+        tab: 'The push goes through',
+        out: ['$ git push', '✓ Go (800ms)', '✓ Quality gate (100ms)', 'To github.com:acme/invoice.git', '   32df6d1..0d2ebe1  main -> main'],
+      },
+    ],
+    rule: {
+      title: 'Give your assistant one rule',
+      lead: 'Paste this into a file named `AGENTS.md` at the root of your project. Claude Code, Cursor, Windsurf, Copilot and Codex read it at the start of each session.',
+      file: 'AGENTS.md',
+      copy: 'Copy the rule',
+    },
+    guide: 'Set it up with your assistant',
+    blocked: 'What each block means',
   },
   desktop: {
     title: 'The same runs, in a window',

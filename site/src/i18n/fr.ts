@@ -21,6 +21,7 @@ export const fr: Dict = {
     installLabel: 'Installer sur macOS ou Linux',
     otherWays: 'Windows, Go et installation manuelle',
     desktop: 'Application de bureau',
+    start: 'Débutant avec Git ? Commencez ici',
   },
   bench: {
     label:
@@ -98,6 +99,47 @@ export const fr: Dict = {
     ],
     accept: 'Quand la dégradation est voulue, `hugin-ci accept` l’enregistre comme une exception commitée, visible par l’équipe en revue.',
     more: 'Le fonctionnement de la barrière qualité',
+  },
+  ai: {
+    title: 'Vous codez avec un assistant IA ? hugin-ci vérifie aussi son travail.',
+    lead:
+      'Cursor, Claude Code, Windsurf ou Copilot écrivent vite, et font les mêmes erreurs que tout le monde : une clé d’API collée dans un fichier, une modification qui casse un écran que personne n’a regardé. hugin-ci les arrête au commit ou au push. Votre assistant lit pourquoi, corrige la cause et recommence. Pas besoin de connaître Git pour ça.',
+    label: 'La boucle entre votre assistant et hugin-ci',
+    example: 'Une session d’exemple. Les lignes de hugin-ci sont sa vraie sortie.',
+    assistant: 'Assistant',
+    steps: [
+      {
+        tab: 'Il pousse',
+        say: 'La remise s’applique maintenant au paiement. J’envoie la modification.',
+        out: ['$ git push', '▶ Go', '▶ Barrière qualité'],
+      },
+      {
+        tab: 'hugin-ci l’arrête',
+        out: [
+          '--- FAIL: TestTotalWithDiscount (0.00s)',
+          '✗ Go (800ms)',
+          'Pourquoi l’échec :',
+          '  Go — --- FAIL: TestTotalWithDiscount (0.00s)',
+          "error: failed to push some refs to 'github.com:acme/invoice.git'",
+        ],
+      },
+      {
+        tab: 'Il corrige la cause',
+        say: 'Le push a été bloqué : TestTotalWithDiscount attendait 1800 et a obtenu 1801. La remise était arrondie avant l’ajout de la taxe. J’ai corrigé l’ordre des deux étapes, pas le test, et je renvoie.',
+      },
+      {
+        tab: 'Le push passe',
+        out: ['$ git push', '✓ Go (800ms)', '✓ Barrière qualité (100ms)', 'To github.com:acme/invoice.git', '   5b91b8a..3c58289  main -> main'],
+      },
+    ],
+    rule: {
+      title: 'Donnez une règle à votre assistant',
+      lead: 'Collez ceci dans un fichier nommé `AGENTS.md` à la racine de votre projet. Claude Code, Cursor, Windsurf, Copilot et Codex le lisent au début de chaque session.',
+      file: 'AGENTS.md',
+      copy: 'Copier la règle',
+    },
+    guide: 'L’installer avec votre assistant',
+    blocked: 'Ce que veut dire chaque blocage',
   },
   desktop: {
     title: 'Les mêmes exécutions, dans une fenêtre',

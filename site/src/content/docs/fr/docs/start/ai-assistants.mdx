@@ -1,0 +1,102 @@
+---
+title: Avec un assistant IA
+description: Utiliser hugin-ci avec Claude Code, Cursor, Windsurf, Copilot ou Codex, et donner à votre assistant la règle qui garde les vérifications actives.
+---
+
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+Un assistant IA écrit du code vite, et fait les mêmes erreurs que tout le monde : une clé d’API collée dans un fichier, une modification qui casse un écran qu’il n’a pas regardé. hugin-ci vérifie son travail comme le vôtre, à chaque commit et à chaque push.
+
+## Comment fonctionne la boucle
+
+Quand votre assistant travaille en **mode agent**, il lance des commandes dans un terminal, y compris `git commit` et `git push`. hugin-ci intervient à ce moment-là :
+
+<Steps>
+
+1. L’assistant lance `git commit` ou `git push`.
+2. hugin-ci vérifie la modification. Si quelque chose ne va pas, il bloque la commande et affiche une section **Pourquoi l’échec**.
+3. L’assistant lit cette sortie dans son terminal, comme celle de n’importe quelle commande, corrige la cause et recommence.
+4. Quand les vérifications passent, le commit ou le push se fait.
+
+</Steps>
+
+Vous n’avez pas à lire les erreurs vous-même. Vous voyez le résultat : un commit qui est passé, ou un assistant qui explique ce qu’il a corrigé.
+
+## Mise en place
+
+<Steps>
+
+1. **Installez hugin-ci** une fois, sur votre ordinateur : voir [Installation](/fr/docs/install/). Il s’applique ensuite à tous les projets de cet ordinateur.
+
+2. **Vérifiez que votre projet est un dépôt Git.** Dans le terminal de votre éditeur, lancez `git status`. S’il répond `not a git repository`, lancez `git init`.
+
+3. **Donnez à votre assistant la règle ci-dessous.** Créez un fichier nommé `AGENTS.md` à la racine de votre projet (à côté de `package.json` ou de `README.md`) et collez-la dedans. Si le fichier existe déjà, ajoutez-la à la fin.
+
+</Steps>
+
+```md title="AGENTS.md"
+## Vérifications avant commit et push (hugin-ci)
+
+Ce projet est vérifié par hugin-ci à chaque commit et à chaque push.
+
+- N'utilise jamais `git commit --no-verify`, `git push --no-verify`, ni `HUGIN_CI_SKIP`.
+- Quand un commit ou un push est bloqué, lis la section « Pourquoi l'échec »,
+  corrige la cause dans le code, puis relance la commande.
+- Ne mets jamais de clé d'API, de jeton ou de mot de passe dans le code. Lis-les
+  depuis une variable d'environnement, et garde `.env` dans `.gitignore`.
+- Ne modifie pas un test juste pour qu'il passe. Si tu penses que le test est
+  faux, demande-moi d'abord.
+- Avant de pousser, tu peux lancer `hugin-ci verify` pour exécuter les mêmes
+  vérifications sans pousser.
+```
+
+`AGENTS.md` est un simple fichier texte que les principaux assistants de code lisent au début de chaque session. Un seul fichier les couvre tous, avec une exception pour Claude Code :
+
+<Tabs syncKey="assistant">
+  <TabItem label="Claude Code">
+    Claude Code ne lit `AGENTS.md` **que si le projet n’a pas de `CLAUDE.md`**. Si vous avez un `CLAUDE.md`, ajoutez-y cette ligne pour qu’il charge aussi `AGENTS.md` :
+
+    ```md title="CLAUDE.md"
+    @AGENTS.md
+    ```
+  </TabItem>
+  <TabItem label="Cursor">
+    Cursor lit `AGENTS.md` à la racine du projet, et dans les sous-dossiers. Rien d’autre à faire.
+
+    Si vous préférez les règles propres à Cursor, mettez le même texte dans `.cursor/rules/hugin-ci.mdc` avec `alwaysApply: true` dans son en-tête.
+  </TabItem>
+  <TabItem label="Windsurf">
+    Windsurf lit toujours `AGENTS.md`. Rien d’autre à faire.
+  </TabItem>
+  <TabItem label="Copilot (VS Code)">
+    GitHub Copilot dans VS Code lit `AGENTS.md`, ou `.github/copilot-instructions.md`. Rien d’autre à faire en mode agent.
+
+    Si vous avez choisi l’ancien agent **Local**, activez le réglage `chat.useAgentsMdFile` pour qu’il lise `AGENTS.md`.
+  </TabItem>
+  <TabItem label="Codex">
+    OpenAI Codex lit `AGENTS.md` nativement. Rien d’autre à faire.
+  </TabItem>
+</Tabs>
+
+<Aside type="caution" title="Une règle n’est pas un verrou">
+La règle demande à votre assistant de ne pas sauter les vérifications ; elle ne peut pas l’y obliger. `--no-verify` désactive tous les hooks Git, et Git ne prévient pas hugin-ci : ce contournement ne laisse aucune trace. Si votre assistant dit avoir sauté les hooks pour se débloquer, demandez-lui de lancer `hugin-ci verify` et de corriger ce qu’il signale. Un contournement avec `HUGIN_CI_SKIP`, lui, est enregistré : `hugin-ci history` le montre.
+</Aside>
+
+## Quoi demander à votre assistant
+
+Vous pouvez demander avec vos propres mots. Ces demandes marchent bien :
+
+| Vous voulez… | Demandez |
+|---|---|
+| Vérifier le projet avant de l’envoyer | « Lance `hugin-ci verify` et corrige tout ce qu’il signale. » |
+| Comprendre pourquoi un push a été bloqué | « Le push a été bloqué. Explique la section Pourquoi l’échec simplement, puis corrige. » |
+| Voir ce qui s’est passé avant | « Lance `hugin-ci history` et dis-moi quelles exécutions ont échoué, et pourquoi. » |
+| Obtenir un bilan qualité de tout le projet | « Lance `hugin-ci scan` et résume les principaux problèmes. » |
+
+Pour chaque type de blocage, [Quand un commit ou un push est bloqué](/fr/docs/start/blocked/) donne la demande à faire.
+
+## Bonnes habitudes
+
+- **Faites des commits souvent, par petites étapes.** Une petite modification qui échoue se corrige facilement ; une journée de modifications, non.
+- **Gardez les secrets dans `.env`.** Demandez à votre assistant de créer un fichier `.env.example` avec les noms des variables, sans les valeurs, pour que le projet indique toujours ce dont il a besoin.
+- **Demandez des tests.** Si votre projet n’a pas de tests, les vérifications du push ont moins de choses à lancer. Demandez à votre assistant : « Ajoute des tests pour les fonctionnalités principales, pour que hugin-ci puisse les vérifier à chaque push. »

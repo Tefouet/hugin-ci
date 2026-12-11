@@ -1,0 +1,330 @@
+---
+// For people who build with an AI assistant: the loop between the assistant
+// and hugin-ci, as four steps that play on their own until someone picks one,
+// and the AGENTS.md rule to copy. Without JS, every step shows in a list.
+import Rich from './Rich.astro';
+import { statusOf } from '../scripts/transcript.ts';
+import { agentsRule } from '../data/agents-rule.ts';
+import { t, localePath, type Locale } from '../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const d = t(locale);
+const a = d.ai;
+const rule = agentsRule[locale];
+---
+<section class="section ai" data-ai-loop aria-labelledby="ai-title">
+  <div class="wrap">
+    <div class="section__head">
+      <h2 id="ai-title">{a.title}</h2>
+      <p class="section__lead">{a.lead}</p>
+    </div>
+
+    <div class="ai__grid">
+      <figure class="ai__loop">
+        <div class="ai__tabs" role="tablist" aria-label={a.label}>
+          {a.steps.map((s, i) => (
+            <button type="button" role="tab" id={`ai-tab-${i}`} aria-controls={`ai-step-${i}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1}>
+              <span class="ai__num" aria-hidden="true">{i + 1}</span>
+              {s.tab}
+            </button>
+          ))}
+        </div>
+        <div class="ai__progress" data-progress aria-hidden="true"></div>
+        <div class="ai__stage">
+          {a.steps.map((s, i) => (
+            <div class="ai__step" role="tabpanel" id={`ai-step-${i}`} aria-labelledby={`ai-tab-${i}`}>
+              <h3 class="ai__step-title">{s.tab}</h3>
+              {s.say && (
+                <p class="ai__say"><span class="ai__who">{a.assistant}</span>{s.say}</p>
+              )}
+              {s.out && (
+                <pre class="ai__out"><code>{s.out.map((l) => (
+                  <span class={`ai__line ai__line--${l.startsWith('$ ') ? 'cmd' : statusOf(l)}`}>{l}{'\n'}</span>
+                ))}</code></pre>
+              )}
+            </div>
+          ))}
+        </div>
+        <figcaption class="ai__caption">{a.example}</figcaption>
+      </figure>
+
+      <div class="ai__rule">
+        <h3>{a.rule.title}</h3>
+        <p><Rich text={a.rule.lead} /></p>
+        <div class="ai__file">
+          <div class="ai__file-bar">
+            <span>{a.rule.file}</span>
+            <button class="ai__copy" type="button" data-copy={rule} data-done={d.copy.done} data-failed={d.copy.failed}>
+              <span data-label aria-live="polite">{a.rule.copy}</span>
+            </button>
+          </div>
+          <pre class="ai__file-text" tabindex="0"><code>{rule}</code></pre>
+        </div>
+        <p class="ai__links">
+          <a href={localePath(locale, 'docs/start/ai-assistants/')}>{a.guide}</a>
+          <a href={localePath(locale, 'docs/start/blocked/')}>{a.blocked}</a>
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { initAiLoop } from '../scripts/ai-loop.ts';
+  import { initCopyButtons } from '../scripts/copy.ts';
+  let cleanup: (() => void) | undefined;
+  document.addEventListener('astro:page-load', () => {
+    initCopyButtons();
+    const root = document.querySelector<HTMLElement>('[data-ai-loop]');
+    if (root) cleanup = initAiLoop(root);
+  });
+  document.addEventListener('astro:before-swap', () => cleanup?.());
+</script>
+
+<style>
+  .ai__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: clamp(1.5rem, 4vw, 3.5rem);
+    align-items: start;
+  }
+
+  /* The loop. */
+  .ai__loop {
+    margin: 0;
+    background: var(--c-night);
+    border: 1px solid var(--c-line);
+    border-radius: var(--radius-l);
+    overflow: hidden;
+  }
+  .ai__tabs {
+    display: none;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-bottom: 1px solid var(--c-line);
+    background: var(--c-ink);
+  }
+  [data-ai-loop][data-ready] .ai__tabs {
+    display: grid;
+  }
+  .ai__tabs button {
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+    min-height: 44px;
+    padding: 0.75rem 0.85rem;
+    border: 0;
+    border-right: 1px solid var(--c-line);
+    background: transparent;
+    color: var(--c-paper-dim);
+    font: inherit;
+    font-size: var(--step--1);
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+    transition: color 160ms ease, background-color 160ms ease;
+  }
+  .ai__tabs button:last-child {
+    border-right: 0;
+  }
+  .ai__tabs button:hover {
+    color: var(--c-paper);
+  }
+  .ai__tabs button[aria-selected='true'] {
+    background: var(--c-night);
+    color: var(--c-paper);
+  }
+  .ai__num {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    border: 1px solid var(--c-line);
+    border-radius: 50%;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
+  [aria-selected='true'] > .ai__num {
+    border-color: var(--c-mint);
+    color: var(--c-mint);
+  }
+  /* How far the current step is: a sliver of the logo's pipeline bar. */
+  .ai__progress {
+    height: 3px;
+    background: var(--c-mint);
+    transform-origin: left;
+    transform: scaleX(var(--p, 0));
+  }
+  [data-ai-loop]:not([data-ready]) .ai__progress,
+  [data-ai-loop][data-manual] .ai__progress {
+    visibility: hidden;
+  }
+  .ai__stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: clamp(1rem, 3vw, 1.75rem);
+    min-height: 17rem;
+  }
+  [data-ai-loop][data-ready] .ai__step {
+    grid-area: 1 / 1;
+  }
+  [data-ai-loop]:not([data-ready]) .ai__step + .ai__step {
+    margin-top: 1.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--c-line);
+  }
+  .ai__step[hidden] {
+    display: block;
+    visibility: hidden;
+  }
+  [data-ai-loop][data-ready] .ai__step-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ai__step-title {
+    margin: 0 0 0.75rem;
+    font-size: var(--step-0);
+  }
+  .ai__step:not([hidden]) {
+    animation: ai-in 260ms cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  @keyframes ai-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  .ai__say {
+    margin: 0 0 1rem;
+    max-width: 46ch;
+    padding: 0.85rem 1rem;
+    background: var(--c-ink);
+    border: 1px solid var(--c-line);
+    border-radius: var(--radius-m) var(--radius-m) var(--radius-m) var(--radius-s);
+    line-height: 1.5;
+  }
+  .ai__who {
+    display: block;
+    margin-bottom: 0.25rem;
+    color: var(--c-mint);
+    font-size: var(--step--1);
+  }
+  .ai__out {
+    margin: 0;
+    overflow-x: auto;
+    font-size: var(--step--1);
+    line-height: 1.6;
+    scrollbar-width: thin;
+  }
+  .ai__line {
+    color: var(--c-paper-dim);
+  }
+  .ai__line--cmd {
+    color: var(--c-paper);
+  }
+  .ai__line--pass {
+    color: var(--c-mint);
+  }
+  .ai__line--fail {
+    color: var(--c-fail);
+  }
+  .ai__caption {
+    padding: 0.75rem clamp(1rem, 3vw, 1.75rem);
+    border-top: 1px solid var(--c-line);
+    color: var(--c-paper-dim);
+    font-size: var(--step--1);
+  }
+
+  /* The rule. */
+  .ai__rule h3 {
+    margin: 0 0 0.5rem;
+    font-size: var(--step-2);
+  }
+  .ai__rule > p {
+    margin: 0 0 1.25rem;
+    color: var(--c-paper-dim);
+    line-height: 1.55;
+  }
+  .ai__file {
+    background: var(--c-night);
+    border: 1px solid var(--c-line);
+    border-radius: var(--radius-m);
+  }
+  .ai__file-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-left: 1rem;
+    border-bottom: 1px solid var(--c-line);
+    font-family: var(--font-mono);
+    font-size: var(--step--1);
+    color: var(--c-paper-dim);
+  }
+  .ai__copy {
+    min-height: 44px;
+    padding: 0 1rem;
+    border: 0;
+    border-left: 1px solid var(--c-line);
+    background: transparent;
+    color: var(--c-paper);
+    font: inherit;
+    font-family: var(--font-sans);
+    cursor: pointer;
+    transition: background-color 120ms ease, transform 120ms ease;
+  }
+  .ai__copy:hover {
+    background: var(--c-ink);
+  }
+  .ai__copy:active {
+    transform: scale(0.96);
+  }
+  .ai__copy[data-state='done'] {
+    color: var(--c-mint);
+  }
+  .ai__file-text {
+    margin: 0;
+    padding: 1rem;
+    max-height: 19rem;
+    overflow: auto;
+    font-size: 0.8rem;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+  }
+  .ai__rule > .ai__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    margin: 1.25rem 0 0;
+    color: inherit;
+  }
+
+  @media (max-width: 60rem) {
+    .ai__grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 36rem) {
+    [data-ai-loop][data-ready] .ai__tabs {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ai__tabs button:nth-child(2) {
+      border-right: 0;
+    }
+    .ai__tabs button:nth-child(-n + 2) {
+      border-bottom: 1px solid var(--c-line);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ai__step:not([hidden]) {
+      animation: none;
+    }
+  }
+</style>

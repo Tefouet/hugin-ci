@@ -3,6 +3,10 @@ title: Vue d’ensemble
 description: hugin-ci vérifie chaque commit et chaque push sur votre machine grâce à des hooks Git globaux.
 ---
 
+:::tip
+Débutant avec Git, ou vous codez avec un assistant IA ? Commencez par [hugin-ci, simplement](/fr/docs/start/).
+:::
+
 hugin-ci est une CI locale qui passe par des hooks Git globaux. Installez un binaire, lancez une commande, et chaque commit et chaque push de tous vos dépôts est vérifié sur votre machine, sans configurer chaque projet ni attendre la CI distante.
 
 ## Ce qui est vérifié

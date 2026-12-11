@@ -24,6 +24,7 @@ const d = t(locale);
     <p class="hero__more">
       <a href="#install">{d.hero.otherWays}</a>
       <a href={localePath(locale, desktopApp.path)}>{d.hero.desktop} <span class="hero__muted">({desktopApp.label[locale]})</span></a>
+      <a href={localePath(locale, 'docs/start/')}>{d.hero.start}</a>
     </p>
   </div>
   <div class="hero__figure"><HeroBench locale={locale} /></div>

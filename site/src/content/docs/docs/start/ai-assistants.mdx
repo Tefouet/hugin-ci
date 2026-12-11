@@ -1,0 +1,102 @@
+---
+title: With an AI assistant
+description: Use hugin-ci with Claude Code, Cursor, Windsurf, Copilot or Codex, and give your assistant the one rule that keeps the checks on.
+---
+
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+An AI assistant writes code fast, and it makes the same mistakes as anyone else: an API key pasted into a file, a change that breaks a screen it didn't look at. hugin-ci checks its work the same way it checks yours, at every commit and every push.
+
+## How the loop works
+
+When your assistant works in **agent mode**, it runs commands in a terminal, including `git commit` and `git push`. hugin-ci runs at that moment:
+
+<Steps>
+
+1. The assistant runs `git commit` or `git push`.
+2. hugin-ci checks the change. If something is wrong, it blocks the command and prints a **Why it failed** section.
+3. The assistant reads that output in its terminal, like any command's output, fixes the cause and tries again.
+4. When the checks pass, the commit or the push goes through.
+
+</Steps>
+
+You don't have to read the errors yourself. You see the result: a commit that went through, or an assistant explaining what it fixed.
+
+## Set it up
+
+<Steps>
+
+1. **Install hugin-ci** once, on your computer: see [Install](/docs/install/). It then applies to every project on this computer.
+
+2. **Check that your project is a Git repository.** In the terminal of your editor, run `git status`. If it answers `not a git repository`, run `git init`.
+
+3. **Give your assistant the rule below.** Create a file named `AGENTS.md` at the root of your project (next to `package.json` or `README.md`) and paste this in it. If the file already exists, add it at the end.
+
+</Steps>
+
+```md title="AGENTS.md"
+## Checks before commit and push (hugin-ci)
+
+This project is checked by hugin-ci on every commit and push.
+
+- Never run `git commit --no-verify`, `git push --no-verify`, or set `HUGIN_CI_SKIP`.
+- When a commit or push is blocked, read the "Why it failed" section, fix the
+  cause in the code, and run the command again.
+- Never put an API key, token or password in the code. Read it from an
+  environment variable, and keep `.env` in `.gitignore`.
+- Don't change a test just to make it pass. If you think the test is wrong,
+  ask me first.
+- Before pushing, you can run `hugin-ci verify` to run the same checks
+  without pushing.
+```
+
+`AGENTS.md` is a plain text file that the main coding assistants read at the start of each session. One file covers them all, with one exception for Claude Code:
+
+<Tabs syncKey="assistant">
+  <TabItem label="Claude Code">
+    Claude Code reads `AGENTS.md` **only if the project has no `CLAUDE.md`**. If you have a `CLAUDE.md`, add this line to it so it loads `AGENTS.md` too:
+
+    ```md title="CLAUDE.md"
+    @AGENTS.md
+    ```
+  </TabItem>
+  <TabItem label="Cursor">
+    Cursor reads `AGENTS.md` at the root of the project, and in subfolders. Nothing else to do.
+
+    If you prefer Cursor's own rules, put the same text in `.cursor/rules/hugin-ci.mdc` with `alwaysApply: true` in its header.
+  </TabItem>
+  <TabItem label="Windsurf">
+    Windsurf always reads `AGENTS.md`. Nothing else to do.
+  </TabItem>
+  <TabItem label="Copilot (VS Code)">
+    GitHub Copilot in VS Code reads `AGENTS.md`, or `.github/copilot-instructions.md`. Nothing else to do in agent mode.
+
+    If you picked the older **Local** agent, turn on the `chat.useAgentsMdFile` setting so it reads `AGENTS.md`.
+  </TabItem>
+  <TabItem label="Codex">
+    OpenAI Codex reads `AGENTS.md` natively. Nothing else to do.
+  </TabItem>
+</Tabs>
+
+<Aside type="caution" title="A rule is not a lock">
+The rule asks your assistant not to skip the checks; it can't force it. `--no-verify` turns off every Git hook, and Git doesn't tell hugin-ci, so that skip leaves no trace. If your assistant says it skipped the hooks to unblock itself, ask it to run `hugin-ci verify` and fix what it reports. A skip with `HUGIN_CI_SKIP` is recorded: `hugin-ci history` shows it.
+</Aside>
+
+## What to ask your assistant
+
+You can ask in your own words. These requests work well:
+
+| You want to… | Ask |
+|---|---|
+| Check the project before sending it | "Run `hugin-ci verify` and fix anything it reports." |
+| Understand why a push was blocked | "The push was blocked. Explain the Why it failed section in simple words, then fix it." |
+| See what happened earlier | "Run `hugin-ci history` and tell me which runs failed and why." |
+| Get a quality report on the whole project | "Run `hugin-ci scan` and summarise the main problems." |
+
+For each kind of block, [When a commit or push is blocked](/docs/start/blocked/) gives the request to make.
+
+## Good habits
+
+- **Commit often, in small steps.** A small change that fails is easy to fix; a day of changes that fails is not.
+- **Keep secrets in `.env`.** Ask your assistant to create a `.env.example` file with the names of the variables and no values, so the project still documents what it needs.
+- **Ask for tests.** If your project has no tests, the push checks have less to run. Ask your assistant: "Add tests for the main features, so hugin-ci can check them on every push."

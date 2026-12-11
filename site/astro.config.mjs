@@ -26,6 +26,17 @@ export default defineConfig({
       sidebar: [
         { label: 'Overview', translations: { fr: 'Vue d’ensemble' }, link: '/docs/' },
         {
+          label: 'Start here',
+          translations: { fr: 'Démarrer ici' },
+          items: [
+            { label: 'hugin-ci in plain words', translations: { fr: 'hugin-ci, simplement' }, link: '/docs/start/' },
+            { label: 'With an AI assistant', translations: { fr: 'Avec un assistant IA' }, link: '/docs/start/ai-assistants/' },
+            { label: 'When a commit or push is blocked', translations: { fr: 'Quand un commit ou un push est bloqué' }, link: '/docs/start/blocked/' },
+            { label: 'Glossary', translations: { fr: 'Glossaire' }, link: '/docs/start/glossary/' },
+            { label: 'FAQ', translations: { fr: 'FAQ' }, link: '/docs/start/faq/' },
+          ],
+        },
+        {
           label: 'Getting started',
           translations: { fr: 'Démarrer' },
           items: [

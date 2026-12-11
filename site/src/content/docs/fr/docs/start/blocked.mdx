@@ -1,0 +1,119 @@
+---
+title: Quand un commit ou un push est bloqué
+description: Ce que veut dire chaque message de hugin-ci, quoi faire, et quoi demander à votre assistant IA.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Un commit ou un push bloqué, c’est hugin-ci qui fait son travail : il a trouvé un problème **avant** qu’il n’arrive sur GitHub. Rien n’est perdu. Vos modifications sont toujours sur votre ordinateur, telles quelles.
+
+Chaque échec se termine par une section **Pourquoi l’échec** : les premières lignes d’erreur de chaque vérification en échec. Lisez-la d’abord. Pour voir la sortie complète, lancez `hugin-ci history` pour lister les dernières exécutions, puis `hugin-ci logs <id>` avec l’identifiant de l’exécution.
+
+<Aside type="tip" title="Si un assistant IA a écrit la modification">
+Montrez à votre assistant la section **Pourquoi l’échec**, avec la demande proposée dans chaque partie ci-dessous. S’il a lancé la commande lui-même, il a déjà vu la sortie : demandez-lui d’en corriger la cause.
+</Aside>
+
+## « Secret détecté » : le commit est bloqué
+
+```
+$ git commit -m "Connect the payment API"
+▶ Secrets (Gitleaks)
+config.go:4  github-pat
+const apiToken = "REDACTED"
+✗ échec : 1 secret(s) détecté(s) (0s)
+
+✗ Secrets (Gitleaks) (0s)
+
+Pourquoi l’échec :
+  Secrets (Gitleaks) — 1 secret(s) détecté(s)
+```
+
+Un fichier que vous allez enregistrer contient quelque chose qui ressemble à une clé, un jeton ou un mot de passe. La ligne vous dit **quel fichier et quelle ligne** (`config.go`, ligne 4) et **quel genre de secret** (`github-pat`, un jeton GitHub). hugin-ci masque la valeur elle-même (`REDACTED`), pour qu’elle n’apparaisse jamais dans un journal.
+
+**Quoi faire :**
+
+1. Sortez le secret du code et mettez-le dans un fichier d’environnement, en général `.env`, puis lisez-le depuis là.
+2. Vérifiez que `.env` figure dans `.gitignore`, pour que Git ne l’enregistre jamais.
+3. Refaites le commit.
+
+**Demandez à votre assistant :** « Le commit a été bloqué parce qu’un secret a été trouvé dans `config.go` ligne 4. Déplace-le dans `.env`, lis-le depuis l’environnement, et vérifie que `.env` est dans `.gitignore`. »
+
+<Aside type="caution" title="Si le secret a déjà été poussé">
+hugin-ci vérifie ce que vous allez enregistrer. Si la même clé a déjà été poussée dans un commit précédent, elle est dans l’historique de GitHub : la retirer du code ne suffit pas. **Révoquez-la et créez-en une nouvelle** dans le service qui l’a émise (Stripe, OpenAI, GitHub…).
+</Aside>
+
+**Une fausse alerte ?** Si la ligne n’est pas un vrai secret (une valeur de test, un exemple), dites à hugin-ci de l’ignorer, de l’une de ces deux façons :
+
+- ajoutez le commentaire `gitleaks:allow` à la fin de cette ligne, par exemple `const apiToken = "test-value" // gitleaks:allow` ;
+- ou ajoutez une ligne `config.go:github-pat:4` (fichier, genre, ligne, comme dans le message) à un fichier `.gitleaksignore` à la racine du projet, et faites-en un commit.
+
+## Un test a échoué : le push est bloqué
+
+```
+$ git push
+▶ Go
+=== RUN   TestTotalWithDiscount
+    total_test.go:13: TotalWithDiscount = 1801, want 1800
+--- FAIL: TestTotalWithDiscount (0.00s)
+
+Pourquoi l’échec :
+  Go — --- FAIL: TestTotalWithDiscount (0.00s)
+error: failed to push some refs to 'github.com:acme/invoice.git'
+```
+
+Les tests de votre projet ont tourné, et l’un d’eux a donné un autre résultat que prévu. Ici, le test attendait un total de 1800 et a obtenu 1801 : la modification a cassé un calcul.
+
+**Quoi faire :** corrigez le code (pas le test) pour qu’il redonne le résultat attendu, puis refaites le push. Ne modifiez le test que si la valeur attendue elle-même était fausse.
+
+**Demandez à votre assistant :** « Le push a été bloqué parce qu’un test a échoué : `TestTotalWithDiscount` attendait 1800 et a obtenu 1801. Trouve ce qui l’a cassé dans mes dernières modifications et corrige le code, pas le test. »
+
+Il en va de même pour les autres vérifications du push : le **lint** (style du code et erreurs courantes), la **vérification des types** et le **build**. Celles qui tournent dépendent de votre projet, voir [Ce qui s’exécute, et quand](/fr/docs/what-runs-when/).
+
+## « Dégradation » : la barrière qualité bloque le push
+
+```
+$ git push
+▶ Barrière qualité
+qualité : 1 dégradation par rapport à 3c58289
+  shipping.go:4  Shipping  complexité 15 > 12
+✗ échec : 1 dégradation (100ms)
+
+Pourquoi l’échec :
+  Barrière qualité — 1 dégradation
+```
+
+Tout fonctionne, mais le code que vous avez modifié est devenu plus difficile à maintenir. Ici, la fonction `Shipping` a une complexité de 15, au-dessus de la limite de 12 : elle a trop de branches (`if`, boucles, cas) pour être lue et testée facilement.
+
+La barrière ne mesure que **ce que votre push change** : l’ancien code ne vous bloque jamais. Elle regarde la complexité, la couverture par les tests, le code dupliqué et le code inutilisé. Voir [Barrière qualité](/fr/docs/quality-gate/).
+
+**Quoi faire :** découpez la fonction en plus petites, ajoutez les tests manquants ou supprimez la copie, puis refaites le push. Si la dégradation est voulue, enregistrez-la avec `hugin-ci accept` et faites un commit du fichier qu’il écrit (voir [Accepter une dégradation](/fr/docs/quality-gate/accepting/)).
+
+**Demandez à votre assistant :** « Le push a été bloqué par la barrière qualité : `Shipping` dans `shipping.go` a une complexité de 15, la limite est 12. Découpe-la en fonctions plus petites sans changer son comportement, et garde les tests verts. »
+
+## Une erreur de workflow : le push est bloqué
+
+Si votre projet a des workflows GitHub Actions (des fichiers dans `.github/workflows`), hugin-ci les vérifie avec Actionlint avant chaque push. Sans lui, une faute de frappe dans ces fichiers n’apparaîtrait que sur GitHub, après le push.
+
+**Quoi faire :** corrigez la ligne qu’Actionlint indique. **Demandez à votre assistant :** « Le push a été bloqué par Actionlint sur `.github/workflows/…`. Corrige l’erreur de workflow qu’il signale. »
+
+## « Non exécuté » : une vérification a été sautée
+
+```
+qualité : non exécuté : couverture : aucun rapport de couverture trouvé
+```
+
+Une vérification a besoin d’un outil ou d’un fichier que votre projet n’a pas (pas d’outil de test installé, pas de rapport de couverture). Elle ne bloque **pas** le push. Elle vous dit ce qui n’a pas été vérifié. `hugin-ci doctor` liste ce qui manque, et [Outils téléchargés](/fr/docs/downloaded-tools/) explique comment l’obtenir.
+
+## Laisser passer un push malgré tout
+
+Vous pouvez sauter les vérifications une fois, volontairement :
+
+```sh
+HUGIN_CI_SKIP=1 git push
+```
+
+Le contournement est enregistré dans l’historique. Utilisez-le rarement : le problème est toujours là, et il arrivera sur GitHub. Voir [Contournement](/fr/docs/bypass/).
+
+<Aside type="danger" title="Ne laissez pas votre assistant sauter les vérifications">
+`git commit --no-verify` et `git push --no-verify` désactivent tous les hooks, sans bruit. Les assistants s’en servent parfois pour « se débloquer ». Donnez au vôtre la règle de la page [Avec un assistant IA](/fr/docs/start/ai-assistants/).
+</Aside>

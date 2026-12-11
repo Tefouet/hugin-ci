@@ -1,0 +1,119 @@
+---
+title: When a commit or push is blocked
+description: What each hugin-ci message means, what to do, and what to ask your AI assistant.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A blocked commit or push is hugin-ci doing its job: it found a problem **before** it reached GitHub. Nothing was lost. Your changes are still on your computer, exactly as they were.
+
+Every failure ends with a **Why it failed** section: the first error lines of each failed check. Read it first. To see the full output, run `hugin-ci history` to list the recent runs, then `hugin-ci logs <id>` with the run's id.
+
+<Aside type="tip" title="If an AI assistant wrote the change">
+Show your assistant the **Why it failed** section, with the request suggested in each section below. If it ran the command itself, it has already seen the output: ask it to fix the cause.
+</Aside>
+
+## "Secret detected": the commit is blocked
+
+```
+$ git commit -m "Connect the payment API"
+▶ Secrets (Gitleaks)
+config.go:4  github-pat
+const apiToken = "REDACTED"
+✗ failed: 1 secret(s) detected (100ms)
+
+✗ Secrets (Gitleaks) (100ms)
+
+Why it failed:
+  Secrets (Gitleaks) — 1 secret(s) detected
+```
+
+A file you are about to commit contains something that looks like a key, a token or a password. The line tells you **which file and which line** (`config.go`, line 4) and **what kind of secret** (`github-pat`, a GitHub token). hugin-ci hides the value itself (`REDACTED`), so it never shows up in a log.
+
+**What to do:**
+
+1. Move the secret out of the code into an environment file, usually `.env`, and read it from there.
+2. Make sure `.env` is listed in `.gitignore`, so Git never saves it.
+3. Commit again.
+
+**Ask your assistant:** "The commit was blocked because a secret was found in `config.go` line 4. Move it to `.env`, read it from the environment, and make sure `.env` is in `.gitignore`."
+
+<Aside type="caution" title="If the secret was ever pushed">
+hugin-ci checks what you are about to commit. If the same key was already pushed in an earlier commit, it is in GitHub's history: removing it from the code is not enough. **Revoke it and create a new one** in the service that issued it (Stripe, OpenAI, GitHub…).
+</Aside>
+
+**A false alarm?** If the line is not a real secret (a test value, an example), tell hugin-ci to ignore it, in one of two ways:
+
+- add the comment `gitleaks:allow` at the end of that line, for example `const apiToken = "test-value" // gitleaks:allow`;
+- or add a line `config.go:github-pat:4` (file, kind, line, as printed in the message) to a `.gitleaksignore` file at the root of the project, and commit it.
+
+## A test failed: the push is blocked
+
+```
+$ git push
+▶ Go
+=== RUN   TestTotalWithDiscount
+    total_test.go:13: TotalWithDiscount = 1801, want 1800
+--- FAIL: TestTotalWithDiscount (0.00s)
+
+Why it failed:
+  Go — --- FAIL: TestTotalWithDiscount (0.00s)
+error: failed to push some refs to 'github.com:acme/invoice.git'
+```
+
+Your project's tests ran, and one gave a different result than expected. Here, the test expected a total of 1800 and got 1801: the change broke a calculation.
+
+**What to do:** fix the code (not the test) so it gives the expected result again, then push again. Change the test only if the expected value itself was wrong.
+
+**Ask your assistant:** "The push was blocked because a test failed: `TestTotalWithDiscount` expected 1800 and got 1801. Find what in my last changes broke it and fix the code, not the test."
+
+The same applies to the other checks of a push: **lint** (code style and common mistakes), **typecheck** and **build**. Which ones run depends on your project, see [What runs when](/docs/what-runs-when/).
+
+## "Degradation": the quality gate blocks the push
+
+```
+$ git push
+▶ Quality gate
+quality: 1 degradation compared with 0d2ebe1
+  shipping.go:4  Shipping  complexity 15 > 12
+✗ failed: 1 degradation (100ms)
+
+Why it failed:
+  Quality gate — 1 degradation
+```
+
+Everything works, but the code you changed got harder to maintain. Here, the `Shipping` function has a complexity of 15, over the limit of 12: it has too many branches (`if`, loops, cases) to read and test easily.
+
+The gate measures only **what your push changes**, so old code never blocks you. It looks at complexity, test coverage, duplicated code and unused code. See [Quality gate](/docs/quality-gate/).
+
+**What to do:** split the function into smaller ones, add the missing tests, or remove the copy, then push again. If the degradation is deliberate, record it with `hugin-ci accept` and commit the file it writes (see [Accepting a degradation](/docs/quality-gate/accepting/)).
+
+**Ask your assistant:** "The push was blocked by the quality gate: `Shipping` in `shipping.go` has a complexity of 15, the limit is 12. Split it into smaller functions without changing its behaviour, and keep the tests passing."
+
+## A workflow error: the push is blocked
+
+If your project has GitHub Actions workflows (files in `.github/workflows`), hugin-ci checks them with Actionlint before each push. A typo there would otherwise only show up on GitHub, after the push.
+
+**What to do:** fix the line Actionlint points at. **Ask your assistant:** "The push was blocked by Actionlint on `.github/workflows/…`. Fix the workflow error it reports."
+
+## "Not run": a check was skipped
+
+```
+quality: not run: coverage: no coverage report found
+```
+
+A check needs a tool or a file your project doesn't have (no test tool installed, no coverage report). It does **not** block the push. It tells you what was not checked. `hugin-ci doctor` lists what is missing, and [Downloaded tools](/docs/downloaded-tools/) explains how to get it.
+
+## Letting one push through anyway
+
+You can skip the checks once, on purpose:
+
+```sh
+HUGIN_CI_SKIP=1 git push
+```
+
+The skip is recorded in the history. Use it rarely: the problem is still there, and it will reach GitHub. See [Bypass](/docs/bypass/).
+
+<Aside type="danger" title="Don't let your assistant skip the checks">
+`git commit --no-verify` and `git push --no-verify` turn off every hook, silently. Assistants sometimes use them to "unblock" themselves. Give yours the rule in [With an AI assistant](/docs/start/ai-assistants/).
+</Aside>
