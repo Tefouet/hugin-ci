@@ -108,9 +108,12 @@ func userConfigDir() string {
 // TrustPending lists the repository commands a blocked push waits for.
 func (a *App) TrustPending(root string) (services.TrustView, error) { return a.trust.Pending(root) }
 
-// ApproveCommands approves the current repository commands of root, as
-// hugin-ci trust does.
-func (a *App) ApproveCommands(root string) error { return a.trust.Approve(root) }
+// ApproveCommands approves the repository commands of root that TrustPending
+// showed (their fingerprint), as hugin-ci trust does; it refuses when they
+// changed since.
+func (a *App) ApproveCommands(root, fingerprint string) error {
+	return a.trust.Approve(root, fingerprint)
+}
 
 func (a *App) HistoryPage(result, search string, after *record.Cursor) (services.HistoryPage, error) {
 	return a.history.Page(result, search, after)

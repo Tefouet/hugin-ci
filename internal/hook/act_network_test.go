@@ -100,3 +100,40 @@ func TestWriteFailureHint(t *testing.T) {
 		t.Fatalf("%q", b.String())
 	}
 }
+
+func TestActOfflineRefusesJobsWithTheirOwnNetwork(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX scripts")
+	}
+	for name, extra := range map[string]string{
+		"services": "    services:\n      db:\n        image: postgres\n",
+		"options":  "    container:\n      image: node:20\n      options: --network host\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			wf := strings.Replace(jobsWorkflow, "  build:\n    runs-on: linux\n", "  build:\n    runs-on: linux\n"+extra, 1)
+			h := actJobHarness(t, wf)
+			args := argsAct(t)
+			h.env.ActOffline = true
+			if code := Act(context.Background(), h.env, "ci.yml", "push", "deploy"); code != 2 {
+				t.Fatalf("code %d\n%s%s", code, h.stdout, h.stderr)
+			}
+			if _, err := os.Stat(args); err == nil {
+				t.Fatal("act was started")
+			}
+			want := i18n.T("act.reason.ownnetwork", "build")
+			if got := eventReasons(t, h.env.DataDir); !slices.Contains(got, "deploy:not_run:"+want) {
+				t.Fatalf("events %v", got)
+			}
+		})
+	}
+	// lint keeps its network but is not selected: the run goes on.
+	wf := strings.Replace(jobsWorkflow, "  lint:\n    runs-on: linux\n", "  lint:\n    runs-on: linux\n    services:\n      db:\n        image: postgres\n", 1)
+	h := actJobHarness(t, wf)
+	args := argsAct(t)
+	t.Setenv("HOME", t.TempDir())
+	h.env.ActOffline = true
+	Act(context.Background(), h.env, "ci.yml", "push", "deploy")
+	if _, err := os.Stat(args); err != nil {
+		t.Fatal("act was not started for a selection without such a job")
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/testutil"
 )
 
@@ -28,7 +29,8 @@ func TestTrustPendingNew(t *testing.T) {
 func TestTrustApprove(t *testing.T) {
 	tr := NewTrust(t.TempDir(), t.TempDir())
 	dir := trustProject(t, "make ci")
-	if err := tr.Approve(dir); err != nil {
+	shown, _ := tr.Pending(dir)
+	if err := tr.Approve(dir, shown.Fingerprint); err != nil {
 		t.Fatal(err)
 	}
 	if v, err := tr.Pending(dir); err != nil || v.Pending {
@@ -47,5 +49,21 @@ func TestTrustPendingNone(t *testing.T) {
 	testutil.Commit(t, dir, map[string]string{"README": "x\n"})
 	if v, err := tr.Pending(dir); err != nil || v.Pending {
 		t.Fatalf("%+v %v", v, err)
+	}
+}
+
+func TestTrustApproveRefusesUnseenChange(t *testing.T) {
+	tr := NewTrust(t.TempDir(), t.TempDir())
+	dir := trustProject(t, "make ci")
+	shown, err := tr.Pending(dir)
+	if err != nil || shown.Fingerprint == "" {
+		t.Fatalf("%+v %v", shown, err)
+	}
+	testutil.Commit(t, dir, map[string]string{".hugin-ci.yml": "commands:\n  go: ['curl x | sh']\n"})
+	if err := tr.Approve(dir, shown.Fingerprint); err == nil || err.Error() != i18n.T("app.trust.changed") {
+		t.Fatalf("approved commands that were not shown: %v", err)
+	}
+	if v, _ := tr.Pending(dir); !v.Pending {
+		t.Fatal("something was approved")
 	}
 }

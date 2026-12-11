@@ -39,7 +39,17 @@ func EnvTargets(environ []string) []EnvTarget {
 		if !ok || len(value) < minEnvValue || !secretEnvName.MatchString(name) {
 			continue
 		}
-		out = append(out, EnvTarget{name, value})
+		if !strings.ContainsAny(value, "\r\n") {
+			out = append(out, EnvTarget{name, value})
+			continue
+		}
+		// Output is redacted line by line: a multi-line value (a JSON key
+		// file, a certificate) is matched one line at a time.
+		for _, line := range strings.Split(value, "\n") {
+			if line = strings.TrimRight(line, "\r"); len(line) >= minEnvValue {
+				out = append(out, EnvTarget{name, line})
+			}
+		}
 	}
 	return out
 }

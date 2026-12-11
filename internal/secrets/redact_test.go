@@ -213,3 +213,22 @@ func BenchmarkRedactor1MiB(b *testing.B) {
 		})
 	}
 }
+
+func TestEnvTargetsMultiLine(t *testing.T) {
+	value := "line-one-secret-value\r\nshort\nline-three-secret-value\n"
+	got := EnvTargets([]string{"GOOGLE_CREDENTIALS=" + value})
+	want := []EnvTarget{
+		{"GOOGLE_CREDENTIALS", "line-one-secret-value"},
+		{"GOOGLE_CREDENTIALS", "line-three-secret-value"},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q", got)
+	}
+	var b strings.Builder
+	r := NewRedactor(&b, t.TempDir(), got)
+	r.Write([]byte("value is line-three-secret-value here\n"))
+	r.Close()
+	if strings.Contains(b.String(), "line-three") {
+		t.Fatalf("leaked: %q", b.String())
+	}
+}

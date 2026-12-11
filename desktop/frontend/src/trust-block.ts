@@ -19,7 +19,7 @@ export async function trustBlock(detail: RunDetail, root: string): Promise<HTMLE
   const approve = button(t("app.trust.approve"), async () => {
     approve.disabled = true;
     try {
-      await App.ApproveCommands(root);
+      await App.ApproveCommands(root, view.Fingerprint);
       toast(t("app.trust.approved"), "good");
       approve.replaceWith(button(t("app.trust.rerun"), async () => {
         try {

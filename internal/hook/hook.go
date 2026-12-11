@@ -216,6 +216,25 @@ func Act(ctx context.Context, e Env, file, event, job string) int {
 		h.finish(2)
 		return 2
 	}
+	// A job with its own network (services, container options) would keep
+	// it under --network none: refuse rather than run it with network.
+	if offline {
+		var own []string
+		for _, j := range w.Jobs {
+			if j.OwnNetwork && slices.Contains(selection, j.ID) {
+				own = append(own, j.ID)
+			}
+		}
+		if len(own) > 0 {
+			msg := i18n.T("act.reason.ownnetwork", strings.Join(own, ", "))
+			fmt.Fprintln(out, msg)
+			for _, id := range selection {
+				h.event(id, record.StatusNotRun, msg)
+			}
+			h.finish(2)
+			return 2
+		}
+	}
 	reason, ok := act.Preflight(ctx, exec.LookPath, func(ctx context.Context) error {
 		if e.ActHost {
 			return nil // no container to start

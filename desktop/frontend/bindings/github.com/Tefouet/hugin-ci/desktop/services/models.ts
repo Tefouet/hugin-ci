@@ -1302,12 +1302,14 @@ export class TrendView {
 
 /**
  * TrustView is what changed since the last approval, one "<check>: <command>"
- * per line. Pending is false when everything is approved.
+ * per line. Pending is false when everything is approved. Fingerprint names
+ * the commands shown; Approve takes it back.
  */
 export class TrustView {
     "Pending": boolean;
     "Added": string[];
     "Removed": string[];
+    "Fingerprint": string;
 
     /** Creates a new TrustView instance. */
     constructor($$source: Partial<TrustView> = {}) {
@@ -1319,6 +1321,9 @@ export class TrustView {
         }
         if (!("Removed" in $$source)) {
             this["Removed"] = [];
+        }
+        if (!("Fingerprint" in $$source)) {
+            this["Fingerprint"] = "";
         }
 
         Object.assign(this, $$source);

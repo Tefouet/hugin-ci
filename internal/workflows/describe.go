@@ -24,6 +24,9 @@ type Job struct {
 	RunsOn, Needs []string
 	Uses          string
 	HostPorts     []string // host ports its services and container publish ("5432")
+	// OwnNetwork is true when the job sets its own network: services (act
+	// creates a network for them) or container options that may name one.
+	OwnNetwork    bool
 	Matrix        bool
 	MatrixKeys    []string
 	Steps         []Step
@@ -115,6 +118,15 @@ func describeJob(node *actionlint.Job) Job {
 		job.Uses = node.WorkflowCall.Uses.Value
 	}
 	containers := []*actionlint.Container{node.Container}
+	if node.Services != nil && len(node.Services.Value) > 0 {
+		job.OwnNetwork = true
+	}
+	if c := node.Container; c != nil && c.Options != nil {
+		// An expression may expand to a network option: count it.
+		if o := c.Options.Value; strings.Contains(o, "--net") || strings.Contains(o, "${{") {
+			job.OwnNetwork = true
+		}
+	}
 	if node.Services != nil {
 		ids := make([]string, 0, len(node.Services.Value))
 		for id := range node.Services.Value {

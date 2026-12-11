@@ -504,8 +504,10 @@ What the cut-off does not cover:
 - act itself still uses the network on this machine: it pulls the images
   (once, then the pinned digest is cached) and clones the actions it has not
   cached yet (`--action-offline-mode` reuses the cached ones).
-- A job with `services:` runs on a network act creates for it, so its steps
-  keep their network.
+- A job with `services:` runs on a network act creates for it, and
+  `container: options:` can name a network of its own: the cut-off cannot
+  remove either, so a run that selects such a job is refused with the job's
+  name.
 - The Docker socket is mounted in the job container, as act always does: a
   step that talks to Docker can still start a container with network.
 - `--runner host` has no container to isolate: the run is refused with the

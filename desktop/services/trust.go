@@ -2,10 +2,12 @@ package services
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Tefouet/hugin-ci/internal/checks"
 	"github.com/Tefouet/hugin-ci/internal/config"
 	"github.com/Tefouet/hugin-ci/internal/gitx"
+	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/trust"
 )
 
@@ -16,10 +18,12 @@ type Trust struct{ dataDir, configDir string }
 func NewTrust(dataDir, configDir string) *Trust { return &Trust{dataDir, configDir} }
 
 // TrustView is what changed since the last approval, one "<check>: <command>"
-// per line. Pending is false when everything is approved.
+// per line. Pending is false when everything is approved. Fingerprint names
+// the commands shown; Approve takes it back.
 type TrustView struct {
 	Pending        bool
 	Added, Removed []string
+	Fingerprint    string
 }
 
 func (t *Trust) items(root string) (gitx.Repo, []checks.TrustItem, error) {
@@ -42,17 +46,24 @@ func (t *Trust) Pending(root string) (TrustView, error) {
 	}
 	// An unreadable trust.json counts as empty: everything is pending.
 	entry, ok, _ := trust.Open(t.dataDir).Get(repo.Root)
-	if ok && entry.Fingerprint == trust.Fingerprint(items) {
-		return TrustView{}, nil
+	fp := trust.Fingerprint(items)
+	if ok && entry.Fingerprint == fp {
+		return TrustView{Fingerprint: fp}, nil
 	}
 	d := trust.Compare(entry.Items, items)
-	return TrustView{Pending: true, Added: itemLines(d.Added), Removed: itemLines(d.Removed)}, nil
+	return TrustView{Pending: true, Added: itemLines(d.Added), Removed: itemLines(d.Removed), Fingerprint: fp}, nil
 }
 
-func (t *Trust) Approve(root string) error {
+// Approve approves the current commands of root if they are still the ones
+// shown (fingerprint, from Pending); otherwise it refuses, so the user looks
+// again.
+func (t *Trust) Approve(root, fingerprint string) error {
 	repo, items, err := t.items(root)
 	if err != nil {
 		return err
+	}
+	if trust.Fingerprint(items) != fingerprint {
+		return errors.New(i18n.T("app.trust.changed"))
 	}
 	return trust.Open(t.dataDir).Approve(repo.Root, items)
 }

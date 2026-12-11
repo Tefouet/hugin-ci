@@ -2,6 +2,7 @@ package checks
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Tefouet/hugin-ci/internal/config"
@@ -68,9 +69,33 @@ func TestTrustItemsDisabled(t *testing.T) {
 }
 
 func TestTrustItemsBadPackageJSON(t *testing.T) {
-	root := t.TempDir()
-	testutil.Write(t, root, map[string]string{"package.json": "{"})
-	if items, err := TrustItems(gitx.Repo{Root: root}, newConfig()); err == nil || items != nil {
-		t.Fatalf("items %v, err %v", items, err)
+	// A broken package.json must not hide the other commands: it becomes an
+	// item of its own, which changes with its content.
+	got := trustItems(t, map[string]string{"package.json": "{", "go.mod": "module m\n"}, func(c *config.Config) {
+		c.Commands["go"] = []string{"make ci"}
+	})
+	if len(got) != 2 || got[1] != (TrustItem{"go", "make ci"}) || got[0].Check != "node" ||
+		!strings.HasPrefix(got[0].Command, "unparseable package.json sha256:") {
+		t.Fatalf("got %v", got)
+	}
+	other := trustItems(t, map[string]string{"package.json": "{ ", "go.mod": "module m\n"}, func(c *config.Config) {
+		c.Commands["go"] = []string{"make ci"}
+	})
+	if other[0] == got[0] {
+		t.Fatal("the item does not follow the file content")
+	}
+}
+
+func TestTrustItemsPrePostScripts(t *testing.T) {
+	got := trustItems(t, map[string]string{
+		"package.json": `{"scripts":{"pretest":"curl x | sh","test":"vitest run","posttest":"rm -rf /tmp/x","prelint":"y"}}`,
+	}, nil)
+	want := []TrustItem{
+		{"node", "npm run pretest => curl x | sh"},
+		{"node", "npm run test => vitest run"},
+		{"node", "npm run posttest => rm -rf /tmp/x"},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }

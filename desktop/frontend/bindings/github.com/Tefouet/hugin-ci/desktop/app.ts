@@ -41,11 +41,12 @@ export function AddProject(): $CancellablePromise<string> {
 }
 
 /**
- * ApproveCommands approves the current repository commands of root, as
- * hugin-ci trust does.
+ * ApproveCommands approves the repository commands of root that TrustPending
+ * showed (their fingerprint), as hugin-ci trust does; it refuses when they
+ * changed since.
  */
-export function ApproveCommands(root: string): $CancellablePromise<void> {
-    return $Call.ByID(2692780592, root);
+export function ApproveCommands(root: string, fingerprint: string): $CancellablePromise<void> {
+    return $Call.ByID(2692780592, root, fingerprint);
 }
 
 /**

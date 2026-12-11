@@ -1,7 +1,11 @@
 package checks
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"os"
+	"path/filepath"
 
 	"github.com/Tefouet/hugin-ci/internal/config"
 	"github.com/Tefouet/hugin-ci/internal/gitx"
@@ -13,8 +17,9 @@ type TrustItem struct{ Check, Command string }
 // TrustItems lists, for each language check PrePush would run, what the
 // repository decides it runs: the commands of .hugin-ci.yml, the package.json
 // scripts with their bodies, or a built-in marker for the other languages so
-// that a repository never approved still needs an approval. It fails when the
-// package.json the node check would read cannot be parsed.
+// that a repository never approved still needs an approval. A package.json
+// that cannot be parsed is an item of its own (its SHA-256). The error is
+// kept for future sources; today it is always nil.
 func TrustItems(r gitx.Repo, c config.Config) ([]TrustItem, error) {
 	var items []TrustItem
 	for _, l := range detected(r, c) {
@@ -30,11 +35,21 @@ func TrustItems(r gitx.Repo, c config.Config) ([]TrustItem, error) {
 		}
 		pkg, err := readPackageJSON(r.Root)
 		if err != nil {
-			return nil, err
+			// The node check fails on it, but the others still run: the
+			// file stands for itself, so any edit to it needs an approval.
+			data, _ := os.ReadFile(filepath.Join(r.Root, "package.json"))
+			sum := sha256.Sum256(data)
+			items = append(items, TrustItem{"node", "unparseable package.json sha256:" + hex.EncodeToString(sum[:])})
+			continue
 		}
 		manager := nodeManager(r.Root, pkg)
 		for _, s := range nodeScripts(pkg) {
-			items = append(items, TrustItem{"node", manager + " run " + s + " => " + scriptBody(pkg.Scripts[s])})
+			// npm and yarn run pre<s> and post<s> around <s>.
+			for _, name := range []string{"pre" + s, s, "post" + s} {
+				if body, ok := pkg.Scripts[name]; ok {
+					items = append(items, TrustItem{"node", manager + " run " + name + " => " + scriptBody(body)})
+				}
+			}
 		}
 	}
 	return items, nil

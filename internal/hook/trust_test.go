@@ -178,3 +178,28 @@ func TestPrePushNoPlanNoTrust(t *testing.T) {
 		t.Error("trust.json written")
 	}
 }
+
+func TestAskBlocksWithBrokenPackageJSON(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "marker")
+	dir := trustRepo(t, marker, "")
+	testutil.Commit(t, dir, map[string]string{"package.json": "{ not json"})
+	h := trustHarness(t, dir, "ask")
+	if code := PrePush(context.Background(), h.env); code != 1 {
+		t.Fatalf("code %d\n%s%s", code, h.stdout, h.stderr)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("an unapproved command ran")
+	}
+}
+
+func TestTrustListShortFingerprint(t *testing.T) {
+	data := t.TempDir()
+	if err := os.WriteFile(filepath.Join(data, "trust.json"), []byte(`{"version":1,"projects":[{"root":"/repo","fingerprint":"ab","items":[]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, t.TempDir())
+	h.env.DataDir = data
+	if code := Trust(context.Background(), h.env, true, ""); code != 0 || !strings.Contains(h.stdout.String(), "ab  /repo") {
+		t.Fatalf("code %d\n%s%s", code, h.stdout, h.stderr)
+	}
+}

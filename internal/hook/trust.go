@@ -97,7 +97,11 @@ func Trust(ctx context.Context, e Env, list bool, forget string) int {
 			fmt.Fprintln(e.Stdout, i18n.T("trust.list.empty"))
 		}
 		for _, en := range entries {
-			fmt.Fprintf(e.Stdout, "%s  %s  %s\n", en.ApprovedAt.Local().Format("2006-01-02 15:04"), en.Fingerprint[:12], en.Root)
+			fp := en.Fingerprint
+			if len(fp) > 12 { // a hand-edited file may hold less
+				fp = fp[:12]
+			}
+			fmt.Fprintf(e.Stdout, "%s  %s  %s\n", en.ApprovedAt.Local().Format("2006-01-02 15:04"), fp, en.Root)
 		}
 		return 0
 	case forget != "":

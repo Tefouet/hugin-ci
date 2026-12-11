@@ -110,6 +110,12 @@ export class Job {
      * host ports its services and container publish ("5432")
      */
     "HostPorts": string[];
+
+    /**
+     * OwnNetwork is true when the job sets its own network: services (act
+     * creates a network for them) or container options that may name one.
+     */
+    "OwnNetwork": boolean;
     "Matrix": boolean;
     "MatrixKeys": string[];
     "Steps": Step[];
@@ -135,6 +141,9 @@ export class Job {
         }
         if (!("HostPorts" in $$source)) {
             this["HostPorts"] = [];
+        }
+        if (!("OwnNetwork" in $$source)) {
+            this["OwnNetwork"] = false;
         }
         if (!("Matrix" in $$source)) {
             this["Matrix"] = false;
@@ -162,8 +171,8 @@ export class Job {
         const $$createField1_0 = $$createType0;
         const $$createField1_1 = $$createType0;
         const $$createField3_0 = $$createType0;
-        const $$createField5_0 = $$createType0;
-        const $$createField6_0 = $$createType4;
+        const $$createField6_0 = $$createType0;
+        const $$createField7_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("RunsOn" in $$parsedSource) {
             $$parsedSource["RunsOn"] = $$createField1_0($$parsedSource["RunsOn"]);
@@ -175,10 +184,10 @@ export class Job {
             $$parsedSource["HostPorts"] = $$createField3_0($$parsedSource["HostPorts"]);
         }
         if ("MatrixKeys" in $$parsedSource) {
-            $$parsedSource["MatrixKeys"] = $$createField5_0($$parsedSource["MatrixKeys"]);
+            $$parsedSource["MatrixKeys"] = $$createField6_0($$parsedSource["MatrixKeys"]);
         }
         if ("Steps" in $$parsedSource) {
-            $$parsedSource["Steps"] = $$createField6_0($$parsedSource["Steps"]);
+            $$parsedSource["Steps"] = $$createField7_0($$parsedSource["Steps"]);
         }
         return new Job($$parsedSource as Partial<Job>);
     }

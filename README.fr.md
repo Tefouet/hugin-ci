@@ -536,8 +536,10 @@ Ce que la coupure ne couvre pas :
 - act lui-même utilise encore le réseau sur cette machine : il télécharge les
   images (une fois, puis le digest épinglé est en cache) et clone les actions
   qu'il n'a pas encore en cache (`--action-offline-mode` réutilise les autres).
-- Un job avec `services:` tourne sur un réseau qu'act crée pour lui : ses
-  étapes gardent leur réseau.
+- Un job avec `services:` tourne sur un réseau qu'act crée pour lui, et
+  `container: options:` peut nommer son propre réseau : la coupure ne peut
+  retirer ni l'un ni l'autre, donc une exécution qui sélectionne un tel job est
+  refusée, avec son nom.
 - Le socket Docker est monté dans le conteneur du job, comme act le fait
   toujours : une étape qui parle à Docker peut encore lancer un conteneur avec
   réseau.
