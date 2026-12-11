@@ -505,7 +505,7 @@ Run `hugin-ci` with no arguments in a terminal (or `hugin-ci ui`) to open a keyb
 - **History**: the latest runs; `/` filters by project or branch, `f` shows all, failed or passed runs, Enter opens a run and its failure summary, `l` its log.
 - **Live**: the `hugin-ci watch` screen.
 
-Keys: `←`/`→`, `Tab` or `1`–`5` change tab, `?` shows the keys, `q` quits (it asks before stopping a run). The raven shows the state: it blinks when idle, bobs while a run goes, hops when it passed and lowers its head when it failed. `a` or `HUGIN_CI_NO_ANIM=1` stops the animation; `NO_COLOR` removes the colours. Outside a terminal or when `CI` is set, `hugin-ci` prints the help, as before.
+Keys: `←`/`→`, `Tab` or `1`–`5` change tab, `?` shows the keys, `q` quits (it asks before stopping a run). The raven shows the state: it blinks when idle, stands up on the beat while a run goes and hops when it passed; when a run fails it turns red and the middle step of its pipeline goes out. The small raven at the top of the other tabs only changes colour and blinks. `a` or `HUGIN_CI_NO_ANIM=1` stops the animation; `NO_COLOR` removes the colours. Outside a terminal or when `CI` is set, `hugin-ci` prints the help, as before.
 
 ## Desktop app
 

@@ -9,29 +9,23 @@ import (
 type Size int
 
 const (
-	Large Size = iota // the home screen
-	Small             // the header of the other tabs
+	Large Size = iota // the home screen: the raven on its pipeline, half blocks
+	Small             // the header of the other tabs: the raven alone, quadrants
 )
 
-func cellWidth(size Size) int {
-	if size == Small {
-		return 10
-	}
-	return 28
-}
-
-// mask holds the pixels of each part at one size; two pixels per cell
-// vertically, so pixels are square.
+// mask holds the pixels of each part at one size. Large uses half blocks
+// (one pixel wide, two per cell vertically); Small uses quadrant blocks (two
+// by two per cell) so the beak and the eye survive at ten-odd columns. Cells
+// are about twice as tall as wide, so pixels keep the logo's proportions.
 type mask struct {
-	w, h    int // pixels
-	scale   float64
-	body    [][]bool // outline without the eye, head excluded
-	head    [][]bool // head pixels (the eye is a hole)
+	cols    int      // cells
+	perCell int      // pixels per cell horizontally: 1 (half blocks) or 2 (quadrants)
+	rise    int      // pixels the raven rises when it moves: a whole cell row, or 0
+	w, h    int      // pixels
+	body    [][]bool // the raven's outline without the eye
 	eye     [][]bool // pixels the blink fills
 	legs    [][]bool
 	bars    [3][][]bool
-	headTop int // first row of the head
-	headBot int // last row of the head
 }
 
 var (
@@ -59,28 +53,40 @@ func grid(w, h int) [][]bool {
 }
 
 func build(size Size) *mask {
-	w := cellWidth(size)
-	scale := (maxX - minX) / float64(w)
-	h := int(math.Ceil((maxY - minY) / scale))
-	if h%2 == 1 {
-		h++
+	// Large keeps a free cell row on top so the raven can rise into it. It
+	// moves by whole cells: a one-pixel move would pair the pixels of each
+	// cell differently and change the drawing. Small has no room and stays
+	// still; its colour and blink still follow the run.
+	m := &mask{cols: 28, perCell: 1, rise: 2}
+	bottom, pipeline := maxY, true
+	if size == Small {
+		// The brand's rule below 32 px: the raven alone, without its pipeline.
+		m.cols, m.perCell, m.rise, bottom, pipeline = 12, 2, 0, bodyMaxY, false
 	}
-	m := &mask{w: w, h: h, scale: scale, body: grid(w, h), head: grid(w, h), eye: grid(w, h), legs: grid(w, h), headTop: h, headBot: -1}
+	m.w = m.cols * m.perCell
+	sx := (maxX - minX) / float64(m.w)
+	sy := sx * float64(m.perCell) // a pixel is half a cell high
+	top := minY - float64(m.rise)*sy
+	m.h = int(math.Round((bottom - top) / sy))
+	if m.h%2 == 1 {
+		m.h++
+	}
+	m.body, m.eye, m.legs = grid(m.w, m.h), grid(m.w, m.h), grid(m.w, m.h)
 	for i := range m.bars {
-		m.bars[i] = grid(w, h)
+		m.bars[i] = grid(m.w, m.h)
 	}
-	for y := range h {
-		for x := range w {
-			p := m.center(x, y)
+	for y := range m.h {
+		for x := range m.w {
+			p := point{minX + (float64(x)+0.5)*sx, top + (float64(y)+0.5)*sy}
 			if body.inside(p) {
 				if inRect(eyeRect, p) {
 					m.eye[y][x] = true
-				} else if p.y < headBelow && p.x > headRight {
-					m.head[y][x] = true
-					m.headTop, m.headBot = min(m.headTop, y), max(m.headBot, y)
 				} else {
 					m.body[y][x] = true
 				}
+			}
+			if !pipeline {
+				continue
 			}
 			for _, r := range legRects {
 				if inRect(r, p) {
@@ -97,12 +103,8 @@ func build(size Size) *mask {
 	return m
 }
 
-func (m *mask) center(x, y int) point {
-	return point{minX + (float64(x)+0.5)*m.scale, minY + (float64(y)+0.5)*m.scale}
-}
-
 // Dims returns the size of a frame, in terminal cells.
 func Dims(size Size) (width, height int) {
 	m := maskFor(size)
-	return m.w, m.h / 2
+	return m.cols, m.h / 2
 }

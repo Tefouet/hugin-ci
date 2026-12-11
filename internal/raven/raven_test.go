@@ -155,7 +155,7 @@ func eyeCell(size Size) (x, y int) {
 	for py := range m.h {
 		for px := range m.w {
 			if m.eye[py][px] {
-				return px, py / 2
+				return px / m.perCell, py / 2
 			}
 		}
 	}
@@ -168,9 +168,58 @@ func barCell(size Size, i int) (x, y int) {
 	for py := m.h - 1; py >= 0; py-- {
 		for px := range m.w {
 			if m.bars[i][py][px] && !m.legs[py][px] && !m.legs[py^1][px] {
-				return px, py / 2
+				return px / m.perCell, py / 2
 			}
 		}
 	}
 	panic("no bar pixel")
+}
+
+// The small raven follows the brand rule for small sizes: the raven alone,
+// with its eye, and no empty line.
+func TestSmallIsTheRavenAlone(t *testing.T) {
+	lines := Frame(Idle, 0, Small, false)
+	for i, l := range lines {
+		if strings.TrimSpace(l) == "" {
+			t.Fatalf("small raven line %d is empty:\n%s", i, strings.Join(lines, "\n"))
+		}
+	}
+	x, y := eyeCell(Small)
+	if cellAt(lines, x, y) == '█' {
+		t.Fatalf("small raven has no eye at (%d,%d):\n%s", x, y, strings.Join(lines, "\n"))
+	}
+	m := maskFor(Small)
+	for py := range m.h {
+		for px := range m.w {
+			if m.legs[py][px] || m.bars[0][py][px] || m.bars[1][py][px] || m.bars[2][py][px] {
+				t.Fatal("small raven draws the pipeline")
+			}
+		}
+	}
+}
+
+// Moving never splits the raven: in every frame its body is the still body,
+// shifted as one piece.
+func TestMotionKeepsTheShape(t *testing.T) {
+	for _, size := range []Size{Large, Small} {
+		m := maskFor(size)
+		for st := range states {
+			for at := time.Duration(0); at < 10*time.Second; at += 50 * time.Millisecond {
+				p := poseAt(st, at)
+				lift := m.lift(p)
+				if lift%2 == 1 {
+					t.Fatalf("%s size %d at %v: rises %d pixels, not whole cells", states[st], size, at, lift)
+				}
+				got := bodyLayer(m, p)
+				for y := range m.h {
+					for x := range m.w {
+						want := y+lift < m.h && m.body[y+lift][x]
+						if got[y][x] != want {
+							t.Fatalf("%s size %d at %v: body pixel (%d,%d) = %v, want the still body lifted by %d", states[st], size, at, x, y, got[y][x], lift)
+						}
+					}
+				}
+			}
+		}
+	}
 }

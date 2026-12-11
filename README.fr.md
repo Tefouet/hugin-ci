@@ -536,7 +536,7 @@ Lancez `hugin-ci` sans argument dans un terminal (ou `hugin-ci ui`) pour ouvrir 
 - **Historique** : les derniers runs ; `/` filtre par projet ou branche, `f` montre tous les runs, les échecs ou les réussis, Entrée ouvre un run et son résumé d’échec, `l` son journal.
 - **En direct** : l’écran de `hugin-ci watch`.
 
-Touches : `←`/`→`, `Tab` ou `1`–`5` changent d’onglet, `?` affiche les touches, `q` quitte (en demandant avant d’arrêter un run). Le corbeau montre l’état : il cligne de l’œil au repos, bat la mesure pendant un run, saute quand c’est passé et baisse la tête en cas d’échec. `a` ou `HUGIN_CI_NO_ANIM=1` coupe l’animation ; `NO_COLOR` retire les couleurs. Hors d’un terminal, ou si `CI` est défini, `hugin-ci` affiche l’aide comme avant.
+Touches : `←`/`→`, `Tab` ou `1`–`5` changent d’onglet, `?` affiche les touches, `q` quitte (en demandant avant d’arrêter un run). Le corbeau montre l’état : il cligne de l’œil au repos, se dresse en mesure pendant un run et saute quand c’est passé ; en cas d’échec il devient rouge et l’étape du milieu de son pipeline s’éteint. Le petit corbeau en haut des autres onglets change seulement de couleur et cligne de l’œil. `a` ou `HUGIN_CI_NO_ANIM=1` coupe l’animation ; `NO_COLOR` retire les couleurs. Hors d’un terminal, ou si `CI` est défini, `hugin-ci` affiche l’aide comme avant.
 
 ## Application de bureau
 

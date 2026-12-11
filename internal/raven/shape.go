@@ -15,12 +15,9 @@ const (
 	minY, maxY = 40.0, 216.0
 )
 
-// headBelow and headRight bound the head: body pixels above headBelow and
-// right of headRight move with the head.
-const (
-	headBelow = 84.0
-	headRight = 128.0
-)
+// bodyMaxY is the lowest point of the raven alone (the tail), without its
+// legs and pipeline.
+const bodyMaxY = 192.0
 
 var eyeRect = [4]float64{160, 60, 172, 72} // x0, y0, x1, y1
 
