@@ -1,0 +1,7 @@
+/* The Go fonts by Bigelow & Holmes, BSD licence (see assets/fonts/LICENSE-gofont).
+   Go Mono Bold is the typeface of the logo. */
+@font-face { font-family: 'Go'; src: url('../assets/fonts/Go-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Go'; src: url('../assets/fonts/Go-Italic.ttf') format('truetype'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Go'; src: url('../assets/fonts/Go-Bold.ttf') format('truetype'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Go Mono'; src: url('../assets/fonts/Go-Mono.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Go Mono'; src: url('../assets/fonts/Go-Mono-Bold.ttf') format('truetype'); font-weight: 700; font-style: normal; font-display: swap; }

@@ -1,0 +1,27 @@
+/* Brand colours from docs/brand/README.md, plus the states the app uses. */
+:root {
+  --c-green: #14805e;
+  --c-mint: #6fd0a6;
+  --c-raven: #0c1d15;
+  --c-ink: #17201d;
+  --c-paper: #e9eeea;
+  --c-paper-dim: #a9b8ae;
+  --c-night: #08130e;
+  --c-line: #26362e;
+  --c-fail: #f07a6a;
+  --c-warn: #e3c071;
+
+  --font-sans: 'Go', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Go Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --step--1: 0.875rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.3rem;
+  --step-2: 1.7rem;
+  --step-3: 2.3rem;
+  --step-4: clamp(2.4rem, 1.6rem + 3.6vw, 4.4rem);
+
+  --measure: 64ch;
+  --radius-s: 4px;
+  --radius-m: 8px;
+}
