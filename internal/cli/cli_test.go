@@ -487,6 +487,9 @@ func TestScanIDFileWrittenAfterInsert(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// On Windows the file's ID is read from its path on the first SameFile
+	// call, not by Stat: read it now, before the scan replaces the file.
+	os.SameFile(old, old)
 	help := runCLI(t, "", "scan", "--help")
 	if help.code != 0 || strings.Contains(help.stdout, "--id-file") {
 		t.Fatal(help)
