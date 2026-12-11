@@ -264,13 +264,43 @@ func TestInstallSh_ChecksumMismatch(t *testing.T) {
 }
 
 func TestInstallSh_NoRelease(t *testing.T) {
-	r := run(t, files(t, fakeRelease(t, true)), sh(t))
+	src := files(t, fakeRelease(t, true))
+	// With no release, GitHub's latest page lands on the release list, not on a tag.
+	list := filepath.Join(t.TempDir(), "releases")
+	if err := os.WriteFile(list, []byte("no releases"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := run(t, src, sh(t), "HUGIN_CI_LATEST_URL=file://"+filepath.ToSlash(list))
 	assertRefused(t, r, "no release")
+}
+
+func TestInstallSh_LatestUnreachable(t *testing.T) {
+	src := files(t, fakeRelease(t, true)) // its latest URL names a file that does not exist
+	r := run(t, src, sh(t))
+	assertRefused(t, r, "could not reach")
+	if strings.Contains(strings.ToLower(r.out), "no release") {
+		t.Errorf("an unreachable lookup is reported as no release:\n%s", r.out)
+	}
+}
+
+func TestInstallSh_NoCurl(t *testing.T) {
+	cmd := sh(t)
+	bin := t.TempDir()
+	for _, tool := range []string{"sh", "uname", "tar", "gzip", "mkdir", "chmod", "mv", "rm", "shasum", "sha256sum", "awk", "mktemp", "cat"} {
+		if p, err := exec.LookPath(tool); err == nil {
+			if err := os.Symlink(p, filepath.Join(bin, tool)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	r := run(t, files(t, fakeRelease(t, true)), cmd, "HUGIN_CI_VERSION="+version, "PATH="+bin)
+	assertRefused(t, r, "curl is needed")
 }
 
 func TestInstallSh_ShasumOnly(t *testing.T) {
 	cmd := sh(t)
-	tools := []string{"sh", "uname", "tar", "mkdir", "chmod", "mv", "rm", "curl", "shasum", "grep", "sed", "awk", "cat", "mktemp", "tr", "perl"}
+	// gzip: GNU tar runs it for -z; bsdtar does not need it.
+	tools := []string{"sh", "uname", "tar", "gzip", "mkdir", "chmod", "mv", "rm", "curl", "shasum", "grep", "sed", "awk", "cat", "mktemp", "tr", "perl"}
 	bin := t.TempDir()
 	for _, tool := range tools {
 		p, err := exec.LookPath(tool)
@@ -283,6 +313,9 @@ func TestInstallSh_ShasumOnly(t *testing.T) {
 		if err := os.Symlink(p, filepath.Join(bin, tool)); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err := os.Stat(filepath.Join(bin, "sha256sum")); err == nil {
+		t.Fatal("sha256sum must not be on the test PATH")
 	}
 	r := run(t, files(t, fakeRelease(t, true)), cmd, "HUGIN_CI_VERSION="+version, "PATH="+bin)
 	assertInstalled(t, r)
@@ -304,6 +337,29 @@ func TestInstallPs1_InstallsBinary(t *testing.T) {
 func TestInstallPs1_ChecksumMismatch(t *testing.T) {
 	r := run(t, serve(t, fakeRelease(t, false)), pwsh(t), "HUGIN_CI_VERSION="+version)
 	assertRefused(t, r, "checksum")
+}
+
+func TestInstallPs1_LatestUnreachable(t *testing.T) {
+	src := serve(t, fakeRelease(t, true))
+	src.latest = "http://127.0.0.1:1/latest" // nothing listens on port 1
+	r := run(t, src, pwsh(t))
+	assertRefused(t, r, "could not reach")
+}
+
+// Run the way users run it, `irm … | iex`: the script must not leave its
+// settings behind in the caller's session.
+func TestInstallPs1_LeavesSessionAlone(t *testing.T) {
+	src := serve(t, fakeRelease(t, true))
+	cmd := pwsh(t)
+	script := cmd.Args[len(cmd.Args)-1]
+	cmd.Args = append(cmd.Args[:len(cmd.Args)-2], "-Command",
+		"Invoke-Expression (Get-Content -Raw '"+script+"'); "+
+			"Write-Output \"EAP=$ErrorActionPreference PP=$ProgressPreference FN=$([bool](Get-Command Stop-Install -ErrorAction SilentlyContinue))\"")
+	r := run(t, src, cmd, "HUGIN_CI_VERSION="+version)
+	assertInstalled(t, r)
+	if !strings.Contains(r.out, "EAP=Continue PP=Continue FN=False") {
+		t.Errorf("the session was changed by the script:\n%s", r.out)
+	}
 }
 
 func TestInstallPs1_NoRelease(t *testing.T) {

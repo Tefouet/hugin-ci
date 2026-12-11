@@ -25,6 +25,8 @@ fail() {
 	exit 1
 }
 
+command -v curl >/dev/null 2>&1 || fail "curl is needed to download hugin-ci."
+
 case "$(uname -s)" in
 Darwin) os=darwin ;;
 Linux) os=linux ;;
@@ -47,11 +49,14 @@ fi
 
 version="${HUGIN_CI_VERSION:-}"
 if [ -z "$version" ]; then
-	# The latest-release page redirects to .../tag/vX.Y.Z when a release exists.
-	final=$(curl -fsSL -o /dev/null -w '%{url_effective}' "$latest_url" 2>/dev/null || true)
-	case "$final" in
-	*/tag/v*) version="${final##*/tag/v}" ;;
-	*) fail "no release published yet. See $repo" ;;
+	# The latest-release page redirects to .../tag/vX.Y.Z when a release
+	# exists, and elsewhere (or to a 404, curl exit 22) when there is none.
+	status=0
+	final=$(curl -fsSL -o /dev/null -w '%{url_effective}' "$latest_url" 2>/dev/null) || status=$?
+	case "$status:$final" in
+	0:*/tag/v*) version="${final##*/tag/v}" ;;
+	0:* | 22:*) fail "no release published yet. See $repo" ;;
+	*) fail "could not reach $latest_url (curl exit $status). Check your network or proxy, or set HUGIN_CI_VERSION." ;;
 	esac
 fi
 version="${version#v}"
