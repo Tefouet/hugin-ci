@@ -42,6 +42,7 @@ export default defineConfig({
           items: [
             { label: 'Install', translations: { fr: 'Installation' }, link: '/docs/install/' },
             { label: 'What runs when', translations: { fr: 'Ce qui s’exécute, et quand' }, link: '/docs/what-runs-when/' },
+            { label: 'hugin-ci and your remote CI', translations: { fr: 'hugin-ci et votre CI distante' }, link: '/docs/remote-ci/' },
             { label: 'Uninstall', translations: { fr: 'Désinstallation' }, link: '/docs/uninstall/' },
             { label: 'Migrating from outils-ci', translations: { fr: 'Migration depuis outils-ci' }, link: '/docs/migrating-from-outils-ci/' },
           ],

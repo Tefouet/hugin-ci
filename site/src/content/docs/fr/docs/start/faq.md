@@ -41,7 +41,7 @@ Oui. Ajoutez un fichier `.hugin-ci.yml` à la racine du projet et listez les vé
 
 ## Est-ce qu’il remplace GitHub Actions ?
 
-Non. Il lance le même genre de vérifications plus tôt, sur votre ordinateur, pour que les problèmes soient repérés avant d’arriver sur GitHub. Gardez votre CI distante : elle vérifie ce qui a vraiment été poussé, sur une machine propre.
+Non. Il lance le même genre de vérifications plus tôt, sur votre ordinateur, pour que les problèmes soient repérés avant d’arriver sur GitHub. Gardez votre CI distante : elle vérifie ce qui a vraiment été poussé, sur une machine propre. Voir [hugin-ci et votre CI distante](/fr/docs/remote-ci/).
 
 ## J’utilise déjà Husky, Lefthook ou pre-commit. Est-ce un problème ?
 

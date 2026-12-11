@@ -41,7 +41,7 @@ Yes. Add a `.hugin-ci.yml` file at the root of the project and list the checks t
 
 ## Does it replace GitHub Actions?
 
-No. It runs the same kind of checks earlier, on your computer, so problems are caught before they reach GitHub. Keep your remote CI: it checks what was actually pushed, on a clean machine.
+No. It runs the same kind of checks earlier, on your computer, so problems are caught before they reach GitHub. Keep your remote CI: it checks what was actually pushed, on a clean machine. See [hugin-ci and your remote CI](/docs/remote-ci/).
 
 ## I already use Husky, Lefthook or pre-commit. Is that a problem?
 
