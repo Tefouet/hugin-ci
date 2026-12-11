@@ -8,6 +8,7 @@ import { SelectedRun } from "./selected-run";
 import { historyRowState } from "./history-row";
 import { locateLine, projectRoot } from "./failure";
 import { failureBlock } from "./failure-block";
+import { trustBlock } from "./trust-block";
 import { logWriter } from "./log";
 import { stepsPanel } from "./run-steps";
 import { button, clock, duration, el, empty, errorText, iconButton, notice, pageHead, segmented, toast } from "./ui";
@@ -216,10 +217,13 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
       selection?.removeAllRanges();
       selection?.addRange(range);
     };
-    const showFailure = async (row: RunRow) => {
+    const showFailure = async (detail: RunDetail) => {
+      const row = detail.Row;
       const [summary, projects] = await Promise.all([App.Failure(id), App.Projects().catch(() => [])]);
       if (selectedID !== id) return;
       const root = projectRoot(projects, row.Project);
+      const approval = root ? await trustBlock(detail, root) : undefined;
+      if (selectedID !== id) return;
       const block = failureBlock(summary, {
         root,
         onLine: (unit, line) => {
@@ -227,7 +231,7 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
           showLogLine(line.LogLine);
         },
       });
-      failureSlot.replaceChildren(...(block ? [block] : []));
+      failureSlot.replaceChildren(...[approval, block].filter(node => node !== undefined));
     };
     pane.replaceChildren(header, failureSlot, stepsSlot, logToggle, logBlock, detailError);
     selected = new SelectedRun({
@@ -243,7 +247,7 @@ export function historyView(panel: HTMLElement, snapshot?: LiveState, openID?: s
         // Once per selection, as soon as the run is known to have failed.
         if (detail.Row.State === "failed" && !failureAsked) {
           failureAsked = true;
-          void showFailure(detail.Row).catch(error => {
+          void showFailure(detail).catch(error => {
             if (selectedID === id) detailError.textContent = errorText(error);
           });
         }

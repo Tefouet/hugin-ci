@@ -28,5 +28,6 @@ export {
     StepsView,
     ToolView,
     TrendView,
+    TrustView,
     WorkflowsView
 } from "./models.js";

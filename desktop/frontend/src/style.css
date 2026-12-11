@@ -491,3 +491,4 @@ button.run-head:focus-visible { outline-offset: -2px; }
   .run-steps { grid-template-columns: minmax(0, 1fr); }
   .run-jobs { position: static; grid-auto-flow: row; }
 }
+.trust-block .trust-line { padding: 3px 6px; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

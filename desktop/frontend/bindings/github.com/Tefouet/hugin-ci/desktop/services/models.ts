@@ -1292,6 +1292,47 @@ export class TrendView {
     }
 }
 
+/**
+ * TrustView is what changed since the last approval, one "<check>: <command>"
+ * per line. Pending is false when everything is approved.
+ */
+export class TrustView {
+    "Pending": boolean;
+    "Added": string[];
+    "Removed": string[];
+
+    /** Creates a new TrustView instance. */
+    constructor($$source: Partial<TrustView> = {}) {
+        if (!("Pending" in $$source)) {
+            this["Pending"] = false;
+        }
+        if (!("Added" in $$source)) {
+            this["Added"] = [];
+        }
+        if (!("Removed" in $$source)) {
+            this["Removed"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TrustView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TrustView {
+        const $$createField1_0 = $$createType0;
+        const $$createField1_1 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("Added" in $$parsedSource) {
+            $$parsedSource["Added"] = $$createField1_0($$parsedSource["Added"]);
+        }
+        if ("Removed" in $$parsedSource) {
+            $$parsedSource["Removed"] = $$createField1_1($$parsedSource["Removed"]);
+        }
+        return new TrustView($$parsedSource as Partial<TrustView>);
+    }
+}
+
 export class WorkflowsView {
     "Files": FileView[];
 

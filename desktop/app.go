@@ -19,6 +19,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/failsum"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/notify"
+	"github.com/Tefouet/hugin-ci/internal/paths"
 	"github.com/Tefouet/hugin-ci/internal/record"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -37,6 +38,7 @@ type App struct {
 	workflows      services.Workflows
 	quality        *services.Quality
 	security       *services.Security
+	trust          *services.Trust
 	projects       *services.Projects
 	launcher       *services.Launcher
 	env            []string // the children's environment, with the login PATH
@@ -57,6 +59,7 @@ func newApp(dataDir string) *App {
 		history:        services.NewHistory(dataDir, record.PIDAlive),
 		quality:        services.NewQuality(dataDir),
 		security:       services.NewSecurity(dataDir),
+		trust:          services.NewTrust(dataDir, userConfigDir()),
 		projects:       services.NewProjects(dataDir),
 		projectChanges: make(chan struct{}, 1),
 	}
@@ -91,6 +94,23 @@ func (a *App) cliPath() string {
 }
 
 func (a *App) Live() services.LiveState { return a.live.Current() }
+
+// userConfigDir is the OS user config dir the CLI reads config.yml from, ""
+// when unknown.
+func userConfigDir() string {
+	dir, err := paths.ConfigDir()
+	if err != nil {
+		return ""
+	}
+	return dir
+}
+
+// TrustPending lists the repository commands a blocked push waits for.
+func (a *App) TrustPending(root string) (services.TrustView, error) { return a.trust.Pending(root) }
+
+// ApproveCommands approves the current repository commands of root, as
+// hugin-ci trust does.
+func (a *App) ApproveCommands(root string) error { return a.trust.Approve(root) }
 
 func (a *App) HistoryPage(result, search string, after *record.Cursor) (services.HistoryPage, error) {
 	return a.history.Page(result, search, after)
