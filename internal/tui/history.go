@@ -148,14 +148,14 @@ func (m *Model) histKey(k string) (tea.Cmd, bool) {
 	case "up", "k":
 		h.cursor = max(0, h.cursor-1)
 	case "down", "j":
-		h.cursor = min(len(h.runs)-1, h.cursor+1)
+		h.cursor = max(0, min(len(h.runs)-1, h.cursor+1))
 	case "/":
 		h.editing, h.input = true, h.search
 	case "f":
 		h.result = (h.result + 1) % len(resultCycle)
 		return m.loadHistory(), true
 	case "enter":
-		if h.cursor < len(h.runs) {
+		if h.cursor >= 0 && h.cursor < len(h.runs) {
 			return m.loadDetail(h.runs[h.cursor]), true
 		}
 	default:
@@ -228,7 +228,9 @@ func (m *Model) histBody() []string {
 		return append(lines, i18n.T("ui.history.nomatch"))
 	}
 	now := m.o.Now()
-	for i, r := range h.runs {
+	start, end := window(len(h.runs), h.cursor, m.bodyRows()-len(lines))
+	for i := start; i < end; i++ {
+		r := h.runs[i]
 		mark := "  "
 		if i == h.cursor {
 			mark = "> "
@@ -256,4 +258,17 @@ func (m *Model) detailLines(d *histDetailMsg) []string {
 		lines = append(lines, "", m.notice)
 	}
 	return lines
+}
+
+// typing is true while the History filter takes letters.
+func (m *Model) typing() bool { return m.tab == TabHistory && m.hist.editing }
+
+// window is the slice [start, end) of n rows that fits rows lines and keeps
+// cursor visible.
+func window(n, cursor, rows int) (start, end int) {
+	if rows <= 0 || n <= rows {
+		return 0, n
+	}
+	start = min(max(0, cursor-rows/2), n-rows)
+	return start, start + rows
 }

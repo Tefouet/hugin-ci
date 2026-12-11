@@ -86,6 +86,7 @@ func (m *Model) start(label string, args []string) tea.Cmd {
 	}
 	if err != nil {
 		r.out = []string{i18n.T("ui.run.starterr", err)}
+		r.removeIDFile()
 		return nil
 	}
 	r.running = true
@@ -122,8 +123,11 @@ func (m *Model) updateRun(msg tea.Msg) (cmd tea.Cmd, ok bool) {
 		if msg.gen != r.gen {
 			return nil, true
 		}
-		r.running, r.stopping, r.confirming, r.code = false, false, false, msg.code
-		if r.quitAfter {
+		// A question still open was never answered: the run ended on its own.
+		quit := r.quitAfter && !r.confirming
+		r.running, r.stopping, r.confirming, r.quitAfter, r.code = false, false, false, false, msg.code
+		if quit {
+			r.removeIDFile()
 			return tea.Quit, true
 		}
 		return m.loadRun(true), true
@@ -138,8 +142,8 @@ func (m *Model) updateRun(msg tea.Msg) (cmd tea.Cmd, ok bool) {
 		}
 		return nil, true
 	case runDataMsg:
-		if msg.gen != r.gen {
-			return nil, true
+		if msg.gen != r.gen || (r.done && !msg.final) {
+			return nil, true // a late progress read must not undo the final one
 		}
 		if msg.id != "" {
 			r.id, r.info, r.events = msg.id, msg.info, msg.events
@@ -173,11 +177,14 @@ func (m *Model) runKey(k string) (cmd tea.Cmd, handled bool) {
 		}
 		return nil, true
 	}
+	if m.typing() && k != "ctrl+c" {
+		return nil, false
+	}
 	if r.running && !r.stopping && (k == "q" || k == "ctrl+c") {
 		r.confirming, r.quitAfter = true, k == "q"
 		return nil, true
 	}
-	if r.stopping && k == "q" {
+	if r.stopping && (k == "q" || k == "ctrl+c") {
 		r.quitAfter = true
 		return nil, true
 	}
@@ -196,6 +203,9 @@ func (m *Model) loadRun(final bool) tea.Cmd {
 				id = strings.TrimSpace(string(b))
 			}
 		}
+		if final && r.idFile != "" {
+			defer os.Remove(r.idFile)
+		}
 		if id == "" {
 			return msg
 		}
@@ -207,9 +217,6 @@ func (m *Model) loadRun(final bool) tea.Cmd {
 		msg.events, _ = h.Events(id)
 		if final {
 			msg.summary = loadSummary(h, info, root)
-		}
-		if final && r.idFile != "" {
-			os.Remove(r.idFile)
 		}
 		return msg
 	}
@@ -301,9 +308,6 @@ func checkLines(events []record.Event) []string {
 func (m *Model) runLines(outputRows int) []string {
 	r := m.run
 	var lines []string
-	if r.confirming {
-		lines = append(lines, i18n.T("ui.run.confirmstop"), "")
-	}
 	lines = append(lines, checkLines(r.events)...)
 	if len(r.out) > 0 {
 		if len(lines) > 0 {
@@ -331,4 +335,12 @@ func (m *Model) status() string {
 	}
 	d := m.o.Now().Sub(r.started)
 	return fmt.Sprintf("● %s", i18n.T("ui.run.status", r.label, int(d.Minutes()), int(d.Seconds())%60))
+}
+
+// removeIDFile deletes the run's temporary id file, once.
+func (r *runModel) removeIDFile() {
+	if r.idFile != "" {
+		_ = os.Remove(r.idFile)
+		r.idFile = ""
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"time"
 )
 
 // execLauncher starts hugin-ci itself (or exe, in tests).
@@ -33,6 +34,8 @@ func (l execLauncher) Start(_ context.Context, dir string, args []string) (Proc,
 	pr, pw := io.Pipe()
 	cmd := exec.Command(exe, args...)
 	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, pw, pw
+	// Children that outlive a killed run must not hold its output open.
+	cmd.WaitDelay = 2 * time.Second
 	if err := cmd.Start(); err != nil {
 		pw.Close()
 		return nil, err

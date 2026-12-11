@@ -97,8 +97,11 @@ func (m *Model) scheduleRefresh() tea.Cmd {
 // refresh reloads what the open tab shows from the history.
 func (m *Model) refresh() tea.Cmd {
 	cmds := []tea.Cmd{m.scheduleRefresh(), m.loadHome()}
-	if m.tab == TabLive {
+	switch {
+	case m.tab == TabLive:
 		cmds = append(cmds, m.loadLive())
+	case m.tab == TabHistory && m.hist.loaded && m.hist.detail == nil && m.hist.log == nil:
+		cmds = append(cmds, m.loadHistory())
 	}
 	return tea.Batch(cmds...)
 }
@@ -220,7 +223,7 @@ func (m *Model) ravenAt(size raven.Size) []string {
 	}
 	t := m.o.Now().Sub(m.since)
 	if !m.anim {
-		t = 0
+		t = time.Hour // the resting pose, past any hop
 	}
 	return raven.Frame(m.state, t, size, m.o.Color)
 }
@@ -229,14 +232,17 @@ func (m *Model) View() tea.View {
 	var lines []string
 	lines = append(lines, m.header()...)
 	lines = append(lines, strings.Repeat("─", m.width))
+	body := m.body()
 	if m.help {
-		lines = append(lines, m.helpLines()...)
-	} else {
-		lines = append(lines, m.body()...)
+		body = m.helpLines()
 	}
+	lines = append(lines, body[:min(len(body), m.bodyRows())]...)
 	footer := i18n.T("ui.footer.keys")
 	if st := m.status(); st != "" {
 		footer += "   " + st
+	}
+	if m.run.confirming { // asked from any tab, so it lives in the footer
+		footer = i18n.T("ui.run.confirmstop")
 	}
 	lines = append(lines, strings.Repeat("─", m.width), footer)
 	for i, l := range lines {
@@ -304,4 +310,9 @@ func (m *Model) body() []string {
 // outputRows is how many output lines fit under the header and footer.
 func (m *Model) outputRows() int {
 	return max(3, m.height-16)
+}
+
+// bodyRows is how many lines fit between the header and the footer.
+func (m *Model) bodyRows() int {
+	return max(1, m.height-len(m.header())-3)
 }

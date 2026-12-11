@@ -84,7 +84,7 @@ func (m *Model) wfKey(k string) (tea.Cmd, bool) {
 	case "up", "k":
 		w.cursor = max(0, w.cursor-1)
 	case "down", "j":
-		w.cursor = min(len(w.rows())-1, w.cursor+1)
+		w.cursor = max(0, min(len(w.rows())-1, w.cursor+1))
 	case "r":
 		w.host = !w.host
 	case "e":
@@ -198,7 +198,10 @@ func (m *Model) wfBody() []string {
 	}
 	lines := []string{i18n.T("ui.wf.hint", runner), ""}
 	cur, _ := w.current()
-	for i, r := range w.rows() {
+	rows := w.rows()
+	start, end := window(len(rows), w.cursor, m.bodyRows()-len(lines)-1)
+	for i := start; i < end; i++ {
+		r := rows[i]
 		f := w.files[r.file]
 		mark := "  "
 		if i == w.cursor {

@@ -8,10 +8,10 @@ import (
 )
 
 type fakeHistory struct {
-	runs    []record.RunInfo
-	events  map[string][]record.Event
-	logs    map[string]string // id → log path
-	steps   map[string]string // id → steps path
+	runs       []record.RunInfo
+	events     map[string][]record.Event
+	logs       map[string]string // id → log path
+	steps      map[string]string // id → steps path
 	err        error
 	queries    []record.HistoryQuery
 	liveEvents []record.Event

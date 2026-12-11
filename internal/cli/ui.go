@@ -79,5 +79,4 @@ func uiOptions(ctx context.Context, dir, dataDir string) tui.Options {
 		o.Root, o.Project, o.Branch = repo.Root, filepath.Base(repo.Root), repo.Branch(ctx)
 	}
 	return o
-
 }

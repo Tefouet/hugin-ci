@@ -54,7 +54,7 @@ var body = func() polygon {
 
 type pathBuilder struct{ poly polygon }
 
-func (b *pathBuilder) last() point     { return b.poly[len(b.poly)-1] }
+func (b *pathBuilder) last() point       { return b.poly[len(b.poly)-1] }
 func (b *pathBuilder) move(x, y float64) { b.poly = append(b.poly, point{x, y}) }
 func (b *pathBuilder) line(x, y float64) { b.poly = append(b.poly, point{x, y}) }
 
