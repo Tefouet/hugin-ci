@@ -159,7 +159,11 @@ The base is the first of:
    and main's commits are not counted as yours;
 3. the merge-base of `HEAD` with that remote sha, when there is no `origin`
    ref to compare with;
-4. no base: the absolute thresholds then apply to all the code.
+4. no base: the absolute thresholds then apply to all the code. On a push
+   that creates the branch on the remote, as the first push to a new, empty
+   repository, the gate is skipped instead ("nothing to compare with"), even
+   with `strict: true`: the whole project is not what the push changes. Run
+   `hugin-ci scan` to measure it.
 
 The gate applies only to the pushed ref that matches `HEAD`. Any other pushed
 ref prints "quality gate not run: branch not checked out" and is never

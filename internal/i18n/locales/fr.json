@@ -881,6 +881,7 @@
   "failsum.hint.nonetwork": "Le réseau était coupé pour cette exécution (act.network: none ou --offline) et une étape a échoué en voulant l’atteindre. Relance sans --offline, ou embarque ce que le job télécharge.",
   "history.flag.json": "Afficher les exécutions en JSON, avec le commit, les outils et les images de chacune",
   "hook.redact.off": "HUGIN_CI_NO_REDACT=1 : les secrets ne sont pas masqués dans cette exécution.",
+  "quality.skipped.nobase": "contrôle qualité non lancé : rien à comparer (premier push de cette branche, et aucune branche origin pour mesurer). Lance hugin-ci scan pour mesurer tout le projet",
   "trust.already": "Ces commandes sont déjà approuvées.",
   "trust.approved": "Commandes approuvées.",
   "trust.ask.blocked": "Push bloqué : ces commandes ne sont pas encore approuvées.",

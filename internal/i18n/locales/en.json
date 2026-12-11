@@ -881,6 +881,7 @@
   "failsum.hint.nonetwork": "The network was cut off for this run (act.network: none or --offline) and a step failed reaching it. Run without --offline, or vendor what the job downloads.",
   "history.flag.json": "Print the runs as JSON, with the commit, tools and images of each",
   "hook.redact.off": "HUGIN_CI_NO_REDACT=1: secrets are not redacted in this run.",
+  "quality.skipped.nobase": "quality gate not run: nothing to compare with (first push of this branch, and no origin branch to measure against). Run hugin-ci scan to measure the whole project",
   "trust.already": "These commands are already approved.",
   "trust.approved": "Commands approved.",
   "trust.ask.blocked": "Push blocked: these commands are not approved yet.",

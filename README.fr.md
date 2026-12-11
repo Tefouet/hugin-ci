@@ -170,6 +170,10 @@ travail**. La base est la première de ces valeurs :
 3. le merge-base de `HEAD` avec ce sha distant, s'il n'existe aucune
    référence `origin` à comparer ;
 4. aucune base : les seuils absolus s'appliquent alors à tout le code.
+   Sur un push qui crée la branche sur le dépôt distant, comme le premier
+   push vers un dépôt neuf et vide, le contrôle est ignoré à la place (« rien
+   à comparer »), même avec `strict: true` : tout le projet n'est pas ce que
+   le push change. Lance `hugin-ci scan` pour le mesurer.
 
 La barrière ne s'applique qu'à la référence poussée qui correspond à `HEAD`.
 Toute autre référence poussée affiche « barrière qualité non exécutée :

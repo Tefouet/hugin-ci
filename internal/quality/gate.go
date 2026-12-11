@@ -353,7 +353,8 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // Gate wraps Evaluate as the "quality" check. Target.Run false gives Skipped
-// with the skipped refs as the reason; violations give Failed; only NotRun
+// with the skipped refs as the reason; a first push with no base (see
+// Target.FirstPush) gives Skipped too; violations give Failed; only NotRun
 // reasons give NotRun; else Passed. An Evaluate error fails the check: a
 // broken exceptions file must not let a push through. Refs skipped because
 // they are not checked out get one line each and never change the outcome.
@@ -371,6 +372,11 @@ func Gate(in In, out *Report) checks.Check {
 					return checks.Outcome{Status: checks.Skipped, Reason: i18n.T("quality.skipped.none")}
 				}
 				return checks.Outcome{Status: checks.Skipped, Reason: i18n.T("quality.skipped.reason", strings.Join(in.Target.Skipped, ", "))}
+			}
+			if in.Target.FirstPush() {
+				msg := i18n.T("quality.skipped.nobase")
+				fmt.Fprintln(w, msg)
+				return checks.Outcome{Status: checks.Skipped, Reason: msg}
 			}
 			rep, err := Evaluate(ctx, in)
 			if err != nil {

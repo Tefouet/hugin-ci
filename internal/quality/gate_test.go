@@ -238,6 +238,24 @@ func TestGateNoBaseHeader(t *testing.T) {
 	}
 }
 
+func TestGateFirstPushNoBaseSkipped(t *testing.T) {
+	// A push that creates the branch on a remote with nothing to compare
+	// with (an empty, new repository) has no base: the whole project would
+	// count as changed, so the gate is skipped, never failed.
+	i18n.Init("en")
+	in := degraded(t)
+	in.Target.Base = ""
+	in.Target.Ref.RemoteSHA = strings.Repeat("0", 40)
+	var out bytes.Buffer
+	o := quality.Gate(in, nil).Run(ctx, &out)
+	if o.Status != checks.Skipped || !strings.Contains(o.Reason, "hugin-ci scan") {
+		t.Fatalf("outcome = %+v\n%s", o, &out)
+	}
+	if strings.Contains(out.String(), "degradation") {
+		t.Errorf("measured anyway:\n%s", &out)
+	}
+}
+
 func TestEvaluateCoverageViolation(t *testing.T) {
 	i18n.Init("en")
 	in := degraded(t)

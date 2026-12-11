@@ -737,9 +737,20 @@ func TestPrePushCacheKeyIncludesBase(t *testing.T) {
 
 // degradedRepo has one passing language check and a committed function
 // above the complexity threshold, with no base to compare with.
-func degradedRepo(t *testing.T, extraCfg string) string {
+// repoWithOrigin is an empty repository whose first commit is also
+// origin/main, so the gate has a base, as in a clone: a push that creates a
+// branch with nothing to compare with skips the gate.
+func repoWithOrigin(t *testing.T) string {
 	t.Helper()
 	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{"README.md": "base\n"})
+	testutil.Git(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
+	return dir
+}
+
+func degradedRepo(t *testing.T, extraCfg string) string {
+	t.Helper()
+	dir := repoWithOrigin(t)
 	testutil.Commit(t, dir, map[string]string{
 		"go.mod":        "module example.com/m\n\ngo 1.26\n",
 		".hugin-ci.yml": "commands:\n  go: ['exit 0']\n" + gateCfg + extraCfg,
@@ -795,7 +806,7 @@ func TestPrePushGateReadsGoCoverage(t *testing.T) {
 	}
 	// The go check writes its profile into the run workspace; the gate must
 	// read it there and find Uncovered's new lines not covered.
-	dir := testutil.NewRepo(t)
+	dir := repoWithOrigin(t)
 	testutil.Commit(t, dir, map[string]string{
 		"go.mod":        "module example.com/m\n\ngo 1.26\n",
 		".hugin-ci.yml": "quality:\n  coverage: 80\n  deadcode: false\n",
@@ -1263,5 +1274,25 @@ func TestVerifySourceAppAndIDFile(t *testing.T) {
 	}
 	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Fatalf("ID file permissions = %o", info.Mode().Perm())
+	}
+}
+
+func TestPrePushFirstPushSkipsGate(t *testing.T) {
+	// First push to an empty remote: no remote sha, no origin ref. The whole
+	// project is not "what the push changes": the gate is skipped, even in
+	// strict mode, and the push goes through.
+	dir := testutil.NewRepo(t)
+	testutil.Commit(t, dir, map[string]string{
+		"go.mod":        "module example.com/m\n\ngo 1.26\n",
+		".hugin-ci.yml": "strict: true\ncommands:\n  go: ['exit 0']\n" + gateCfg,
+		"busy.go":       complexGo(),
+	})
+	h := newHarness(t, dir)
+	h.env.Stdin = strings.NewReader(pushLine("main", testutil.Git(t, dir, "rev-parse", "HEAD"), zeros))
+	if code := PrePush(context.Background(), h.env); code != 0 {
+		t.Fatalf("code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, h.stdout, h.stderr)
+	}
+	if !strings.Contains(h.stdout.String(), i18n.T("quality.skipped.nobase")) {
+		t.Errorf("stdout lacks the reason:\n%s", h.stdout)
 	}
 }

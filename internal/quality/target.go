@@ -51,6 +51,15 @@ type Target struct {
 	Skipped []string // LocalRefs of non-delete refs whose LocalSHA is not HEAD
 }
 
+// FirstPush reports whether the gate has nothing to compare with on a push
+// that creates the branch on the remote: no remote sha and no origin ref,
+// as on the first push to a new, empty repository. Measuring would count
+// the whole project as changed. A verify (no remote sha at all) keeps
+// measuring all the code against the absolute thresholds.
+func (t Target) FirstPush() bool {
+	return t.Run && t.Base == "" && allZeros(t.Ref.RemoteSHA)
+}
+
 // baseCandidates are tried in order when the remote sha gives no base.
 var baseCandidates = []string{"refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master"}
 
