@@ -28,3 +28,4 @@ dist/
 /desktop/frontend/node_modules/
 /desktop/frontend/dist/
 .playwright-mcp/
+.pnpm-store/
