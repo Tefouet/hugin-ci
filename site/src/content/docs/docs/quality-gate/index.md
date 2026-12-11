@@ -5,7 +5,7 @@ description: How the quality gate measures what a push changes and when it block
 
 Before each push, a quality gate measures **what the push changes**, not the whole project. It is the last check of `git push` and of `hugin-ci verify`.
 
-Debt that already exists never blocks: a function that was already too complex and does not get worse passes, and so does a block that was already duplicated. To measure the whole project, use [`hugin-ci scan`](/hugin-ci/docs/scan/).
+Debt that already exists never blocks: a function that was already too complex and does not get worse passes, and so does a block that was already duplicated. To measure the whole project, use [`hugin-ci scan`](/docs/scan/).
 
 ## Rules
 
@@ -17,9 +17,9 @@ Debt that already exists never blocks: a function that was already too complex a
 | Dead code | a changed line falls on an unused item (Go: anywhere in the body of an unused function or method) | on | Go: `deadcode`. JS/TS: `knip`, as a dev dependency of the project. Python: `vulture` |
 | Budgets | a file budget or the test time budget is exceeded | none | built in |
 
-A failure shows `file:line`, the symbol, the measured value and the threshold, then how to fix it or run [`hugin-ci accept`](/hugin-ci/docs/quality-gate/accepting/).
+A failure shows `file:line`, the symbol, the measured value and the threshold, then how to fix it or run [`hugin-ci accept`](/docs/quality-gate/accepting/).
 
-To change the thresholds, see [Quality gate configuration](/hugin-ci/docs/quality-gate/configuration/).
+To change the thresholds, see [Quality gate configuration](/docs/quality-gate/configuration/).
 
 ## Coverage reports
 
@@ -118,7 +118,7 @@ The security tools follow the same rules. `doctor` suggests those that apply:
 - bandit and semgrep with pipx or uv;
 - Trivy, hadolint and zizmor with Homebrew. Without brew, it prints each tool's site.
 
-Some of these tools can also be downloaded by hugin-ci itself. See [Downloaded tools](/hugin-ci/docs/downloaded-tools/).
+Some of these tools can also be downloaded by hugin-ci itself. See [Downloaded tools](/docs/downloaded-tools/).
 
 ## "Not run" and `strict`
 

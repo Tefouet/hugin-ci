@@ -14,4 +14,4 @@ Run `hugin-ci uninstall --repo` in each repository where you ran `hugin-ci insta
 
 ## Remove the binary and data
 
-Then delete the binary and, if you want, the data directory. Its location is listed in [History and logs](/hugin-ci/docs/history-and-logs/).
+Then delete the binary and, if you want, the data directory. Its location is listed in [History and logs](/docs/history-and-logs/).

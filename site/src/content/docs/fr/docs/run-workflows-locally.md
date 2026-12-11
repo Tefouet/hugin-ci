@@ -63,7 +63,7 @@ act:
 Les conteneurs des jobs sont alors lancés avec `act --network none` : une étape ne peut ni télécharger une dépendance ni envoyer quoi que ce soit dehors.
 
 - Chacun des deux fichiers peut activer la coupure ; aucun ne peut la désactiver.
-- L’[application de bureau](/hugin-ci/fr/docs/desktop-app/) a le même interrupteur par projet dans Workflows.
+- L’[application de bureau](/fr/docs/desktop-app/) a le même interrupteur par projet dans Workflows.
 - La première ligne du journal indique que le réseau est coupé.
 - Un job qui échoue sur une erreur DNS ou de connexion reçoit une indication qui le dit.
 
@@ -76,7 +76,7 @@ Les conteneurs des jobs sont alors lancés avec `act --network none` : une éta
 
 ## Suivre et lire les résultats
 
-Suivez les jobs avec `hugin-ci watch` (voir [Vue en direct](/hugin-ci/fr/docs/live-view/)) et consultez leur sortie avec `hugin-ci logs <id>`.
+Suivez les jobs avec `hugin-ci watch` (voir [Vue en direct](/fr/docs/live-view/)) et consultez leur sortie avec `hugin-ci logs <id>`.
 
 - Un job sans résultat est marqué comme non exécuté, même si le workflow se termine avec succès.
 - L’échec d’une variante de matrice entraîne celui du job.

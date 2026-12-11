@@ -8,7 +8,7 @@ description: What the scan prints in the terminal and where it writes its HTML a
 The summary gives:
 
 - the score and its trend;
-- the 5 top [hotspots](/hugin-ci/docs/scan/hotspots/);
+- the 5 top [hotspots](/docs/scan/hotspots/);
 - one count per section: complexity, duplication, dead code, coverage, TODO/FIXME, flaky tests, plus the project checks and outdated dependencies when they ran;
 - the "not run" lines;
 - the stale coverage reports;
@@ -26,7 +26,7 @@ If that fails, only a hint is printed.
 
 ## Where reports go
 
-By default, the reports go to the [data directory](/hugin-ci/docs/history-and-logs/):
+By default, the reports go to the [data directory](/docs/history-and-logs/):
 
 ```
 <data dir>/scans/<project id>/<UTC timestamp>-<profile>.html

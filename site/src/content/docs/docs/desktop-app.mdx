@@ -27,12 +27,12 @@ The Stop action is currently unavailable on Windows.
 
 Select a file to see its job dependencies and the problems reported by Actionlint. Select a job for its steps and diagnostics.
 
-To run the workflow locally, choose an event and select **Run with act**. This requires `act` on your `PATH` and a running Docker engine (see [Run a workflow locally](/hugin-ci/docs/run-workflows-locally/)).
+To run the workflow locally, choose an event and select **Run with act**. This requires `act` on your `PATH` and a running Docker engine (see [Run a workflow locally](/docs/run-workflows-locally/)).
 
 - **Run this job** runs the selected job and the jobs it needs, like `--job`.
 - Once a job has run, **Run this job again** repeats it.
 
-The same screen has a per-project switch to [cut the network](/hugin-ci/docs/run-workflows-locally/#without-network) of the job containers.
+The same screen has a per-project switch to [cut the network](/docs/run-workflows-locally/#without-network) of the job containers.
 
 ## Why it failed
 
@@ -45,18 +45,18 @@ The full log stays below.
 
 ## Quality
 
-The chart shows the last 100 scans, with a line for each [profile](/hugin-ci/docs/scan/profiles/). Gaps mark missing scores or changes in the measured parts or languages.
+The chart shows the last 100 scans, with a line for each [profile](/docs/scan/profiles/). Gaps mark missing scores or changes in the measured parts or languages.
 
 Below the chart, inspect the latest scan's score breakdown and TODO/FIXME count.
 
 - **Open report** reads its HTML report, when available.
 - **Run scan** starts a scan with the project's configured profile.
 
-The Quality screen also has an Install button next to each missing [optional tool](/hugin-ci/docs/quality-gate/#optional-tools).
+The Quality screen also has an Install button next to each missing [optional tool](/docs/quality-gate/#optional-tools).
 
 ## Configuration
 
-The app stores repository roots in the `projects` array of `desktop.json` in the [data directory](/hugin-ci/docs/history-and-logs/#data-directory).
+The app stores repository roots in the `projects` array of `desktop.json` in the [data directory](/docs/history-and-logs/#data-directory).
 
 Set the optional `cli` field to an absolute path to the `hugin-ci` executable to override lookup on `PATH`.
 

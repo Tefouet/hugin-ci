@@ -15,7 +15,7 @@ description: Les contrôles lancés au commit, au push et par hugin-ci verify, e
 | | **Python** (`pyproject.toml`, `requirements.txt`, `setup.py`) : `ruff check .` si Ruff est configuré, puis `pytest` s’il y a des tests (le `.venv` du projet d’abord, puis le `PATH`) | un échec |
 | `hugin-ci verify` | Les contrôles du push sur le dépôt courant, sans push | (code de sortie 1) |
 
-Le dernier contrôle du push, et de `hugin-ci verify`, est la [barrière qualité](/hugin-ci/fr/docs/quality-gate/).
+Le dernier contrôle du push, et de `hugin-ci verify`, est la [barrière qualité](/fr/docs/quality-gate/).
 
 ## Contrôles du push
 
@@ -28,7 +28,7 @@ Deux cas ne sont pas contrôlés :
 
 ## Outil absent
 
-S’il manque un outil (pas de `cargo`, pas de `pytest`…), le contrôle est affiché « non exécuté », avec la raison. Il ne bloque pas, sauf avec `strict: true` (voir [Configuration](/hugin-ci/fr/docs/configuration/)).
+S’il manque un outil (pas de `cargo`, pas de `pytest`…), le contrôle est affiché « non exécuté », avec la raison. Il ne bloque pas, sauf avec `strict: true` (voir [Configuration](/fr/docs/configuration/)).
 
 ## Cache
 
@@ -48,7 +48,7 @@ La notification de réussite confirme les *contrôles* : un hook pre-push ne pe
 
 Quand un contrôle ou un workflow échoue, hugin-ci affiche, après le récapitulatif, un bloc « Pourquoi l’échec : ». Il contient les premières lignes d’erreur de chaque contrôle, étape ou job en échec (six lignes au plus), tirées de la sortie. La notification y ajoute la première.
 
-Le même résumé apparaît dans l’[application de bureau](/hugin-ci/fr/docs/desktop-app/). C’est un repère, pas un remplacement : le journal reste complet et `hugin-ci logs <id>` l’affiche.
+Le même résumé apparaît dans l’[application de bureau](/fr/docs/desktop-app/). C’est un repère, pas un remplacement : le journal reste complet et `hugin-ci logs <id>` l’affiche.
 
 ## Délai et interruption
 

@@ -16,6 +16,6 @@ For example, a file touched by 8 commits in the period, whose functions add up t
 
 Files with no commit in the period, and files whose language could not be measured, are not hotspots.
 
-The report lists the top 10 (set with `scan.hotspots`, see [Scan configuration](/hugin-ci/docs/scan/configuration/)). The terminal summary shows the top 5.
+The report lists the top 10 (set with `scan.hotspots`, see [Scan configuration](/docs/scan/configuration/)). The terminal summary shows the top 5.
 
-Hotspots are a guide to where to work: they do not enter the [score](/hugin-ci/docs/scan/score/).
+Hotspots are a guide to where to work: they do not enter the [score](/docs/scan/score/).

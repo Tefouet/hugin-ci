@@ -53,7 +53,7 @@ curl -fsSL https://raw.githubusercontent.com/Tefouet/hugin-ci/main/install.sh | 
 
 ### From a release archive
 
-Download the archive for your platform from the [releases](https://github.com/Tefouet/hugin-ci/releases) and put `hugin-ci` (or `hugin-ci.exe`) on your `PATH`. To check the archive first, see [Verify a release](/hugin-ci/docs/verify-a-release/).
+Download the archive for your platform from the [releases](https://github.com/Tefouet/hugin-ci/releases) and put `hugin-ci` (or `hugin-ci.exe`) on your `PATH`. To check the archive first, see [Verify a release](/docs/verify-a-release/).
 
 ### With Go
 
@@ -88,8 +88,8 @@ A repository that sets its own local `core.hooksPath` (Husky, for example) overr
 
 - `--fallback` forces the `core.hooksPath` mode even on recent Git.
 - `--repo` adds a hugin-ci line to the hooks of the current repository. Without it, hugin-ci never writes inside a project.
-- `--tools` also installs the missing quality and security tools. See [Optional tools](/hugin-ci/docs/quality-gate/#optional-tools).
-- `--replace-legacy` and `--keep-legacy` handle existing outils-ci hooks. See [Migrating from outils-ci](/hugin-ci/docs/migrating-from-outils-ci/).
+- `--tools` also installs the missing quality and security tools. See [Optional tools](/docs/quality-gate/#optional-tools).
+- `--replace-legacy` and `--keep-legacy` handle existing outils-ci hooks. See [Migrating from outils-ci](/docs/migrating-from-outils-ci/).
 
 ## If the binary moves
 

@@ -3,7 +3,7 @@ title: Profiles
 description: The quick, full and release scan profiles, and what each one runs.
 ---
 
-Choose a profile with `hugin-ci scan --profile <name>`, or set the default with `scan.profile` (see [Scan configuration](/hugin-ci/docs/scan/configuration/)).
+Choose a profile with `hugin-ci scan --profile <name>`, or set the default with `scan.profile` (see [Scan configuration](/docs/scan/configuration/)).
 
 | Profile | Runs |
 |---|---|

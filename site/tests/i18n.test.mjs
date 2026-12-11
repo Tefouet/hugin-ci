@@ -25,10 +25,10 @@ test('no dictionary value is empty', () => {
 });
 
 test('localePath prefixes the base, and fr/ for French', () => {
-  assert.equal(localePath('fr', 'docs/install/'), '/hugin-ci/fr/docs/install/');
-  assert.equal(localePath('en', 'docs/install/'), '/hugin-ci/docs/install/');
-  assert.equal(localePath('en', ''), '/hugin-ci/');
-  assert.equal(localePath('fr', ''), '/hugin-ci/fr/');
+  assert.equal(localePath('fr', 'docs/install/'), '/fr/docs/install/');
+  assert.equal(localePath('en', 'docs/install/'), '/docs/install/');
+  assert.equal(localePath('en', ''), '/');
+  assert.equal(localePath('fr', ''), '/fr/');
 });
 
 test('otherLocale switches between the two languages', () => {

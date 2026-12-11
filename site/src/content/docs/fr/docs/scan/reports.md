@@ -8,7 +8,7 @@ description: Ce que hugin-ci scan affiche, et où il écrit ses rapports HTML et
 Le résumé donne :
 
 - le score et sa tendance ;
-- les 5 premiers [points chauds](/hugin-ci/fr/docs/scan/hotspots/) ;
+- les 5 premiers [points chauds](/fr/docs/scan/hotspots/) ;
 - un compte par section : complexité, duplication, code mort, couverture, TODO/FIXME, tests instables, plus les contrôles du projet et les dépendances obsolètes quand ils ont tourné ;
 - les lignes « non exécuté » ;
 - les rapports de couverture périmés ;
@@ -26,7 +26,7 @@ En cas d’échec, seule une indication s’affiche.
 
 ## Emplacement des rapports
 
-Par défaut, les rapports vont dans le [dossier de données](/hugin-ci/fr/docs/history-and-logs/#emplacement) :
+Par défaut, les rapports vont dans le [dossier de données](/fr/docs/history-and-logs/#emplacement) :
 
 ```text
 <dossier de données>/scans/<id du projet>/<horodatage UTC>-<profil>.html

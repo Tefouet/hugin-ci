@@ -19,6 +19,6 @@ Ne sont pas des points chauds :
 - les fichiers sans commit dans la période ;
 - ceux dont le langage n’a pas pu être mesuré.
 
-Le rapport liste les 10 premiers. Les points chauds indiquent où travailler : ils n’entrent pas dans le [score](/hugin-ci/fr/docs/scan/score/).
+Le rapport liste les 10 premiers. Les points chauds indiquent où travailler : ils n’entrent pas dans le [score](/fr/docs/scan/score/).
 
-La période et le nombre de points chauds se règlent avec `scan.period` et `scan.hotspots` (voir [Configuration](/hugin-ci/fr/docs/scan/configuration/)).
+La période et le nombre de points chauds se règlent avec `scan.period` et `scan.hotspots` (voir [Configuration](/fr/docs/scan/configuration/)).

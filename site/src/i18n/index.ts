@@ -6,9 +6,9 @@ export type { Dict };
 
 const dicts: Record<Locale, Dict> = { en, fr };
 
-// The site's base path, "/hugin-ci/". Outside Astro (node tests) it falls back
+// The site's base path, "/". Outside Astro (node tests) it falls back
 // to the configured value.
-const BASE: string = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/hugin-ci/';
+const BASE: string = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
 
 export function t(locale: Locale): Dict {
   return dicts[locale];

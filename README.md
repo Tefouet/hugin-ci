@@ -7,7 +7,7 @@
 
 *[Version française](README.fr.md)*
 
-Website and documentation: <https://tefouet.github.io/hugin-ci/>
+Website and documentation: <https://hugin-ci.huginmboa.com/>
 
 Local CI through global Git hooks. Install one binary, run one command, and
 every commit and push in all your repositories is checked on your machine,

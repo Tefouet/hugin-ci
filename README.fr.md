@@ -7,7 +7,7 @@
 
 *[English version](README.md)*
 
-Site et documentation : <https://tefouet.github.io/hugin-ci/fr/>
+Site et documentation : <https://hugin-ci.huginmboa.com/fr/>
 
 Une CI locale par des hooks Git globaux. Installez un binaire, lancez une
 commande, et chaque commit et chaque push de tous vos dépôts est vérifié sur

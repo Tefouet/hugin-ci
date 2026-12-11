@@ -16,7 +16,7 @@ Everything works without configuration.
 | Windows | `%AppData%` |
 | Linux | `$XDG_CONFIG_HOME` or `~/.config` |
 
-`hooks.trust` is set in the user file: a repository's `.hugin-ci.yml` cannot change it (see [Commands approval](/hugin-ci/docs/commands-approval/)).
+`hooks.trust` is set in the user file: a repository's `.hugin-ci.yml` cannot change it (see [Commands approval](/docs/commands-approval/)).
 
 ## General keys
 
@@ -51,9 +51,9 @@ commands:               # replace the detected commands of a language
 
 | Keys | Page |
 |---|---|
-| `quality.*`, `budgets.*` | [Quality gate configuration](/hugin-ci/docs/quality-gate/configuration/) |
-| `scan.*` | [Scan configuration](/hugin-ci/docs/scan/configuration/) |
-| `tests.junit` | [Flaky tests](/hugin-ci/docs/scan/flaky-tests/#choosing-the-junit-reports) |
-| `hooks.trust` (user file only) | [Commands approval](/hugin-ci/docs/commands-approval/) |
-| `act.network` | [Run a workflow locally](/hugin-ci/docs/run-workflows-locally/#without-network) |
-| `tools.download`, `security.offline` | [Downloaded tools](/hugin-ci/docs/downloaded-tools/) |
+| `quality.*`, `budgets.*` | [Quality gate configuration](/docs/quality-gate/configuration/) |
+| `scan.*` | [Scan configuration](/docs/scan/configuration/) |
+| `tests.junit` | [Flaky tests](/docs/scan/flaky-tests/#choosing-the-junit-reports) |
+| `hooks.trust` (user file only) | [Commands approval](/docs/commands-approval/) |
+| `act.network` | [Run a workflow locally](/docs/run-workflows-locally/#without-network) |
+| `tools.download`, `security.offline` | [Downloaded tools](/docs/downloaded-tools/) |

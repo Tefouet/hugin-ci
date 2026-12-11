@@ -81,7 +81,7 @@ irm https://raw.githubusercontent.com/Tefouet/hugin-ci/main/install.ps1 | iex
 
 ## Archive manuelle
 
-Téléchargez l’archive de votre plateforme dans les [releases](https://github.com/Tefouet/hugin-ci/releases), placez `hugin-ci` (ou `hugin-ci.exe`) dans votre `PATH`, puis lancez `hugin-ci install` et `hugin-ci doctor`. Pour contrôler l’archive avant de l’utiliser, voir [Vérifier une version](/hugin-ci/fr/docs/verify-a-release/).
+Téléchargez l’archive de votre plateforme dans les [releases](https://github.com/Tefouet/hugin-ci/releases), placez `hugin-ci` (ou `hugin-ci.exe`) dans votre `PATH`, puis lancez `hugin-ci install` et `hugin-ci doctor`. Pour contrôler l’archive avant de l’utiliser, voir [Vérifier une version](/fr/docs/verify-a-release/).
 
 ## Avec Go
 
@@ -121,8 +121,8 @@ Un dépôt qui définit son propre `core.hooksPath` local (Husky, par exemple) l
 
 - `--fallback` force le mode `core.hooksPath` même avec un Git récent.
 - `--repo` ajoute une ligne hugin-ci aux hooks propres du dépôt courant. C’est la solution pour un dépôt qui a son propre `core.hooksPath` avec un Git antérieur à 2.54, et le seul cas où hugin-ci écrit dans un projet.
-- `--tools` installe aussi les outils de qualité et de sécurité manquants. Voir [Outils facultatifs](/hugin-ci/fr/docs/quality-gate/#outils-facultatifs).
-- `--replace-legacy` et `--keep-legacy` règlent la cohabitation avec outils-ci. Voir [Migration depuis outils-ci](/hugin-ci/fr/docs/migrating-from-outils-ci/).
+- `--tools` installe aussi les outils de qualité et de sécurité manquants. Voir [Outils facultatifs](/fr/docs/quality-gate/#outils-facultatifs).
+- `--replace-legacy` et `--keep-legacy` règlent la cohabitation avec outils-ci. Voir [Migration depuis outils-ci](/fr/docs/migrating-from-outils-ci/).
 
 ### Si le binaire change de place
 

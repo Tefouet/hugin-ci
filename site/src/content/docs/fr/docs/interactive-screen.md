@@ -15,7 +15,7 @@ Hors d’un terminal, ou si `CI` est défini, `hugin-ci` affiche l’aide comme 
 | **Vérifier** | Entrée lance `hugin-ci verify` ; les contrôles et la sortie défilent en direct, puis *Pourquoi l’échec* liste les lignes en cause. |
 | **Workflows** | Les fichiers de `.github/workflows`. |
 | **Historique** | Les derniers runs. |
-| **En direct** | L’écran de `hugin-ci watch` (voir [Vue en direct](/hugin-ci/fr/docs/live-view/)). |
+| **En direct** | L’écran de `hugin-ci watch` (voir [Vue en direct](/fr/docs/live-view/)). |
 
 ## Touches
 

@@ -15,4 +15,4 @@ hugin-ci uninstall --repo   # les lignes hugin-ci ajoutées par install --repo
 
 ## Supprimer le binaire et les données
 
-Supprimez ensuite le binaire et, si vous le souhaitez, le répertoire de données. Son emplacement est donné dans [Historique et journaux](/hugin-ci/fr/docs/history-and-logs/#emplacement).
+Supprimez ensuite le binaire et, si vous le souhaitez, le répertoire de données. Son emplacement est donné dans [Historique et journaux](/fr/docs/history-and-logs/#emplacement).

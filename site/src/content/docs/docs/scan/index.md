@@ -20,13 +20,13 @@ hugin-ci scan --out ~/hugin-report --open   # report outside the repository, the
 - an invalid configuration;
 - reports that cannot be written.
 
-It writes nothing inside the repository, apart from what the project's own commands write in the `full` and `release` [profiles](/hugin-ci/docs/scan/profiles/).
+It writes nothing inside the repository, apart from what the project's own commands write in the `full` and `release` [profiles](/docs/scan/profiles/).
 
 ## In this section
 
-- [Profiles](/hugin-ci/docs/scan/profiles/): `quick`, `full` and `release`, and what each one runs.
-- [Summary and reports](/hugin-ci/docs/scan/reports/): the terminal summary and the HTML and JSON reports.
-- [Hotspots](/hugin-ci/docs/scan/hotspots/): files that are both complex and often changed.
-- [Flaky tests](/hugin-ci/docs/scan/flaky-tests/): tests that both passed and failed on the same code.
-- [Score](/hugin-ci/docs/scan/score/): how the 0–100 score is computed.
-- [Configuration](/hugin-ci/docs/scan/configuration/): the `scan` keys.
+- [Profiles](/docs/scan/profiles/): `quick`, `full` and `release`, and what each one runs.
+- [Summary and reports](/docs/scan/reports/): the terminal summary and the HTML and JSON reports.
+- [Hotspots](/docs/scan/hotspots/): files that are both complex and often changed.
+- [Flaky tests](/docs/scan/flaky-tests/): tests that both passed and failed on the same code.
+- [Score](/docs/scan/score/): how the 0–100 score is computed.
+- [Configuration](/docs/scan/configuration/): the `scan` keys.

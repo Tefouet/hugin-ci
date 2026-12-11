@@ -24,9 +24,9 @@ Il n’écrit rien dans le dépôt, hormis ce qu’écrivent les commandes du pr
 
 ## Pour aller plus loin
 
-- [Profils](/hugin-ci/fr/docs/scan/profiles/) : `quick`, `full` et `release`.
-- [Résumé dans le terminal et rapports](/hugin-ci/fr/docs/scan/reports/) : ce qui s’affiche et où les rapports sont écrits.
-- [Points chauds](/hugin-ci/fr/docs/scan/hotspots/) : les fichiers complexes et souvent modifiés.
-- [Tests instables](/hugin-ci/fr/docs/scan/flaky-tests/) : les tests qui réussissent et échouent sur le même contenu.
-- [Score](/hugin-ci/fr/docs/scan/score/) : le calcul et la tendance.
-- [Configuration](/hugin-ci/fr/docs/scan/configuration/) : la clé `scan`.
+- [Profils](/fr/docs/scan/profiles/) : `quick`, `full` et `release`.
+- [Résumé dans le terminal et rapports](/fr/docs/scan/reports/) : ce qui s’affiche et où les rapports sont écrits.
+- [Points chauds](/fr/docs/scan/hotspots/) : les fichiers complexes et souvent modifiés.
+- [Tests instables](/fr/docs/scan/flaky-tests/) : les tests qui réussissent et échouent sur le même contenu.
+- [Score](/fr/docs/scan/score/) : le calcul et la tendance.
+- [Configuration](/fr/docs/scan/configuration/) : la clé `scan`.

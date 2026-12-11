@@ -6,7 +6,7 @@ description: When and how hugin-ci downloads pinned versions of external check t
 Some checks use external tools (OSV-Scanner, gosec, Trivy, Hadolint). When one is missing from the project and from your `PATH`, hugin-ci can download the pinned version from the tool's GitHub releases.
 
 - The SHA-256 of the binary is checked on every run.
-- The tools are kept in the [data directory](/hugin-ci/docs/history-and-logs/#data-directory), under `tools/`.
+- The tools are kept in the [data directory](/docs/history-and-logs/#data-directory), under `tools/`.
 - Hooks never download.
 - If a tool cannot be fetched, the check is reported as not run.
 

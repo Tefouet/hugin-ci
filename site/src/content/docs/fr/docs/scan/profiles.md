@@ -3,7 +3,7 @@ title: Profils
 description: Ce que lancent les profils quick, full et release de hugin-ci scan.
 ---
 
-Choisissez le profil avec `--profile`, ou par défaut avec `scan.profile` (voir [Configuration](/hugin-ci/fr/docs/scan/configuration/)).
+Choisissez le profil avec `--profile`, ou par défaut avec `scan.profile` (voir [Configuration](/fr/docs/scan/configuration/)).
 
 | Profil | Exécute |
 |---|---|

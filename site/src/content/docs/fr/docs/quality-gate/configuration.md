@@ -3,7 +3,7 @@ title: Configuration
 description: Les seuils, rapports de couverture, exclusions et budgets de la barrière qualité.
 ---
 
-La barrière qualité se règle avec les clés `quality` et `budgets`, dans `.hugin-ci.yml` ou dans le fichier utilisateur (voir [Configuration](/hugin-ci/fr/docs/configuration/)).
+La barrière qualité se règle avec les clés `quality` et `budgets`, dans `.hugin-ci.yml` ou dans le fichier utilisateur (voir [Configuration](/fr/docs/configuration/)).
 
 ```yaml
 quality:
@@ -33,7 +33,7 @@ budgets:
 | `coverage_reports` | les emplacements usuels | Rapports de couverture à lire, relatifs au dépôt. |
 | `ignore` | `vendor/**`, `node_modules/**`, `**/testdata/**`, `**/*.min.js` | Globs écartés de la barrière. Une liste fournie remplace celle par défaut. |
 
-Les emplacements usuels des rapports de couverture sont listés dans [Couverture](/hugin-ci/fr/docs/quality-gate/#couverture). Ces seuils et `quality.ignore` s’appliquent aussi à [`hugin-ci scan`](/hugin-ci/fr/docs/scan/configuration/).
+Les emplacements usuels des rapports de couverture sont listés dans [Couverture](/fr/docs/quality-gate/#couverture). Ces seuils et `quality.ignore` s’appliquent aussi à [`hugin-ci scan`](/fr/docs/scan/configuration/).
 
 ## Clés `budgets`
 
@@ -45,4 +45,4 @@ Les emplacements usuels des rapports de couverture sont listés dans [Couverture
 ## Désactiver la barrière
 
 - `disable: [quality]` désactive toute la barrière.
-- `HUGIN_CI_SKIP=1` la saute avec les autres contrôles (voir [Contournement](/hugin-ci/fr/docs/bypass/)).
+- `HUGIN_CI_SKIP=1` la saute avec les autres contrôles (voir [Contournement](/fr/docs/bypass/)).

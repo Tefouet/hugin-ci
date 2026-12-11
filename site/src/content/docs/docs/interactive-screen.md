@@ -15,7 +15,7 @@ Outside a terminal or when `CI` is set, `hugin-ci` prints the help, as before.
 | **Verify** | Enter runs `hugin-ci verify`. The checks and the output follow live, then *Why it failed* lists the failing lines. |
 | **Workflows** | The files of `.github/workflows`. Enter unfolds a file and runs one job (with the jobs it needs), `x` runs the whole file, `e` changes the event, `r` switches between Docker and the host. |
 | **History** | The latest runs. `/` filters by project or branch, `f` shows all, failed or passed runs, Enter opens a run and its failure summary, `l` its log. |
-| **Live** | The [`hugin-ci watch`](/hugin-ci/docs/live-view/) screen. |
+| **Live** | The [`hugin-ci watch`](/docs/live-view/) screen. |
 
 ## Keys
 

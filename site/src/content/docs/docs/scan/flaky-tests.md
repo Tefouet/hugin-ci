@@ -7,7 +7,7 @@ hugin-ci marks a test as flaky when it has both passed and failed on the same co
 
 ## What records results
 
-Pre-push, `verify` and scans with the `full` or `release` [profile](/hugin-ci/docs/scan/profiles/) record results. Skipped tests do not count.
+Pre-push, `verify` and scans with the `full` or `release` [profile](/docs/scan/profiles/) record results. Skipped tests do not count.
 
 ## Flaky hints on push
 

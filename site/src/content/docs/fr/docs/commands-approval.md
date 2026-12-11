@@ -9,7 +9,7 @@ hugin-ci retient les commandes approuvées pour chaque projet, dans son dossier 
 
 ## Choisir le mode
 
-Le mode se règle dans le `config.yml` utilisateur (voir [Configuration](/hugin-ci/fr/docs/configuration/)) :
+Le mode se règle dans le `config.yml` utilisateur (voir [Configuration](/fr/docs/configuration/)) :
 
 ```yaml
 hooks:
@@ -29,7 +29,7 @@ Le `.hugin-ci.yml` d’un dépôt ne peut pas changer ce réglage.
 En mode `ask`, approuvez les commandes d’un push bloqué :
 
 - avec `hugin-ci trust` dans le projet ;
-- ou avec le bouton de l’exécution bloquée dans l’[application de bureau](/hugin-ci/fr/docs/desktop-app/).
+- ou avec le bouton de l’exécution bloquée dans l’[application de bureau](/fr/docs/desktop-app/).
 
 `verify` ne bloque jamais : c’est vous qui l’avez lancé.
 

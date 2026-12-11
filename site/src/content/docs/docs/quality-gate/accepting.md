@@ -13,7 +13,7 @@ git commit -m "accept complexity of Classify"
 
 `accept` runs the checks and writes `.hugin-ci/accepted.json`. **Commit it yourself**: hugin-ci never commits.
 
-`accept` measures from the same base as a push, as of your last fetch. See [What "changed" means](/hugin-ci/docs/quality-gate/#what-changed-means).
+`accept` measures from the same base as a push, as of your last fetch. See [What "changed" means](/docs/quality-gate/#what-changed-means).
 
 ## What an entry holds
 

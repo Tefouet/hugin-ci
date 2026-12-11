@@ -31,7 +31,7 @@ Il faut que `act` soit accessible dans le `PATH` et que le moteur Docker soit en
 - **Exécuter ce job** lance le job sélectionné et les jobs dont il a besoin, comme `--job`.
 - Une fois le job exécuté, **Relancer ce job** le répète.
 
-Workflows a aussi, par projet, l’interrupteur qui coupe le réseau des jobs (voir [Sans réseau](/hugin-ci/fr/docs/run-workflows-locally/#sans-réseau)).
+Workflows a aussi, par projet, l’interrupteur qui coupe le réseau des jobs (voir [Sans réseau](/fr/docs/run-workflows-locally/#sans-réseau)).
 
 ## Résumé de l’échec
 
@@ -55,7 +55,7 @@ L’écran Qualité a aussi un bouton Installer à côté de chaque outil d’an
 
 ## Configuration
 
-L’application conserve les racines des dépôts dans le tableau `projects` du fichier `desktop.json`, dans le [répertoire de données](/hugin-ci/fr/docs/history-and-logs/#emplacement).
+L’application conserve les racines des dépôts dans le tableau `projects` du fichier `desktop.json`, dans le [répertoire de données](/fr/docs/history-and-logs/#emplacement).
 
 Le champ facultatif `cli` accepte un chemin absolu vers l’exécutable `hugin-ci` et a priorité sur la recherche dans le `PATH`.
 

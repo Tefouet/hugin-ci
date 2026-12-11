@@ -6,7 +6,7 @@ description: Quand et comment hugin-ci télécharge des versions épinglées d�
 Certaines vérifications utilisent des outils externes : OSV-Scanner, gosec, Trivy, Hadolint. Quand l’un d’eux manque dans le projet et dans votre `PATH`, hugin-ci peut télécharger la version épinglée depuis les releases GitHub de l’outil.
 
 - Le SHA-256 du binaire est vérifié à chaque exécution.
-- Les outils sont conservés dans le [répertoire de données](/hugin-ci/fr/docs/history-and-logs/#emplacement), sous `tools/`.
+- Les outils sont conservés dans le [répertoire de données](/fr/docs/history-and-logs/#emplacement), sous `tools/`.
 - Les hooks ne téléchargent jamais.
 - Si un outil ne peut pas être récupéré, la vérification est signalée comme non exécutée.
 

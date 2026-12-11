@@ -3,8 +3,8 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
 export default defineConfig({
-  site: 'https://tefouet.github.io',
-  base: '/hugin-ci',
+  // GitHub Pages, on a custom domain: the site sits at its root.
+  site: 'https://hugin-ci.huginmboa.com',
   trailingSlash: 'always',
   integrations: [
     starlight({

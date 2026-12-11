@@ -55,7 +55,7 @@ export function checkLinks(dist, base, { twins = true } = {}) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dist = process.argv[2] ?? 'dist';
   const twins = !process.argv.includes('--no-twins');
-  const { broken, missingTwins } = checkLinks(dist, '/hugin-ci', { twins });
+  const { broken, missingTwins } = checkLinks(dist, '/', { twins });
   for (const b of broken) console.error(`broken link in ${b.from}: ${b.href}`);
   for (const t of missingTwins) console.error(`no translation twin for ${t}`);
   if (broken.length || missingTwins.length) process.exit(1);

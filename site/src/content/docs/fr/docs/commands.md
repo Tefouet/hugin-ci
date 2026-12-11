@@ -24,15 +24,15 @@ description: Les commandes de hugin-ci et leurs options.
 
 | Commande | Page |
 |---|---|
-| `install`, `doctor` | [Installation](/hugin-ci/fr/docs/install/) |
-| `uninstall` | [Désinstallation](/hugin-ci/fr/docs/uninstall/) |
-| `install --replace-legacy`, `--keep-legacy` | [Migration depuis outils-ci](/hugin-ci/fr/docs/migrating-from-outils-ci/) |
-| `install --tools`, `doctor --verbose` | [Outils facultatifs](/hugin-ci/fr/docs/quality-gate/#outils-facultatifs), [Outils téléchargés](/hugin-ci/fr/docs/downloaded-tools/) |
-| `verify` | [Ce qui s’exécute, et quand](/hugin-ci/fr/docs/what-runs-when/) |
-| `accept` | [Accepter une dégradation](/hugin-ci/fr/docs/quality-gate/accepting/) |
-| `scan` | [Scan](/hugin-ci/fr/docs/scan/) |
-| `act` | [Exécuter un workflow en local](/hugin-ci/fr/docs/run-workflows-locally/) |
-| `history`, `logs` | [Historique et journaux](/hugin-ci/fr/docs/history-and-logs/) |
-| `watch` | [Vue en direct](/hugin-ci/fr/docs/live-view/) |
-| `ui` | [Interface interactive](/hugin-ci/fr/docs/interactive-screen/) |
-| `trust` | [Approbation des commandes](/hugin-ci/fr/docs/commands-approval/) |
+| `install`, `doctor` | [Installation](/fr/docs/install/) |
+| `uninstall` | [Désinstallation](/fr/docs/uninstall/) |
+| `install --replace-legacy`, `--keep-legacy` | [Migration depuis outils-ci](/fr/docs/migrating-from-outils-ci/) |
+| `install --tools`, `doctor --verbose` | [Outils facultatifs](/fr/docs/quality-gate/#outils-facultatifs), [Outils téléchargés](/fr/docs/downloaded-tools/) |
+| `verify` | [Ce qui s’exécute, et quand](/fr/docs/what-runs-when/) |
+| `accept` | [Accepter une dégradation](/fr/docs/quality-gate/accepting/) |
+| `scan` | [Scan](/fr/docs/scan/) |
+| `act` | [Exécuter un workflow en local](/fr/docs/run-workflows-locally/) |
+| `history`, `logs` | [Historique et journaux](/fr/docs/history-and-logs/) |
+| `watch` | [Vue en direct](/fr/docs/live-view/) |
+| `ui` | [Interface interactive](/fr/docs/interactive-screen/) |
+| `trust` | [Approbation des commandes](/fr/docs/commands-approval/) |

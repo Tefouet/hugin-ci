@@ -57,9 +57,9 @@ Les autres sections de la configuration sont décrites avec la fonctionnalité q
 
 | Clé | Page |
 |---|---|
-| `quality`, `budgets` | [Configuration de la barrière qualité](/hugin-ci/fr/docs/quality-gate/configuration/) |
-| `scan` | [Configuration du scan](/hugin-ci/fr/docs/scan/configuration/) |
-| `tests.junit` | [Tests instables](/hugin-ci/fr/docs/scan/flaky-tests/) |
-| `hooks.trust` (fichier utilisateur seulement) | [Approbation des commandes](/hugin-ci/fr/docs/commands-approval/) |
-| `act.network` | [Exécuter un workflow en local](/hugin-ci/fr/docs/run-workflows-locally/) |
-| `tools.download`, `security.offline` | [Outils téléchargés](/hugin-ci/fr/docs/downloaded-tools/) |
+| `quality`, `budgets` | [Configuration de la barrière qualité](/fr/docs/quality-gate/configuration/) |
+| `scan` | [Configuration du scan](/fr/docs/scan/configuration/) |
+| `tests.junit` | [Tests instables](/fr/docs/scan/flaky-tests/) |
+| `hooks.trust` (fichier utilisateur seulement) | [Approbation des commandes](/fr/docs/commands-approval/) |
+| `act.network` | [Exécuter un workflow en local](/fr/docs/run-workflows-locally/) |
+| `tools.download`, `security.offline` | [Outils téléchargés](/fr/docs/downloaded-tools/) |

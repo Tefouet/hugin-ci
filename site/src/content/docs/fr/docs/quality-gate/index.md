@@ -5,7 +5,7 @@ description: Ce que la barrière qualité mesure sur les lignes modifiées par u
 
 Avant chaque push, une barrière qualité mesure **ce que le push change**, et non tout le projet. C’est le dernier contrôle de `git push` et de `hugin-ci verify`.
 
-La dette déjà présente ne bloque jamais : une fonction déjà trop complexe qui n’empire pas passe, et un bloc déjà dupliqué aussi. Pour mesurer tout le projet, utilisez [`hugin-ci scan`](/hugin-ci/fr/docs/scan/).
+La dette déjà présente ne bloque jamais : une fonction déjà trop complexe qui n’empire pas passe, et un bloc déjà dupliqué aussi. Pour mesurer tout le projet, utilisez [`hugin-ci scan`](/fr/docs/scan/).
 
 ## Règles
 
@@ -17,7 +17,7 @@ La dette déjà présente ne bloque jamais : une fonction déjà trop complexe 
 | Code mort | une ligne modifiée tombe sur un élément inutilisé (Go : n’importe où dans le corps d’une fonction ou méthode inutilisée) | activé | Go : `deadcode`. JS/TS : `knip`, en dépendance de développement du projet. Python : `vulture` |
 | Budgets | un budget de fichiers ou de durée des tests est dépassé | aucun | intégré |
 
-Un échec indique `fichier:ligne`, le symbole, la valeur mesurée et le seuil, puis comment corriger ou lancer `hugin-ci accept` (voir [Accepter une dégradation](/hugin-ci/fr/docs/quality-gate/accepting/)). Les seuils se règlent dans la [configuration](/hugin-ci/fr/docs/quality-gate/configuration/).
+Un échec indique `fichier:ligne`, le symbole, la valeur mesurée et le seuil, puis comment corriger ou lancer `hugin-ci accept` (voir [Accepter une dégradation](/fr/docs/quality-gate/accepting/)). Les seuils se règlent dans la [configuration](/fr/docs/quality-gate/configuration/).
 
 ## Couverture
 
@@ -111,7 +111,7 @@ Les outils de sécurité suivent les mêmes règles. `doctor` suggère ceux qui 
 - bandit et semgrep avec pipx ou uv ;
 - Trivy, hadolint et zizmor avec Homebrew. Sans brew, il affiche le site de chaque outil.
 
-Certains de ces outils peuvent aussi être téléchargés dans une version épinglée : voir [Outils téléchargés](/hugin-ci/fr/docs/downloaded-tools/).
+Certains de ces outils peuvent aussi être téléchargés dans une version épinglée : voir [Outils téléchargés](/fr/docs/downloaded-tools/).
 
 ## « Non exécuté » et `strict`
 

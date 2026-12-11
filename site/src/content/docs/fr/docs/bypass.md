@@ -20,7 +20,7 @@ Git n’exécute aucun hook : hugin-ci ne voit donc pas la commande, et rien n�
 HUGIN_CI_SKIP=1 git push
 ```
 
-hugin-ci saute ses contrôles pour cette commande, [barrière qualité](/hugin-ci/fr/docs/quality-gate/) comprise. Il enregistre le contournement :
+hugin-ci saute ses contrôles pour cette commande, [barrière qualité](/fr/docs/quality-gate/) comprise. Il enregistre le contournement :
 
 - dans l’historique, avec le statut `ignoré` ;
 - dans le journal de l’exécution.
