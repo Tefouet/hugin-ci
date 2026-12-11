@@ -185,7 +185,12 @@ svg {
 .site-footer__links {
   display: flex;
   flex-wrap: wrap;
-  gap: 1.5rem;
+  gap: 0 1.5rem;
+}
+
+.site-footer__links a {
+  display: inline-block;
+  padding-block: 0.7rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

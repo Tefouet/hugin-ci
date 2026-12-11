@@ -9,6 +9,18 @@
   --c-night: #08130e;
   --c-line: #26362e;
   --c-fail: #f07a6a;
+  /* Grey scale tinted with the raven's green, darkest to lightest. */
+  --c-gray-950: #0b4a36;
+  --c-gray-900: #0f3326;
+  --c-gray-800: #24302a;
+  --c-gray-700: #34443b;
+  --c-gray-600: #55665c;
+  --c-gray-500: #6c7d73;
+  --c-gray-400: #8a9a90;
+  --c-gray-300: #c4d0c8;
+  --c-gray-200: #cfeadd;
+  --c-gray-100: #f3f6f4;
+  --c-gray-50: #f4f7f5;
   --c-warn: #e3c071;
 
   --font-sans: 'Go', ui-sans-serif, system-ui, sans-serif;

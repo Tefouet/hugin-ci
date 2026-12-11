@@ -99,7 +99,10 @@ const panels = [
     font: inherit;
     font-size: var(--step--1);
     cursor: pointer;
-    transition: background-color 120ms ease, color 120ms ease;
+    transition: background-color 120ms ease, color 120ms ease, transform 120ms ease;
+  }
+  [role='tab']:active {
+    transform: scale(0.96);
   }
   [role='tab']:hover {
     color: var(--c-paper);

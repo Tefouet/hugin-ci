@@ -25,7 +25,7 @@ export const fr: Dict = {
   copy: {
     button: 'Copier',
     done: 'Copié',
-    failed: 'Sélectionnez et copiez',
+    failed: 'Non copié',
   },
   demo: {
     title: 'À quoi ça ressemble',

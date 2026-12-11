@@ -31,14 +31,14 @@ const segments = [20, 280, 540];
           </g>
         </svg>
         <div class="pipe__labels">
-          {d.pipeline.stages.map((s, i) => <code class={`pipe__label pipe__label--${i}`}>{s.name}</code>)}
+          {d.pipeline.stages.map((s, i) => { const Tag = s.name.startsWith('git ') ? 'code' : 'span'; return <Tag class={`pipe__label pipe__label--${i}`}>{s.name}</Tag>; })}
         </div>
       </div>
 
       <ol class="pipe__steps">
         {d.pipeline.stages.map((s, i) => (
           <li class="pipe__step" data-step={i}>
-            <code class="pipe__name">{s.name}</code>
+            {s.name.startsWith('git ') ? <code class="pipe__name">{s.name}</code> : <span class="pipe__name">{s.name}</span>}
             <h3>{s.title}</h3>
             <p><Rich text={s.body} /></p>
           </li>
@@ -122,7 +122,7 @@ const segments = [20, 280, 540];
   [data-ready] .pipe__step {
     min-height: 62vh;
     align-content: center;
-    opacity: 0.55;
+    opacity: 0.75;
   }
   [data-ready] .pipe__seg {
     fill: var(--c-line);

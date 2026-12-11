@@ -23,7 +23,7 @@ export const en = {
   copy: {
     button: 'Copy',
     done: 'Copied',
-    failed: 'Select and copy',
+    failed: 'Not copied',
   },
   demo: {
     title: 'What it looks like',
