@@ -1,5 +1,6 @@
 ---
 import CopyCommand from './CopyCommand.astro';
+import Rich from './Rich.astro';
 import { t, localePath, type Locale } from '../i18n/index.ts';
 import { installCommands, releases } from '../data/links.ts';
 
@@ -46,7 +47,7 @@ const panels = [
       </div>
       <div role="tabpanel" id="panel-manual" aria-labelledby="tab-manual" class="tabs__panel">
         <h3 class="tabs__heading">{d.install.tabs.manual}</h3>
-        <p class="tabs__note">{d.install.manualBody}</p>
+        <p class="tabs__note"><Rich text={d.install.manualBody} /></p>
         <p class="tabs__links">
           <a href={releases}>{d.install.manualLink}</a>
           <a href={localePath(locale, 'docs/verify-a-release/')}>{d.trust.verify}</a>
@@ -58,7 +59,7 @@ const panels = [
       <p>{d.install.then}</p>
       <CopyCommand command="hugin-ci install" locale={locale} />
       <CopyCommand command="hugin-ci doctor" locale={locale} />
-      <p class="tabs__note">{d.install.thenNote}</p>
+      <p class="tabs__note"><Rich text={d.install.thenNote} /></p>
       <p><a class="install__docs" href={localePath(locale, 'docs/install/')}>{d.install.readDocs}</a></p>
     </div>
   </div>

@@ -1,6 +1,7 @@
 ---
 import shipping from '../../scripts/demo/shipping.go?raw';
 import { gateExcerpt, statusOf } from '../scripts/transcript.ts';
+import Rich from './Rich.astro';
 import { t, localePath, type Locale } from '../i18n/index.ts';
 
 interface Props {
@@ -42,7 +43,7 @@ const added = shipping.replace(/\n$/, '').split('\n').slice(0, 17);
             </div>
           ))}
         </dl>
-        <p class="gate__accept">{d.gate.accept}</p>
+        <p class="gate__accept"><Rich text={d.gate.accept} /></p>
         <p><a href={localePath(locale, 'docs/quality-gate/')}>{d.gate.more}</a></p>
       </div>
     </div>

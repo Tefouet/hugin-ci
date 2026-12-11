@@ -63,6 +63,7 @@ export function initTerminal(box: HTMLElement): void {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let current = 0;
   let run: AbortController | undefined;
+  let seen: IntersectionObserver | undefined; // first autoplay, until the reader acts
 
   const select = (i: number) => {
     current = i;
@@ -74,6 +75,8 @@ export function initTerminal(box: HTMLElement): void {
   };
 
   const stop = () => {
+    seen?.disconnect();
+    seen = undefined;
     run?.abort();
     run = undefined;
     box.dataset.playing = '';
@@ -120,10 +123,8 @@ export function initTerminal(box: HTMLElement): void {
   if (still) return showAll(scenes[0]);
   // Hide the first scene until it is seen, so it can be typed in front of the reader.
   for (const line of scenes[0].lines) line.hidden = true;
-  const seen = new IntersectionObserver((entries) => {
-    if (!entries.some((e) => e.isIntersecting)) return;
-    seen.disconnect();
-    start(0);
+  seen = new IntersectionObserver((entries) => {
+    if (entries.some((e) => e.isIntersecting)) start(0);
   }, { threshold: 0.35 });
   seen.observe(box);
 }

@@ -1,4 +1,5 @@
 ---
+import Rich from './Rich.astro';
 import { t, type Locale } from '../i18n/index.ts';
 
 interface Props {
@@ -39,7 +40,7 @@ const segments = [20, 280, 540];
           <li class="pipe__step" data-step={i}>
             <code class="pipe__name">{s.name}</code>
             <h3>{s.title}</h3>
-            <p>{s.body}</p>
+            <p><Rich text={s.body} /></p>
           </li>
         ))}
       </ol>

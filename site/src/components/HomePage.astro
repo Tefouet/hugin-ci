@@ -1,0 +1,25 @@
+---
+import Home from '../layouts/Home.astro';
+import Hero from './Hero.astro';
+import TerminalDemo from './TerminalDemo.astro';
+import Pipeline from './Pipeline.astro';
+import QualityDiff from './QualityDiff.astro';
+import DesktopApp from './DesktopApp.astro';
+import Trust from './Trust.astro';
+import InstallSection from './InstallSection.astro';
+import type { Locale } from '../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+---
+<Home locale={locale}>
+  <Hero locale={locale} />
+  <TerminalDemo locale={locale} />
+  <Pipeline locale={locale} />
+  <QualityDiff locale={locale} />
+  <DesktopApp locale={locale} />
+  <Trust locale={locale} />
+  <InstallSection locale={locale} />
+</Home>

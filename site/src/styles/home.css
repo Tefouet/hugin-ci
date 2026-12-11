@@ -71,6 +71,13 @@ pre {
   tab-size: 4;
 }
 
+p code,
+li code {
+  font-size: 0.86em;
+  color: var(--c-paper);
+  white-space: nowrap;
+}
+
 svg {
   display: block;
 }

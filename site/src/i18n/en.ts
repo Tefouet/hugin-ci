@@ -56,12 +56,12 @@ export const en = {
       {
         name: 'git commit',
         title: 'Secrets stay out of history',
-        body: 'Gitleaks, built in, scans the staged content. Your .gitleaks.toml and .gitleaksignore are honoured, and anything it finds is redacted in the output.',
+        body: 'Gitleaks, built in, scans the staged content. Your `.gitleaks.toml` and `.gitleaksignore` are honoured, and anything it finds is redacted in the output.',
       },
       {
         name: 'git push',
         title: 'Your project’s own checks',
-        body: 'Actionlint on .github/workflows, then the checks of each language it finds, in parallel: Node scripts with your package manager, cargo test, go vet and go test, Ruff and pytest.',
+        body: 'Actionlint on `.github/workflows`, then the checks of each language it finds, in parallel: Node scripts with your package manager, `cargo test`, `go vet` and `go test`, Ruff and pytest.',
       },
       {
         name: 'quality gate',
@@ -82,7 +82,7 @@ export const en = {
       { name: 'Duplication', value: '50 tokens' },
       { name: 'Dead code', value: 'on changed lines' },
     ],
-    accept: 'When the degradation is deliberate, hugin-ci accept records it as a committed exception, so the team can see it in review.',
+    accept: 'When the degradation is deliberate, `hugin-ci accept` records it as a committed exception, so the team can see it in review.',
     more: 'How the quality gate works',
   },
   desktop: {
@@ -100,10 +100,10 @@ export const en = {
   },
   trust: {
     title: 'It only ever says yes or no',
-    lead: 'hugin-ci sits between you and git push. It never acts in your place.',
+    lead: 'hugin-ci sits between you and `git push`. It never acts in your place.',
     points: [
       'It never pushes, never commits and never rewrites history.',
-      'It never writes inside a project unless you run hugin-ci install --repo there.',
+      'It never writes inside a project unless you run `hugin-ci install --repo` there.',
       'The hooks never reach the network. Your code stays on your machine.',
       'It runs next to Husky, Lefthook or pre-commit, not instead of them.',
       'Releases are signed with cosign and ship with an SBOM and build provenance.',
@@ -121,10 +121,10 @@ export const en = {
       manual: 'Manual',
     },
     goNote: 'Needs Go 1.26 or later.',
-    manualBody: 'Download the archive for your platform from the releases page, check it against checksums.txt, and put hugin-ci on your PATH.',
+    manualBody: 'Download the archive for your platform from the releases page, check it against `checksums.txt`, and put `hugin-ci` on your `PATH`.',
     manualLink: 'Releases on GitHub',
     then: 'Then turn on the hooks and check the setup:',
-    thenNote: 'install changes your global Git configuration only. doctor tells you what is missing and how to fix it.',
+    thenNote: '`install` changes your global Git configuration only. `doctor` tells you what is missing and how to fix it.',
     readDocs: 'Read the docs',
   },
   footer: {

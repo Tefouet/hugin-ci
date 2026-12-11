@@ -58,12 +58,12 @@ export const fr: Dict = {
       {
         name: 'git commit',
         title: 'Les secrets restent hors de l’historique',
-        body: 'Gitleaks, intégré, scanne le contenu indexé. Vos .gitleaks.toml et .gitleaksignore sont respectés, et ce qu’il trouve est masqué dans la sortie.',
+        body: 'Gitleaks, intégré, scanne le contenu indexé. Vos `.gitleaks.toml` et `.gitleaksignore` sont respectés, et ce qu’il trouve est masqué dans la sortie.',
       },
       {
         name: 'git push',
         title: 'Les contrôles de votre projet',
-        body: 'Actionlint sur .github/workflows, puis les contrôles de chaque langage détecté, en parallèle : scripts Node avec votre gestionnaire de paquets, cargo test, go vet et go test, Ruff et pytest.',
+        body: 'Actionlint sur `.github/workflows`, puis les contrôles de chaque langage détecté, en parallèle : scripts Node avec votre gestionnaire de paquets, `cargo test`, `go vet` et `go test`, Ruff et pytest.',
       },
       {
         name: 'barrière qualité',
@@ -84,7 +84,7 @@ export const fr: Dict = {
       { name: 'Duplication', value: '50 tokens' },
       { name: 'Code mort', value: 'sur les lignes modifiées' },
     ],
-    accept: 'Quand la dégradation est voulue, hugin-ci accept l’enregistre comme une exception commitée, visible par l’équipe en revue.',
+    accept: 'Quand la dégradation est voulue, `hugin-ci accept` l’enregistre comme une exception commitée, visible par l’équipe en revue.',
     more: 'Le fonctionnement de la barrière qualité',
   },
   desktop: {
@@ -102,10 +102,10 @@ export const fr: Dict = {
   },
   trust: {
     title: 'Il ne fait que dire oui ou non',
-    lead: 'hugin-ci se place entre vous et git push. Il n’agit jamais à votre place.',
+    lead: 'hugin-ci se place entre vous et `git push`. Il n’agit jamais à votre place.',
     points: [
       'Il ne pousse jamais, ne commite jamais et ne réécrit jamais l’historique.',
-      'Il n’écrit jamais dans un projet, sauf si vous y lancez hugin-ci install --repo.',
+      'Il n’écrit jamais dans un projet, sauf si vous y lancez `hugin-ci install --repo`.',
       'Les hooks n’accèdent jamais au réseau. Votre code reste sur votre machine.',
       'Il tourne à côté de Husky, Lefthook ou pre-commit, pas à leur place.',
       'Les releases sont signées avec cosign, avec un SBOM et une attestation de provenance.',
@@ -123,10 +123,10 @@ export const fr: Dict = {
       manual: 'Manuelle',
     },
     goNote: 'Nécessite Go 1.26 ou plus récent.',
-    manualBody: 'Téléchargez l’archive de votre plateforme sur la page des releases, vérifiez-la avec checksums.txt et placez hugin-ci dans votre PATH.',
+    manualBody: 'Téléchargez l’archive de votre plateforme sur la page des releases, vérifiez-la avec `checksums.txt` et placez `hugin-ci` dans votre `PATH`.',
     manualLink: 'Releases sur GitHub',
     then: 'Ensuite, activez les hooks et vérifiez l’installation :',
-    thenNote: 'install ne modifie que votre configuration Git globale. doctor vous dit ce qui manque et comment le corriger.',
+    thenNote: '`install` ne modifie que votre configuration Git globale. `doctor` vous dit ce qui manque et comment le corriger.',
     readDocs: 'Lire la doc',
   },
   footer: {

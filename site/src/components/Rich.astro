@@ -1,0 +1,9 @@
+---
+import { splitCode } from '../scripts/inline.ts';
+
+interface Props {
+  text: string;
+}
+const parts = splitCode(Astro.props.text);
+---
+{parts.map((p) => (p.code ? <code>{p.text}</code> : p.text))}

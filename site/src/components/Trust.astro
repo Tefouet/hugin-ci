@@ -1,4 +1,5 @@
 ---
+import Rich from './Rich.astro';
 import { t, localePath, type Locale } from '../i18n/index.ts';
 
 interface Props {
@@ -11,11 +12,11 @@ const d = t(locale);
   <div class="wrap trust__grid">
     <div class="section__head">
       <h2 id="trust-title">{d.trust.title}</h2>
-      <p class="section__lead">{d.trust.lead}</p>
+      <p class="section__lead"><Rich text={d.trust.lead} /></p>
       <p><a href={localePath(locale, 'docs/verify-a-release/')}>{d.trust.verify}</a></p>
     </div>
     <ul class="trust__list">
-      {d.trust.points.map((p) => <li>{p}</li>)}
+      {d.trust.points.map((p) => <li><Rich text={p} /></li>)}
     </ul>
   </div>
 </section>
