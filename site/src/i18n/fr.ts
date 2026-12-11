@@ -20,7 +20,7 @@ export const fr: Dict = {
       'Installez hugin-ci une fois et tous les dépôts de votre machine ont les mêmes contrôles. Chaque commit est scanné à la recherche de secrets. Chaque push lance vos tests, vérifie vos workflows et mesure ce que vous avez changé. Si quelque chose casse, le push s’arrête ici, avant que la CI distante ne le voie.',
     installLabel: 'Installer sur macOS ou Linux',
     otherWays: 'Windows, Go et installation manuelle',
-    desktop: 'App desktop',
+    desktop: 'Application de bureau',
   },
   copy: {
     button: 'Copier',
@@ -90,15 +90,15 @@ export const fr: Dict = {
   desktop: {
     title: 'Les mêmes exécutions, dans une fenêtre',
     lead:
-      'L’app desktop suit les contrôles en direct, garde l’historique avec les logs complets et montre pourquoi une exécution a échoué. Dans Workflows, vous lisez les dépendances d’un job et le lancez en local avec act.',
+      'L’application de bureau suit les contrôles en direct, garde l’historique avec les logs complets et montre pourquoi une exécution a échoué. Dans Workflows, vous lisez les dépendances d’un job et le lancez en local avec act.',
     shots: {
       live: 'En direct : les contrôles en cours et les derniers résultats',
       history: 'Historique : chaque exécution, filtrée par résultat ou par projet',
       workflows: 'Workflows : graphe des jobs et diagnostics Actionlint',
       failure: 'Pourquoi l’échec, à côté du log',
     },
-    cta: 'Compiler l’app',
-    note: 'macOS pour l’instant. L’app se compile depuis les sources avec Wails tant qu’elle n’est pas publiée.',
+    cta: 'Compiler l’application',
+    note: 'macOS pour l’instant. L’application se compile depuis les sources avec Wails tant qu’elle n’est pas publiée.',
   },
   trust: {
     title: 'Il ne fait que dire oui ou non',
@@ -111,7 +111,7 @@ export const fr: Dict = {
       'Les releases sont signées avec cosign, avec un SBOM et une attestation de provenance.',
       'Un seul binaire statique pour macOS, Linux et Windows. Licence MIT.',
     ],
-    verify: 'Vérifier une release',
+    verify: 'Vérifier une version',
   },
   install: {
     title: 'Installation',

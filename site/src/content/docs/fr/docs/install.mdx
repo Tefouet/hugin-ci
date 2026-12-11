@@ -1,0 +1,133 @@
+---
+title: Installation
+description: Installer le binaire hugin-ci, puis activer les hooks Git globaux.
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+L’installation se fait en deux temps : placer le binaire `hugin-ci` dans votre `PATH`, puis lancer `hugin-ci install` pour activer les hooks.
+
+## Script d’installation
+
+Le plus court est le script en une ligne de votre plateforme.
+
+<Tabs>
+<TabItem label="macOS et Linux">
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tefouet/hugin-ci/main/install.sh | sh
+```
+
+</TabItem>
+<TabItem label="Windows">
+
+```powershell
+irm https://raw.githubusercontent.com/Tefouet/hugin-ci/main/install.ps1 | iex
+```
+
+</TabItem>
+</Tabs>
+
+Puis activez les hooks et vérifiez l’installation :
+
+```sh
+hugin-ci install
+hugin-ci doctor
+```
+
+### Ce que fait le script
+
+1. Il détecte le système et l’architecture : amd64 ou arm64. `install.sh` ne prend en charge que macOS et Linux, et renvoie vers `install.ps1` ailleurs. Une architecture sans build arrête le script.
+2. Il cherche la dernière version : la page `releases/latest` du dépôt redirige vers `…/tag/vX.Y.Z`. Si aucune version n’est publiée, le script s’arrête.
+3. Il télécharge l’archive de la version, `hugin-ci_<version>_<os>_<arch>.tar.gz` (`hugin-ci_<version>_windows_<arch>.zip` sous Windows), et le fichier `checksums.txt` de la même version, dans un dossier temporaire supprimé à la fin.
+4. Il compare le SHA-256 de l’archive à la ligne correspondante de `checksums.txt`. Si l’archive n’y figure pas ou si les sommes diffèrent, rien n’est installé.
+5. Il extrait le binaire et le place dans le dossier d’installation :
+   - `~/.local/bin/hugin-ci` sur macOS et Linux ;
+   - `%LOCALAPPDATA%\Programs\hugin-ci\hugin-ci.exe` sous Windows.
+6. Il signale si ce dossier n’est pas dans votre `PATH`, puis affiche les deux commandes à lancer ensuite.
+
+Le script ne demande ni `sudo` ni droits d’administrateur. Il ne touche pas à votre configuration Git et ne lance jamais `hugin-ci install` lui-même : c’est à vous de le faire.
+
+Sur macOS et Linux, il lui faut `sha256sum` ou `shasum` pour vérifier le téléchargement. Sous Windows, une erreur arrête le script sans fermer la fenêtre PowerShell lancée par `irm | iex`.
+
+### Variables d’environnement
+
+| Variable | Rôle | Défaut |
+|---|---|---|
+| `HUGIN_CI_VERSION` | Version à installer, par exemple `0.3.0` | la dernière version |
+| `HUGIN_CI_INSTALL_DIR` | Dossier où placer le binaire | `~/.local/bin`, ou `%LOCALAPPDATA%\Programs\hugin-ci` sous Windows |
+| `HUGIN_CI_BASE_URL` | Adresse depuis laquelle les versions sont téléchargées | `https://github.com/Tefouet/hugin-ci/releases/download` |
+| `HUGIN_CI_LATEST_URL` | Page qui redirige vers la dernière version | `https://github.com/Tefouet/hugin-ci/releases/latest` |
+
+Par exemple, pour installer une version précise dans un autre dossier :
+
+<Tabs>
+<TabItem label="macOS et Linux">
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tefouet/hugin-ci/main/install.sh | HUGIN_CI_VERSION=0.3.0 HUGIN_CI_INSTALL_DIR="$HOME/bin" sh
+```
+
+</TabItem>
+<TabItem label="Windows">
+
+```powershell
+$env:HUGIN_CI_VERSION = '0.3.0'
+irm https://raw.githubusercontent.com/Tefouet/hugin-ci/main/install.ps1 | iex
+```
+
+</TabItem>
+</Tabs>
+
+## Archive manuelle
+
+Téléchargez l’archive de votre plateforme dans les [releases](https://github.com/Tefouet/hugin-ci/releases), placez `hugin-ci` (ou `hugin-ci.exe`) dans votre `PATH`, puis lancez `hugin-ci install` et `hugin-ci doctor`. Pour contrôler l’archive avant de l’utiliser, voir [Vérifier une version](/hugin-ci/fr/docs/verify-a-release/).
+
+## Avec Go
+
+Compilez-le avec Go 1.26 ou plus récent :
+
+```sh
+go install github.com/Tefouet/hugin-ci/cmd/hugin-ci@latest
+```
+
+## Activer les hooks
+
+```sh
+hugin-ci install
+hugin-ci doctor
+```
+
+`install` ne modifie que votre configuration Git **globale**. La méthode dépend de votre version de Git.
+
+### Git 2.54 ou plus récent
+
+`install` déclare deux hooks de configuration :
+
+- `hook.hugin-ci-commit` (pre-commit) ;
+- `hook.hugin-ci-push` (pre-push).
+
+Ils s’exécutent en plus des hooks propres à chaque dépôt (Husky, Lefthook, pre-commit, `.git/hooks`), jamais à leur place.
+
+### Git plus ancien
+
+`install` définit un `core.hooksPath` global vers un dossier géré par hugin-ci. Chaque script lance hugin-ci, puis enchaîne sur le hook du dépôt s’il existe.
+
+<Aside type="caution">
+Un dépôt qui définit son propre `core.hooksPath` local (Husky, par exemple) l’emporte sur le global : hugin-ci ne s’y exécute pas, et `doctor` le signale. Mettez Git à jour, ou lancez `hugin-ci install --repo` dans ce dépôt.
+</Aside>
+
+### Options
+
+- `--fallback` force le mode `core.hooksPath` même avec un Git récent.
+- `--repo` ajoute une ligne hugin-ci aux hooks propres du dépôt courant. C’est la solution pour un dépôt qui a son propre `core.hooksPath` avec un Git antérieur à 2.54, et le seul cas où hugin-ci écrit dans un projet.
+- `--tools` installe aussi les outils de qualité et de sécurité manquants. Voir [Outils facultatifs](/hugin-ci/fr/docs/quality-gate/#outils-facultatifs).
+- `--replace-legacy` et `--keep-legacy` règlent la cohabitation avec outils-ci. Voir [Migration depuis outils-ci](/hugin-ci/fr/docs/migrating-from-outils-ci/).
+
+### Si le binaire change de place
+
+Les hooks appellent le binaire par le chemin absolu depuis lequel il a été lancé. Le lien symbolique d’un gestionnaire de paquets est conservé : les mises à jour continuent de fonctionner. Si le binaire est déplacé, relancez `hugin-ci install` ; `doctor` signale un binaire introuvable.
+
+## Vérifier l’installation
+
+`hugin-ci doctor` vérifie Git, les hooks installés, les conflits de `core.hooksPath`, les outils de chaque langage et les outils de qualité facultatifs, puis dit quoi corriger.
