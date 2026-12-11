@@ -34,6 +34,11 @@ type Config struct {
 	Tests    Tests               `json:"-"` // report discovery does not affect how tests run
 	Security Security            `json:"-"` // scan only; never part of Hash
 	Tools    Tools               `json:"-"` // user file only; never part of Hash
+	Hooks    Hooks               `json:"-"` // user file only; never part of Hash
+}
+
+type Hooks struct {
+	Trust string // "warn" (default) | "ask" | "off": repository commands approval
 }
 
 // Tools holds the settings of the pinned tool downloads. They are read from
@@ -149,6 +154,9 @@ type fileConfig struct {
 	Tools *struct {
 		Download *bool `yaml:"download"`
 	} `yaml:"tools"`
+	Hooks *struct {
+		Trust *string `yaml:"trust"`
+	} `yaml:"hooks"`
 }
 
 func defaults() Config {
@@ -159,6 +167,7 @@ func defaults() Config {
 		Commands: map[string][]string{},
 		Timeout:  15 * time.Minute,
 		Tools:    Tools{Download: true},
+		Hooks:    Hooks{Trust: "warn"},
 		Scan:     Scan{Period: 182 * 24 * time.Hour, Hotspots: 10, Profile: "quick"},
 		Quality: Quality{
 			Coverage:    80,
@@ -318,6 +327,14 @@ func apply(cfg *Config, path string, user bool) error {
 	}
 	if user && fc.Tools != nil && fc.Tools.Download != nil {
 		cfg.Tools.Download = *fc.Tools.Download
+	}
+	if user && fc.Hooks != nil && fc.Hooks.Trust != nil {
+		switch v := *fc.Hooks.Trust; v {
+		case "warn", "ask", "off":
+			cfg.Hooks.Trust = v
+		default:
+			return errors.New(i18n.T("config.err.hookstrust", path, v))
+		}
 	}
 	if fc.Security != nil {
 		if fc.Security.Offline != nil {

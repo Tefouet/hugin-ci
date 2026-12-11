@@ -855,6 +855,7 @@
   "app.workflow.rerunjob": "Run this job again",
   "app.history.partial": "%d of %d jobs run",
   "app.launch.job": "%s · job %s",
+  "config.err.hookstrust": "%s: invalid hooks.trust %q (expected warn, ask or off)",
   "hook.redact.off": "HUGIN_CI_NO_REDACT=1: secrets are not redacted in this run.",
   "ui.short": "Open the interactive screen",
   "ui.err.notty": "hugin-ci ui needs a terminal",

@@ -420,3 +420,22 @@ func TestToolsInRepoFileIgnored(t *testing.T) {
 		t.Fatal("a repo file must not override the user file")
 	}
 }
+
+func TestConfigHooksTrust(t *testing.T) {
+	if cfg := mustLoad(t, "", ""); cfg.Hooks.Trust != "warn" {
+		t.Fatalf("default %q", cfg.Hooks.Trust)
+	}
+	if cfg := mustLoad(t, "hooks:\n  trust: ask\n", ""); cfg.Hooks.Trust != "ask" {
+		t.Fatalf("user ask: %q", cfg.Hooks.Trust)
+	}
+	if cfg := mustLoad(t, "hooks:\n  trust: ask\n", "hooks:\n  trust: off\n"); cfg.Hooks.Trust != "ask" {
+		t.Fatalf("repo must not override: %q", cfg.Hooks.Trust)
+	}
+	if cfg := mustLoad(t, "", "hooks:\n  trust: off\n"); cfg.Hooks.Trust != "warn" {
+		t.Fatalf("repo must be ignored: %q", cfg.Hooks.Trust)
+	}
+	r, u, _, _ := layout(t, "hooks:\n  trust: maybe\n", "")
+	if _, err := Load(r, u); err == nil || !strings.Contains(err.Error(), "maybe") {
+		t.Fatalf("err %v", err)
+	}
+}
