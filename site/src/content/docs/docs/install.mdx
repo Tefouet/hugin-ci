@@ -1,0 +1,96 @@
+---
+title: Install
+description: Install the hugin-ci binary, then turn on the global Git hooks.
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+Installing hugin-ci takes two steps: put the binary on your `PATH`, then run `hugin-ci install` to turn on the hooks.
+
+## Get the binary
+
+### With the install script
+
+<Tabs>
+  <TabItem label="macOS and Linux">
+    ```sh
+    curl -fsSL https://raw.githubusercontent.com/Tefouet/hugin-ci/main/install.sh | sh
+    ```
+  </TabItem>
+  <TabItem label="Windows">
+    ```powershell
+    irm https://raw.githubusercontent.com/Tefouet/hugin-ci/main/install.ps1 | iex
+    ```
+  </TabItem>
+</Tabs>
+
+The script:
+
+1. finds the latest release (unless you set `HUGIN_CI_VERSION`);
+2. downloads the archive for your OS and architecture (amd64 or arm64), along with the release's `checksums.txt`;
+3. checks the archive's SHA-256 against `checksums.txt`. On a mismatch, it stops and installs nothing;
+4. puts the binary in `~/.local/bin/hugin-ci` (macOS and Linux) or `%LOCALAPPDATA%\Programs\hugin-ci\hugin-ci.exe` (Windows);
+5. tells you if that directory is not on your `PATH`.
+
+It needs no `sudo` and no administrator rights. It does not touch your Git configuration: it never runs `hugin-ci install`, so you run it yourself afterwards (see [Turn on the hooks](#turn-on-the-hooks)).
+
+`install.sh` needs `sha256sum` or `shasum` to check the download. It supports macOS and Linux only; on Windows, use `install.ps1`.
+
+#### Environment variables
+
+| Variable | Effect | Default |
+|---|---|---|
+| `HUGIN_CI_VERSION` | Version to install, for example `0.3.0` | the latest release |
+| `HUGIN_CI_INSTALL_DIR` | Where to put the binary | `~/.local/bin`, or `%LOCALAPPDATA%\Programs\hugin-ci` on Windows |
+| `HUGIN_CI_BASE_URL` | Where releases are downloaded from | `https://github.com/Tefouet/hugin-ci/releases/download` |
+| `HUGIN_CI_LATEST_URL` | The page that redirects to the latest release | `https://github.com/Tefouet/hugin-ci/releases/latest` |
+
+For example, to install a given version in another directory:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tefouet/hugin-ci/main/install.sh | HUGIN_CI_VERSION=0.3.0 HUGIN_CI_INSTALL_DIR="$HOME/bin" sh
+```
+
+### From a release archive
+
+Download the archive for your platform from the [releases](https://github.com/Tefouet/hugin-ci/releases) and put `hugin-ci` (or `hugin-ci.exe`) on your `PATH`. To check the archive first, see [Verify a release](/hugin-ci/docs/verify-a-release/).
+
+### With Go
+
+Build it with Go 1.26 or later:
+
+```sh
+go install github.com/Tefouet/hugin-ci/cmd/hugin-ci@latest
+```
+
+## Turn on the hooks
+
+```sh
+hugin-ci install
+hugin-ci doctor
+```
+
+`install` changes your **global** Git configuration only. `doctor` checks the setup and says what to fix.
+
+### Git 2.54 or later
+
+`install` declares the config-based hooks `hook.hugin-ci-commit` (pre-commit) and `hook.hugin-ci-push` (pre-push). They run in addition to each repository's own hooks (Husky, Lefthook, pre-commit, `.git/hooks`), never instead of them.
+
+### Older Git
+
+`install` sets a global `core.hooksPath` to a directory managed by hugin-ci. Each script runs hugin-ci, then chains to the repository's own hook, if any.
+
+<Aside type="caution">
+A repository that sets its own local `core.hooksPath` (Husky, for example) overrides the global one, so hugin-ci does not run there. `doctor` reports it. Upgrade Git, or run `hugin-ci install --repo` in that repository to add a hugin-ci line to its hooks.
+</Aside>
+
+### Options
+
+- `--fallback` forces the `core.hooksPath` mode even on recent Git.
+- `--repo` adds a hugin-ci line to the hooks of the current repository. Without it, hugin-ci never writes inside a project.
+- `--tools` also installs the missing quality and security tools. See [Optional tools](/hugin-ci/docs/quality-gate/#optional-tools).
+- `--replace-legacy` and `--keep-legacy` handle existing outils-ci hooks. See [Migrating from outils-ci](/hugin-ci/docs/migrating-from-outils-ci/).
+
+## If the binary moves
+
+The hooks call the binary by the absolute path it was started from. A package manager's symlink is kept, so upgrades keep working. If the binary moves, run `hugin-ci install` again; `doctor` reports a missing binary.

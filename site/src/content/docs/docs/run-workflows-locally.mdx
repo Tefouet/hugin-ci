@@ -1,0 +1,78 @@
+---
+title: Run a workflow locally
+description: Run a GitHub Actions workflow, or one of its jobs, on your machine with act.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+From the repository, pass the filename from `.github/workflows/` and an optional event:
+
+```sh
+hugin-ci act ci.yml
+hugin-ci act ci.yml --event pull_request
+hugin-ci act ci.yml --job build
+```
+
+## Prerequisites
+
+- `act` on `PATH`;
+- a running Docker engine.
+
+If either prerequisite is missing, the run exits with code 2 and records the reason for each job.
+
+## Events
+
+The default event is `push`. You can also select `pull_request` or `workflow_dispatch` with `--event`.
+
+## Run one job
+
+`--job <id>` runs one job of the file. act also runs the jobs it needs, so `--job deploy` runs `deploy` and everything `deploy` needs, directly or not. The log says which jobs that adds.
+
+- The jobs left out are recorded as skipped, and the run's state follows the jobs that ran.
+- `<id>` is a job ID of that file, not of a workflow it calls. An unknown one is refused with the list of IDs.
+
+## Runner images
+
+The command uses the project's `.actrc`.
+
+Without any actrc, hugin-ci gives act the `catthehacker/ubuntu` runner images pinned by digest (`ubuntu-latest=catthehacker/ubuntu@sha256:…`). A job always runs in the image hugin-ci was released with, and a tag moved on Docker Hub changes nothing.
+
+An actrc keeps your own images. `hugin-ci doctor` says which applies.
+
+## Without network
+
+Cut the job containers off from the network with either:
+
+- `hugin-ci act ci.yml --offline`;
+- `act: { network: none }` in `.hugin-ci.yml` or your user `config.yml`.
+
+```yaml
+act:
+  network: none
+```
+
+The job containers then run with `act --network none`: a step cannot download a dependency nor send anything out.
+
+Either file can turn the cut-off on; neither can turn it back off. The app has the same switch per project in Workflows.
+
+The log's first line says the network is cut, and a job that fails on a DNS or connection error gets a hint saying so.
+
+### What the cut-off does not cover
+
+<Aside type="caution">
+- act itself still uses the network on this machine: it pulls the images (once, then the pinned digest is cached) and clones the actions it has not cached yet (`--action-offline-mode` reuses the cached ones).
+- A job with `services:` runs on a network act creates for it, and `container: options:` can name a network of its own. The cut-off cannot remove either, so a run that selects such a job is refused with the job's name.
+- The Docker socket is mounted in the job container, as act always does: a step that talks to Docker can still start a container with network.
+- `--runner host` has no container to isolate: the run is refused with the reason, rather than run with network.
+</Aside>
+
+## Follow the run and read the results
+
+- Follow jobs with [`hugin-ci watch`](/hugin-ci/docs/live-view/).
+- Read their output with `hugin-ci logs <id>`.
+
+How results are recorded:
+
+- A job with no reported result is recorded as not run, even if the workflow exits successfully.
+- A failed matrix variant fails the job.
+- A failed or canceled workflow exits with code 1.
