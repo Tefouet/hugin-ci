@@ -7,6 +7,8 @@
 
 *[English version](README.md)*
 
+Site et documentation : <https://tefouet.github.io/hugin-ci/fr/>
+
 Une CI locale par des hooks Git globaux. Installez un binaire, lancez une
 commande, et chaque commit et chaque push de tous vos dépôts est vérifié sur
 votre machine, sans configurer chaque projet ni attendre la CI distante.
@@ -31,9 +33,25 @@ sur le réseau.
 
 ## Installation
 
-Téléchargez l'archive de votre plateforme dans les
-[releases](https://github.com/Tefouet/hugin-ci/releases), placez `hugin-ci`
-(ou `hugin-ci.exe`) dans votre `PATH`, puis :
+Sur macOS ou Linux, le script d'installation télécharge la dernière release,
+vérifie son SHA-256 avec `checksums.txt` et place `hugin-ci` dans
+`~/.local/bin` :
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tefouet/hugin-ci/main/install.sh | sh
+```
+
+Sous Windows (PowerShell), il l'installe dans `%LOCALAPPDATA%\Programs\hugin-ci` :
+
+```powershell
+irm https://raw.githubusercontent.com/Tefouet/hugin-ci/main/install.ps1 | iex
+```
+
+Aucun des deux scripts ne modifie votre configuration Git. Vous pouvez aussi
+télécharger l'archive de votre plateforme dans les
+[releases](https://github.com/Tefouet/hugin-ci/releases) et placer `hugin-ci`
+(ou `hugin-ci.exe`) dans votre `PATH` vous-même. Ensuite, quelle que soit la
+méthode :
 
 ```sh
 hugin-ci install
