@@ -1,0 +1,73 @@
+---
+import { t, type Locale } from '../i18n/index.ts';
+
+interface Props {
+  command: string;
+  locale: Locale;
+  label?: string;
+  prompt?: string;
+}
+const { command, locale, label, prompt = '$' } = Astro.props;
+const d = t(locale);
+---
+<div class="cmd" role="group" aria-label={label ?? command}>
+  <pre class="cmd__text"><code><span class="cmd__prompt" aria-hidden="true">{prompt} </span>{command}</code></pre>
+  <button class="cmd__copy" type="button" data-copy={command} data-done={d.copy.done} data-failed={d.copy.failed}>
+    <span data-label aria-live="polite">{d.copy.button}</span>
+  </button>
+</div>
+
+<script>
+  import { initCopyButtons } from '../scripts/copy.ts';
+  document.addEventListener('astro:page-load', () => initCopyButtons());
+</script>
+
+<style>
+  .cmd {
+    display: flex;
+    align-items: stretch;
+    max-width: 100%;
+    background: var(--c-night);
+    border: 1px solid var(--c-line);
+    border-radius: var(--radius-m);
+  }
+  .cmd__text {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0.85rem 1rem;
+    overflow-x: auto;
+    font-size: var(--step--1);
+    line-height: 1.5;
+    white-space: pre;
+    scrollbar-width: thin;
+  }
+  .cmd__prompt {
+    color: var(--c-mint);
+    user-select: none;
+  }
+  .cmd__copy {
+    flex: none;
+    min-width: 7.5rem;
+    min-height: 44px;
+    padding: 0 1rem;
+    border: 0;
+    border-left: 1px solid var(--c-line);
+    border-radius: 0 calc(var(--radius-m) - 1px) calc(var(--radius-m) - 1px) 0;
+    background: transparent;
+    color: var(--c-paper);
+    font: inherit;
+    font-size: var(--step--1);
+    cursor: pointer;
+    transition: background-color 120ms ease, transform 120ms ease;
+  }
+  .cmd__copy:hover {
+    background: var(--c-ink);
+  }
+  .cmd__copy:active {
+    transform: scale(0.96);
+  }
+  .cmd__copy[data-state='done'] {
+    color: var(--c-mint);
+  }
+</style>

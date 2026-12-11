@@ -1,0 +1,141 @@
+---
+import CopyCommand from './CopyCommand.astro';
+import { t, localePath, type Locale } from '../i18n/index.ts';
+import { installCommands, releases } from '../data/links.ts';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const d = t(locale);
+const panels = [
+  { id: 'unix', label: d.install.tabs.unix },
+  { id: 'windows', label: d.install.tabs.windows },
+  { id: 'go', label: d.install.tabs.go },
+  { id: 'manual', label: d.install.tabs.manual },
+];
+---
+<section id="install" class="section install" aria-labelledby="install-title">
+  <div class="wrap">
+    <div class="section__head">
+      <h2 id="install-title">{d.install.title}</h2>
+      <p class="section__lead">{d.install.lead}</p>
+    </div>
+
+    <div class="tabs" data-tabs>
+      <div class="tabs__list" role="tablist" aria-labelledby="install-title" hidden>
+        {panels.map((p, i) => (
+          <button type="button" role="tab" id={`tab-${p.id}`} aria-controls={`panel-${p.id}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1}>
+            {p.label}
+          </button>
+        ))}
+      </div>
+
+      <div role="tabpanel" id="panel-unix" aria-labelledby="tab-unix" class="tabs__panel">
+        <h3 class="tabs__heading">{d.install.tabs.unix}</h3>
+        <CopyCommand command={installCommands.sh} locale={locale} />
+      </div>
+      <div role="tabpanel" id="panel-windows" aria-labelledby="tab-windows" class="tabs__panel">
+        <h3 class="tabs__heading">{d.install.tabs.windows}</h3>
+        <CopyCommand command={installCommands.ps1} locale={locale} prompt="PS>" />
+      </div>
+      <div role="tabpanel" id="panel-go" aria-labelledby="tab-go" class="tabs__panel">
+        <h3 class="tabs__heading">{d.install.tabs.go}</h3>
+        <CopyCommand command={installCommands.go} locale={locale} />
+        <p class="tabs__note">{d.install.goNote}</p>
+      </div>
+      <div role="tabpanel" id="panel-manual" aria-labelledby="tab-manual" class="tabs__panel">
+        <h3 class="tabs__heading">{d.install.tabs.manual}</h3>
+        <p class="tabs__note">{d.install.manualBody}</p>
+        <p class="tabs__links">
+          <a href={releases}>{d.install.manualLink}</a>
+          <a href={localePath(locale, 'docs/verify-a-release/')}>{d.trust.verify}</a>
+        </p>
+      </div>
+    </div>
+
+    <div class="install__then">
+      <p>{d.install.then}</p>
+      <CopyCommand command="hugin-ci install" locale={locale} />
+      <CopyCommand command="hugin-ci doctor" locale={locale} />
+      <p class="tabs__note">{d.install.thenNote}</p>
+      <p><a class="install__docs" href={localePath(locale, 'docs/install/')}>{d.install.readDocs}</a></p>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { initTabs } from '../scripts/tabs.ts';
+  document.addEventListener('astro:page-load', () => initTabs());
+</script>
+
+<style>
+  .tabs,
+  .install__then {
+    max-width: 44rem;
+    display: grid;
+    gap: 1rem;
+  }
+  .install__then {
+    margin-top: 3rem;
+  }
+  .tabs__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+  .tabs__list[hidden] {
+    display: none;
+  }
+  [role='tab'] {
+    min-height: 44px;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: var(--radius-s);
+    background: transparent;
+    color: var(--c-paper-dim);
+    font: inherit;
+    font-size: var(--step--1);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  [role='tab']:hover {
+    color: var(--c-paper);
+  }
+  [role='tab'][aria-selected='true'] {
+    background: var(--c-ink);
+    color: var(--c-paper);
+  }
+  .tabs__panel {
+    display: grid;
+    gap: 0.75rem;
+  }
+  .tabs__panel[hidden] {
+    display: none;
+  }
+  [data-ready] .tabs__heading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .tabs__heading {
+    font-size: var(--step-0);
+    margin-top: 1rem;
+  }
+  .tabs__note {
+    color: var(--c-paper-dim);
+    font-size: var(--step--1);
+  }
+  .tabs__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+  }
+  .install__docs {
+    display: inline-block;
+    margin-top: 1rem;
+    font-weight: 700;
+  }
+</style>
