@@ -10,7 +10,7 @@ import { hasLines } from "./failure";
 import { failureBlock } from "./failure-block";
 import { exitText, launchLabel, t } from "./i18n";
 import { status } from "./live";
-import { needsChain } from "./job-run";
+import { needsChain, offlineAvailable } from "./job-run";
 import { logWriter } from "./log";
 import { button, cardHead, el, empty, errorText, iconButton, notice, pageHead, projectOptions, toast, when } from "./ui";
 
@@ -144,9 +144,18 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     option.value = value;
     runner.append(option);
   }
+  // Whether the jobs run without network, saved per project by the app.
+  const offlineSwitch = el("label", "switch");
+  const offline = el("input");
+  offline.type = "checkbox";
+  offline.setAttribute("role", "switch");
+  offlineSwitch.title = t("app.workflow.offline.hint");
+  const offlineLabel = el("span");
+  offlineLabel.append(el("span", "", t("app.workflow.offline")), el("span", "meta", t("app.workflow.offline.sub")));
+  offlineSwitch.append(offline, offlineLabel);
   const run = iconButton("play", t("app.workflow.run"), () => void launch(false), "primary");
   const stop = button(t("app.project.stop"), () => void launch(true));
-  toolbar.append(check, event, runner, run, stop);
+  toolbar.append(check, event, runner, offlineSwitch, run, stop);
   const message = notice("");
   const launchInfo = el("div");
   const portsInfo = el("div");
@@ -209,6 +218,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     check.disabled = loading;
     event.disabled = !file || !event.options.length;
     runner.disabled = !project || !!active?.Active;
+    offline.disabled = !project || !!active?.Active || !offlineAvailable(runner.value);
     run.disabled = busy || !project?.CLIFound || !!active?.Active || !file || !!file.File.ParseError
       || !event.value;
     for (const control of [jobRun, ...rerunJobs]) if (control) control.disabled = run.disabled;
@@ -390,9 +400,13 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
       message.textContent = "";
       content.replaceChildren();
       runner.value = "docker";
+      offline.checked = false;
       if (next) {
         void load();
         const root = next.Root;
+        void App.ActOffline(root).then(on => {
+          if (project?.Root === root) offline.checked = on;
+        }).catch(error => { message.textContent = errorText(error); });
         void App.ActRunner(root).then(value => {
           if (project?.Root === root) { runner.value = value; controls(); void checkPorts(); }
         }).catch(error => { message.textContent = errorText(error); });
@@ -405,6 +419,17 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     }
     controls();
   }
+
+  offline.addEventListener("change", async () => {
+    if (!project) return;
+    const root = project.Root, on = offline.checked;
+    try {
+      await App.SetActOffline(root, on);
+    } catch (error) {
+      message.textContent = errorText(error);
+      if (project?.Root === root) offline.checked = await App.ActOffline(root).catch(() => false);
+    }
+  });
 
   runner.addEventListener("change", async () => {
     if (!project) return;

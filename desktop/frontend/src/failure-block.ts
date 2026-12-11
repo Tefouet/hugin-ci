@@ -8,7 +8,7 @@ import { button, el, errorText, toast } from "./ui";
 // onLine; "Open" shows next to lines that name a file when the project root is known.
 export function failureBlock(s: Summary, opts: { root?: string; onLine: (unit: Unit, line: Line) => void }): HTMLElement | undefined {
   const units = s.Units ?? [];
-  if (!units.length) return undefined;
+  if (!units.length && !s.Hint) return undefined;
   const block = el("section", "failure-block");
   const copy = button(t("app.failure.copy"), async () => {
     const copied = await App.CopyText(summaryText(s, t)).catch(() => false);
@@ -42,5 +42,6 @@ export function failureBlock(s: Summary, opts: { root?: string; onLine: (unit: U
     if (lines.length) group.append(list);
     block.append(group);
   }
+  if (s.Hint) block.append(el("p", "failure-hint", s.Hint));
   return block;
 }

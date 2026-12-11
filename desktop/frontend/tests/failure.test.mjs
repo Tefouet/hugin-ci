@@ -41,3 +41,9 @@ test("hasLines tells whether any unit has a line", () => {
   assert.equal(hasLines({ Units: [unit([]), unit(null)] }), false);
   assert.equal(hasLines({ Units: [unit([]), unit([{ Text: "x", LogLine: 0, Path: "", Line: 0, Col: 0 }])] }), true);
 });
+
+test("summaryText ends with the summary's hint", () => {
+  const unit = { Kind: "run", Name: "", Job: "", Caller: "", Variant: "", StepIndex: -1, Lines: [{ Text: "dial tcp", LogLine: 0, Path: "", Line: 0, Col: 0 }] };
+  assert.equal(summaryText({ Units: [unit], Hint: "network was cut" }), "dial tcp\nnetwork was cut");
+  assert.equal(summaryText({ Units: [unit], Hint: "" }), "dial tcp");
+});

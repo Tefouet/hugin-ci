@@ -311,3 +311,28 @@ echo '{"jobID":"a","msg":"end","jobResult":"success"}' >&2
 		}
 	}
 }
+
+func TestActArgsNetworkNone(t *testing.T) {
+	for _, tc := range []struct {
+		network string
+		host    bool
+		want    bool
+	}{{"none", false, true}, {"", false, false}, {"host", false, false}, {"none", true, false}} {
+		root := fakeAct(t, `echo "$@" > args
+echo '{"jobID":"a","msg":"end","jobResult":"success"}'
+`)
+		t.Setenv("HOME", t.TempDir())
+		w, err := LoadWorkflow(root, "ci.yml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Network, w.Host = tc.network, tc.host
+		if _, err := w.Run(t.Context(), "push", io.Discard, func(Change) {}); err != nil {
+			t.Fatal(err)
+		}
+		data, _ := os.ReadFile(filepath.Join(root, "args"))
+		if got := strings.Contains(string(data), "--network none"); got != tc.want || (tc.host && strings.Contains(string(data), "--network")) {
+			t.Errorf("network %q host %v: args %q", tc.network, tc.host, data)
+		}
+	}
+}

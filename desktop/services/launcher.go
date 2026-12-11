@@ -28,6 +28,9 @@ const (
 // SecurityArg is the extra scan argument that includes the security part.
 const SecurityArg = "--security"
 
+// OfflineArg, as the 5th act argument, runs the jobs without network.
+const OfflineArg = "offline"
+
 type LaunchState struct {
 	Kind             LaunchKind
 	File             string // The selected workflow for an act launch.
@@ -120,8 +123,9 @@ func (l *Launcher) start(root string, r *launch, args []string) error {
 	switch r.state.Kind {
 	case LaunchAct:
 		// file, event and, optionally, the runner ("host" runs without Docker,
-		// "" is the default) and the one job to run.
-		if len(args) < 2 || len(args) > 4 {
+		// "" is the default), the one job to run, and OfflineArg to run the
+		// jobs without network.
+		if len(args) < 2 || len(args) > 5 || (len(args) == 5 && args[4] != OfflineArg && args[4] != "") {
 			return errors.New(i18n.T("app.err.launchargs"))
 		}
 		r.state.File = args[0]
@@ -129,9 +133,12 @@ func (l *Launcher) start(root string, r *launch, args []string) error {
 		if len(args) >= 3 && args[2] == RunnerHost {
 			command = append(command, "--runner", RunnerHost)
 		}
-		if len(args) == 4 && args[3] != "" {
+		if len(args) >= 4 && args[3] != "" {
 			r.state.Job = args[3]
 			command = append(command, "--job", args[3])
+		}
+		if len(args) == 5 && args[4] == OfflineArg {
+			command = append(command, "--offline")
 		}
 	case LaunchScan:
 		// Optionally, the profile ("" keeps the project's scan.profile), then

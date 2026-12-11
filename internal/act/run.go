@@ -34,6 +34,9 @@ type Workflow struct {
 	// Redact, when set, removes the secrets of each act line before it is
 	// printed or written to Steps.
 	Redact func(string) string
+	// Network "none" runs the job containers without network (act
+	// --network none). Ignored in Host mode: there is no container.
+	Network string
 
 	files []workflows.File // the repository's workflows, for local calls
 }
@@ -201,6 +204,9 @@ func (w Workflow) Run(ctx context.Context, event string, out io.Writer, onChange
 	} else {
 		args = append(args, platformArgs(w.root, home, configDir, os.Getenv("XDG_CONFIG_HOME"), fileExists)...)
 		args = append(args, pullArgs(w.root, home, configDir, os.Getenv("XDG_CONFIG_HOME"), os.ReadFile)...)
+		if w.Network == "none" {
+			args = append(args, "--network", "none")
+		}
 		// Jobs that publish the same host port cannot run side by side.
 		if ports := w.SharedPorts(); len(ports) > 0 {
 			fmt.Fprintln(out, i18n.T("act.serial", strings.Join(ports, ", ")))

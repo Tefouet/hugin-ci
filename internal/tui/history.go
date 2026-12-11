@@ -259,7 +259,7 @@ func (m *Model) detailLines(d *histDetailMsg) []string {
 		i18n.T("ui.history.detailhint"), "",
 	}
 	lines = append(lines, checkLines(d.events)...)
-	if len(d.summary.Units) > 0 {
+	if len(d.summary.Units) > 0 || d.summary.Hint != "" {
 		lines = append(lines, "", i18n.T("ui.failure.title"))
 		lines = append(lines, summaryLines(d.summary, failureMax)...)
 	}

@@ -39,6 +39,7 @@ type Env struct {
 	Source                  string // overrides the mode’s default source when set
 	IDFile                  string // receives the run ID immediately after Begin
 	ActHost                 bool   // act runs the jobs on this machine, without Docker
+	ActOffline              bool   // act runs the jobs without network (--offline)
 	Stdin                   io.Reader
 	Stdout, Stderr          io.Writer
 	Notifier                notify.Notifier
@@ -123,7 +124,7 @@ func Verify(ctx context.Context, e Env) int {
 
 // Act runs one workflow (or, with job, that job and the jobs it needs) and records the declared jobs as act reports them.
 func Act(ctx context.Context, e Env, file, event, job string) int {
-	repo, _, code, ok := setup(ctx, e, false)
+	repo, cfg, code, ok := setup(ctx, e, false)
 	if !ok {
 		return code
 	}
@@ -165,8 +166,19 @@ func Act(ctx context.Context, e Env, file, event, job string) int {
 		source = "manual"
 	}
 	h := openHistory(e, record.Meta{Project: filepath.Base(repo.Root), Branch: repo.Branch(ctx), Kind: "workflow", Source: source})
-	h.setInfo(runInfo(ctx, repo, e.Version))
+	// Network "none" when --offline or act.network asks for it.
+	offline := e.ActOffline || cfg.Act.Network == "none"
+	info := runInfo(ctx, repo, e.Version)
+	info.Network = "host"
+	if offline {
+		info.Network = "none"
+	}
+	h.setInfo(info)
 	out := io.MultiWriter(e.Stdout, h.output())
+	if offline && !e.ActHost {
+		// First line of the log: the failure summary looks for it.
+		fmt.Fprintln(out, i18n.T("act.network.none"))
+	}
 	getenv := e.Getenv
 	if getenv == nil {
 		getenv = os.Getenv
@@ -193,6 +205,17 @@ func Act(ctx context.Context, e Env, file, event, job string) int {
 		}
 	}
 
+	// Host mode runs the whole run on this machine: there is no container
+	// whose network could be cut, so the run is refused.
+	if offline && e.ActHost {
+		msg := i18n.T("act.reason.nonetworkhost")
+		fmt.Fprintln(out, msg)
+		for _, id := range selection {
+			h.event(id, record.StatusNotRun, msg)
+		}
+		h.finish(2)
+		return 2
+	}
 	reason, ok := act.Preflight(ctx, exec.LookPath, func(ctx context.Context) error {
 		if e.ActHost {
 			return nil // no container to start
@@ -238,6 +261,9 @@ func Act(ctx context.Context, e Env, file, event, job string) int {
 	}
 	w.Steps = h.steps()
 	w.Host = e.ActHost
+	if offline {
+		w.Network = "none"
+	}
 	h.collectTools(func() []record.ToolUse { return actTools(ctx, repo.Root, e.ActHost) })
 	if w.Host {
 		fmt.Fprintln(out, i18n.T("act.host"))
@@ -608,13 +634,16 @@ collect:
 			add(u.Title(), l.Text)
 		}
 	}
-	if len(lines) == 0 {
+	if len(lines) == 0 && s.Hint == "" {
 		return
 	}
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, i18n.T("hook.failure.head"))
 	for _, l := range lines {
 		fmt.Fprintln(out, l)
+	}
+	if s.Hint != "" {
+		fmt.Fprintln(out, "  "+s.Hint)
 	}
 }
 

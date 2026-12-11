@@ -342,3 +342,18 @@ echo '{"jobID":"b","msg":"ok","jobResult":"success"}'`, `exit 0`)
 		t.Fatalf("CLI %+v", r)
 	}
 }
+
+func TestHookActOfflineFlag(t *testing.T) {
+	_, data := actFixture(t, `[ "$1" = --version ] && exit 0
+case "$*" in *"--network none"*) ;; *) exit 9 ;; esac
+echo '{"jobID":"a","msg":"ok","jobResult":"success"}'
+echo '{"jobID":"b","msg":"ok","jobResult":"success"}'
+exit 0`, `exit 0`)
+	if r := runCLI(t, "", "act", "ci.yml", "--offline"); r.code != 0 {
+		t.Fatalf("CLI %+v", r)
+	}
+	actHistory(t, data, 0)
+	if r := runCLI(t, "", "act", "ci.yml", "--offline", "--runner", "host"); r.code != 2 {
+		t.Fatalf("host + offline %+v", r)
+	}
+}

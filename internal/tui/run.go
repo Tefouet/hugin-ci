@@ -263,12 +263,20 @@ func summaryLines(s failsum.Summary, max int) []string {
 		}
 		for _, l := range u.Lines {
 			if len(lines) == max {
-				return lines
+				return withHint(lines, s.Hint)
 			}
 			add(u.Title(), l.Text)
 		}
 	}
-	return lines
+	return withHint(lines, s.Hint)
+}
+
+// withHint adds the summary's hint, when there is one, after its lines.
+func withHint(lines []string, hint string) []string {
+	if hint == "" {
+		return lines
+	}
+	return append(lines, "  "+hint)
 }
 
 // ravenState is what the raven shows for a recorded run.

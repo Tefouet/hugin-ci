@@ -439,3 +439,22 @@ func TestConfigHooksTrust(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+func TestConfigActNetwork(t *testing.T) {
+	if cfg := mustLoad(t, "", ""); cfg.Act.Network != "host" {
+		t.Fatalf("default %q", cfg.Act.Network)
+	}
+	if cfg := mustLoad(t, "", "act:\n  network: none\n"); cfg.Act.Network != "none" {
+		t.Fatalf("project none: %q", cfg.Act.Network)
+	}
+	if cfg := mustLoad(t, "act:\n  network: none\n", "act:\n  network: host\n"); cfg.Act.Network != "none" {
+		t.Fatalf("user none, project host: %q", cfg.Act.Network)
+	}
+	if cfg := mustLoad(t, "act:\n  network: host\n", "act:\n  network: none\n"); cfg.Act.Network != "none" {
+		t.Fatalf("user host, project none: %q", cfg.Act.Network)
+	}
+	r, u, _, _ := layout(t, "", "act:\n  network: bridge\n")
+	if _, err := Load(r, u); err == nil || err.Error() != i18n.T("config.err.actnetwork", filepath.Join(r, ".hugin-ci.yml"), "bridge") {
+		t.Fatalf("err %v", err)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Tefouet/hugin-ci/internal/act"
@@ -18,7 +19,12 @@ const maxUnits = 5
 const maxRawLine = 64 * 1024
 
 // Summary says where a failed run went wrong, unit by unit.
-type Summary struct{ Units []Unit }
+type Summary struct {
+	Units []Unit
+	// Hint, when set, explains the failure as a whole: a workflow run with
+	// its network cut off (act.network: none) that failed on a network error.
+	Hint string
+}
 
 // Unit is one failed place: a check, a step, a job, or the run itself.
 type Unit struct {
@@ -366,8 +372,16 @@ func Workflow(log io.Reader, steps *act.Steps, root string) Summary {
 	var jobs []*jobLog // in order of first line
 	byID := map[string]*jobLog{}
 	var run lineSet
+	offline, netErr := false, false
+	markers := i18n.Variants("act.network.none")
 	eachLine(log, func(n int, raw string) bool {
 		line := stripANSI(strings.TrimRight(raw, "\r"))
+		if !offline && slices.Contains(markers, strings.TrimSpace(line)) {
+			offline = true
+		}
+		if !netErr && networkErrRe.MatchString(line) {
+			netErr = true
+		}
 		m := jobLineRe.FindStringSubmatch(line)
 		if m == nil {
 			if text := strings.TrimSpace(line); strings.HasPrefix(text, "✗ ") {
@@ -437,5 +451,11 @@ func Workflow(log io.Reader, steps *act.Steps, root string) Summary {
 	if len(sum.Units) > maxUnits {
 		sum.Units = sum.Units[:maxUnits]
 	}
+	if offline && netErr {
+		sum.Hint = i18n.T("failsum.hint.nonetwork")
+	}
 	return sum
 }
+
+// networkErrRe matches what a tool prints when it cannot reach the network.
+var networkErrRe = regexp.MustCompile(`Could not resolve host|getaddrinfo|ENOTFOUND|EAI_AGAIN|Temporary failure in name resolution|dial tcp|network is unreachable`)

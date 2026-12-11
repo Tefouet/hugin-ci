@@ -54,5 +54,6 @@ export function summaryText(s: Summary, translate: (key: string) => string = key
     const title = unitTitle(unit);
     for (const text of lines) rows.push(title ? `${title} — ${text}` : text);
   }
+  if (s.Hint) rows.push(s.Hint);
   return rows.join("\n");
 }

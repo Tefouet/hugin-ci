@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tefouet/hugin-ci/internal/failsum"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 	"github.com/Tefouet/hugin-ci/internal/record"
 )
@@ -39,5 +40,13 @@ func TestHistoryDetailProvenance(t *testing.T) {
 	apply(t, m, send(m, press("enter")))
 	if !strings.Contains(content(m), "Ran on abc1234") {
 		t.Fatalf("provenance missing:\n%s", content(m))
+	}
+}
+
+func TestSummaryLinesHint(t *testing.T) {
+	s := failsum.Summary{Units: []failsum.Unit{{Kind: "run", StepIndex: -1, Lines: []failsum.Line{{Text: "dial tcp"}}}}, Hint: "network was cut"}
+	lines := summaryLines(s, failureMax)
+	if len(lines) != 2 || lines[1] != "  network was cut" {
+		t.Fatalf("%q", lines)
 	}
 }

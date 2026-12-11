@@ -23,6 +23,13 @@ import * as record$0 from "../internal/record/models.js";
 import * as $models from "./models.js";
 
 /**
+ * ActOffline tells whether the project's workflow runs cut the jobs' network.
+ */
+export function ActOffline(root: string): $CancellablePromise<boolean> {
+    return $Call.ByID(1484285274, root);
+}
+
+/**
  * ActRunner tells where a project's workflows run: "docker" or "host".
  */
 export function ActRunner(root: string): $CancellablePromise<string> {
@@ -233,6 +240,14 @@ export function Security(root: string): $CancellablePromise<services$0.SecurityV
     return $Call.ByID(1788465923, root).then(($result: any) => {
         return $$createType13($result);
     });
+}
+
+/**
+ * SetActOffline turns the network cut-off of the project's workflow runs on
+ * or off.
+ */
+export function SetActOffline(root: string, on: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3644616372, root, on);
 }
 
 /**

@@ -284,3 +284,28 @@ func TestPrefsDropUnknownSavedValues(t *testing.T) {
 		t.Fatalf("prefs = %v", got)
 	}
 }
+
+func TestActOfflinePerProject(t *testing.T) {
+	i18n.Init("en")
+	dir := t.TempDir()
+	p := NewProjects(dir)
+	root, err := p.Add(tempRepo(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.ActOffline(root) {
+		t.Fatal("offline by default")
+	}
+	if err := p.SetActOffline(root, true); err != nil || !NewProjects(dir).ActOffline(root) {
+		t.Fatalf("on: %v", err)
+	}
+	if p.SetActOffline("/not/added", true) == nil {
+		t.Fatal("accepted an unknown project")
+	}
+	if err := p.Remove(root); err != nil {
+		t.Fatal(err)
+	}
+	if root2, _ := p.Add(root); p.ActOffline(root2) {
+		t.Fatal("the switch outlived the project")
+	}
+}

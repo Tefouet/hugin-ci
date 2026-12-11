@@ -56,10 +56,19 @@ export class Line {
 export class Summary {
     "Units": Unit[];
 
+    /**
+     * Hint, when set, explains the failure as a whole: a workflow run with
+     * its network cut off (act.network: none) that failed on a network error.
+     */
+    "Hint": string;
+
     /** Creates a new Summary instance. */
     constructor($$source: Partial<Summary> = {}) {
         if (!("Units" in $$source)) {
             this["Units"] = [];
+        }
+        if (!("Hint" in $$source)) {
+            this["Hint"] = "";
         }
 
         Object.assign(this, $$source);

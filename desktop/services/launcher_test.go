@@ -318,7 +318,26 @@ echo host-job-id > "${11}"
 		t.Fatalf("host state %+v", s)
 	}
 	if err := l.Start(root, "act", "ci.yml", "push", "host", "deploy", "extra"); err == nil {
-		t.Fatal("accepted five act arguments")
+		t.Fatal("accepted a fifth argument other than offline")
+	}
+}
+
+func TestLauncherActOffline(t *testing.T) {
+	l, root, _, changes := fakeLauncher(t, `
+[ "$#" -eq 10 ] && [ "$2 $3 $4 $5 $6" = '--event push --source app --offline' ] && [ "${10}" = ci.yml ] || exit 2
+echo offline-id > "$8"
+`)
+	if err := l.Start(root, "act", "ci.yml", "push", "", "", "offline"); err != nil {
+		t.Fatal(err)
+	}
+	awaitChanges(t, changes, 2, 3*time.Second)
+	awaitLaunchExit(t, l, root)
+	if s := l.State(root); s.RunID != "offline-id" || s.ExitCode == nil || *s.ExitCode != 0 {
+		t.Fatalf("state %+v", s)
+	}
+	err := l.Start(root, "act", "ci.yml", "push", "", "", "offline", "more")
+	if err == nil || err.Error() != i18n.T("app.err.launchargs") {
+		t.Fatalf("six arguments: %v", err)
 	}
 }
 

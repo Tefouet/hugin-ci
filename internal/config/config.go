@@ -35,6 +35,14 @@ type Config struct {
 	Security Security            `json:"-"` // scan only; never part of Hash
 	Tools    Tools               `json:"-"` // user file only; never part of Hash
 	Hooks    Hooks               `json:"-"` // user file only; never part of Hash
+	Act      Act                 `json:"-"` // hugin-ci act only; never part of Hash
+}
+
+// Act holds the settings of hugin-ci act. Network is "host" (default) or
+// "none": jobs run without network. Either file can ask for "none"; neither
+// can turn it back to "host".
+type Act struct {
+	Network string
 }
 
 type Hooks struct {
@@ -157,6 +165,9 @@ type fileConfig struct {
 	Hooks *struct {
 		Trust *string `yaml:"trust"`
 	} `yaml:"hooks"`
+	Act *struct {
+		Network *string `yaml:"network"`
+	} `yaml:"act"`
 }
 
 func defaults() Config {
@@ -168,6 +179,7 @@ func defaults() Config {
 		Timeout:  15 * time.Minute,
 		Tools:    Tools{Download: true},
 		Hooks:    Hooks{Trust: "warn"},
+		Act:      Act{Network: "host"},
 		Scan:     Scan{Period: 182 * 24 * time.Hour, Hotspots: 10, Profile: "quick"},
 		Quality: Quality{
 			Coverage:    80,
@@ -334,6 +346,15 @@ func apply(cfg *Config, path string, user bool) error {
 			cfg.Hooks.Trust = v
 		default:
 			return errors.New(i18n.T("config.err.hookstrust", path, v))
+		}
+	}
+	if fc.Act != nil && fc.Act.Network != nil {
+		switch v := *fc.Act.Network; v {
+		case "none":
+			cfg.Act.Network = v
+		case "host": // never undoes a "none" from the other file
+		default:
+			return errors.New(i18n.T("config.err.actnetwork", path, v))
 		}
 	}
 	if fc.Security != nil {

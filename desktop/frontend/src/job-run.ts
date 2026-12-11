@@ -25,3 +25,9 @@ export function partialCount(checks: { Status: string }[]): { run: number; total
   const skipped = checks.filter(check => check.Status === "skipped").length;
   return skipped ? { run: checks.length - skipped, total: checks.length } : undefined;
 }
+
+// offlineAvailable: the network cut-off needs a container, so the host
+// runner cannot have it.
+export function offlineAvailable(runner: string): boolean {
+  return runner !== "host";
+}

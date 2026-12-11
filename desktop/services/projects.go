@@ -28,6 +28,9 @@ type Settings struct {
 	// Security holds, per project root, whether the window's scans include
 	// the security part; only true is stored.
 	Security map[string]bool `json:"security,omitempty"`
+	// Offline holds, per project root, whether the window's workflow runs
+	// cut the jobs' network (hugin-ci act --offline); only true is stored.
+	Offline map[string]bool `json:"offline,omitempty"`
 }
 
 // ScanProfiles are the profiles a scan accepts; "" keeps scan.profile.
@@ -196,6 +199,7 @@ func (p *Projects) Remove(root string) error {
 	delete(s.Runners, root)
 	delete(s.Profiles, root)
 	delete(s.Security, root)
+	delete(s.Offline, root)
 	return p.save(s)
 }
 
@@ -265,6 +269,41 @@ func (p *Projects) SetScanSecurity(root string, on bool) error {
 		s.Security[root] = true
 	} else {
 		delete(s.Security, root)
+	}
+	return p.save(s)
+}
+
+// ActOffline tells whether the window's workflow runs of a project cut the
+// jobs' network.
+func (p *Projects) ActOffline(root string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, _ := p.read()
+	return s.Offline[root]
+}
+
+// SetActOffline turns the network cut-off of a known project's workflow runs
+// on or off.
+func (p *Projects) SetActOffline(root string, on bool) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, err := p.read()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(s.Projects, root) {
+		return errors.New(i18n.T("app.err.unknownproject"))
+	}
+	if s.Offline[root] == on {
+		return nil
+	}
+	if on {
+		if s.Offline == nil {
+			s.Offline = map[string]bool{}
+		}
+		s.Offline[root] = true
+	} else {
+		delete(s.Offline, root)
 	}
 	return p.save(s)
 }

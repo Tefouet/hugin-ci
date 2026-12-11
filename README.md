@@ -489,6 +489,28 @@ changes nothing. An actrc keeps your own images; `hugin-ci doctor` says which
 applies.
 If either prerequisite is missing, the run exits with code 2 and records the reason for each job.
 
+### Without network
+
+`hugin-ci act ci.yml --offline`, or `act: { network: none }` in
+`.hugin-ci.yml` or your user `config.yml`, runs the job containers with
+`act --network none`: a step cannot download a dependency nor send anything
+out. Either file can turn the cut-off on; neither can turn it back off. The
+app has the same switch per project in Workflows. The log's first line says
+the network is cut, and a job that fails on a DNS or connection error gets a
+hint saying so.
+
+What the cut-off does not cover:
+
+- act itself still uses the network on this machine: it pulls the images
+  (once, then the pinned digest is cached) and clones the actions it has not
+  cached yet (`--action-offline-mode` reuses the cached ones).
+- A job with `services:` runs on a network act creates for it, so its steps
+  keep their network.
+- The Docker socket is mounted in the job container, as act always does: a
+  step that talks to Docker can still start a container with network.
+- `--runner host` has no container to isolate: the run is refused with the
+  reason, rather than run with network.
+
 Follow jobs with `hugin-ci watch` and read their output with `hugin-ci logs <id>`.
 A job with no reported result is recorded as not run, even if the workflow exits successfully.
 A failed matrix variant fails the job. A failed or canceled workflow exits with code 1.
@@ -588,7 +610,7 @@ been verified.
 | `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback] [--tools]` | Install the hooks; `--tools` also installs the missing quality and security tools |
 | `uninstall [--repo]` | Remove the hooks |
 | `doctor` | Check Git, the installed hooks, `core.hooksPath` conflicts, the tools each language needs and the optional quality tools; say what to fix |
-| `act <file> [--event EVENT] [--job ID]` | Run a local workflow, or one job and the jobs it needs, and record its jobs |
+| `act <file> [--event EVENT] [--job ID] [--runner docker\|host] [--offline]` | Run a local workflow, or one job and the jobs it needs, and record its jobs |
 | `verify` | Run the push checks, quality gate included, without pushing |
 | `accept` | Record the current quality degradations in `.hugin-ci/accepted.json` (you commit it) |
 | `scan [--profile quick\|full\|release] [--out DIR] [--open]` | Analyse the whole project and write a quality report; never blocks |

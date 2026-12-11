@@ -520,6 +520,30 @@ déplacé sur Docker Hub ne change rien. Un actrc garde tes propres images ;
 `hugin-ci doctor` indique lequel des deux s'applique.
 Si un prérequis manque, la commande renvoie le code 2 et enregistre le motif pour chaque job.
 
+### Sans réseau
+
+`hugin-ci act ci.yml --offline`, ou `act: { network: none }` dans
+`.hugin-ci.yml` ou dans ton `config.yml` utilisateur, lance les conteneurs
+des jobs avec `act --network none` : une étape ne peut ni télécharger une
+dépendance ni envoyer quoi que ce soit dehors. Chacun des deux fichiers peut
+activer la coupure ; aucun ne peut la désactiver. L'application a le même
+interrupteur par projet dans Workflows. La première ligne du journal indique
+que le réseau est coupé, et un job qui échoue sur une erreur DNS ou de
+connexion reçoit une indication qui le dit.
+
+Ce que la coupure ne couvre pas :
+
+- act lui-même utilise encore le réseau sur cette machine : il télécharge les
+  images (une fois, puis le digest épinglé est en cache) et clone les actions
+  qu'il n'a pas encore en cache (`--action-offline-mode` réutilise les autres).
+- Un job avec `services:` tourne sur un réseau qu'act crée pour lui : ses
+  étapes gardent leur réseau.
+- Le socket Docker est monté dans le conteneur du job, comme act le fait
+  toujours : une étape qui parle à Docker peut encore lancer un conteneur avec
+  réseau.
+- `--runner host` n'a pas de conteneur à isoler : l'exécution est refusée avec
+  la raison, plutôt que lancée avec réseau.
+
 Suivez les jobs avec `hugin-ci watch` et consultez leur sortie avec `hugin-ci logs <id>`.
 Un job sans résultat est marqué comme non exécuté, même si le workflow se termine avec succès.
 L’échec d’une variante de matrice entraîne celui du job. Un workflow en échec ou annulé renvoie le code 1.
@@ -628,7 +652,7 @@ compilation sur macOS a été vérifiée.
 | `install [--repo] [--replace-legacy \| --keep-legacy] [--fallback] [--tools]` | Installer les hooks ; `--tools` installe aussi les outils de qualité et de sécurité manquants |
 | `uninstall [--repo]` | Retirer les hooks |
 | `doctor` | Vérifier Git, les hooks installés, les conflits de `core.hooksPath`, les outils de chaque langage et les outils de qualité facultatifs ; dire quoi corriger |
-| `act <fichier> [--event ÉVÉNEMENT] [--job ID]` | Exécuter un workflow en local, ou un job et ceux dont il a besoin, et enregistrer ses jobs |
+| `act <fichier> [--event ÉVÉNEMENT] [--job ID] [--runner docker\|host] [--offline]` | Exécuter un workflow en local, ou un job et ceux dont il a besoin, et enregistrer ses jobs |
 | `verify` | Lancer les contrôles du push, barrière qualité comprise, sans pousser |
 | `accept` | Enregistrer les dégradations de qualité actuelles dans `.hugin-ci/accepted.json`. Validez ce fichier avec un commit. |
 | `scan [--profile quick\|full\|release] [--out DOSSIER] [--open]` | Analyser tout le projet et écrire un rapport qualité ; ne bloque jamais |

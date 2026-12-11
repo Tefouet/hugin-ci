@@ -198,13 +198,27 @@ func (a *App) RunCheck(root string) error {
 }
 
 func (a *App) RunWorkflow(root, file, event string) error {
-	return a.start(root, services.LaunchAct, file, event, a.projects.Runner(root))
+	return a.start(root, services.LaunchAct, file, event, a.projects.Runner(root), "", a.offlineArg(root))
 }
 
 // RunWorkflowJob runs one job of a workflow, with the jobs it needs.
 func (a *App) RunWorkflowJob(root, file, event, job string) error {
-	return a.start(root, services.LaunchAct, file, event, a.projects.Runner(root), job)
+	return a.start(root, services.LaunchAct, file, event, a.projects.Runner(root), job, a.offlineArg(root))
 }
+
+func (a *App) offlineArg(root string) string {
+	if a.projects.ActOffline(root) {
+		return services.OfflineArg
+	}
+	return ""
+}
+
+// ActOffline tells whether the project's workflow runs cut the jobs' network.
+func (a *App) ActOffline(root string) bool { return a.projects.ActOffline(root) }
+
+// SetActOffline turns the network cut-off of the project's workflow runs on
+// or off.
+func (a *App) SetActOffline(root string, on bool) error { return a.projects.SetActOffline(root, on) }
 
 // BusyPorts lists the host ports a workflow publishes that something on this
 // machine already holds, with who holds them and how to free them. On the

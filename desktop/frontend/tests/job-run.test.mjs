@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { needsChain, partialCount } from "../src/job-run.ts";
+import { needsChain, partialCount, offlineAvailable } from "../src/job-run.ts";
 
 const jobs = [
   { ID: "lint" },
@@ -27,4 +27,9 @@ test("partialCount counts the jobs that ran", () => {
   assert.deepEqual(partialCount([{ Status: "passed" }, { Status: "failed" }, { Status: "skipped" }]), { run: 2, total: 3 });
   assert.equal(partialCount([{ Status: "passed" }, { Status: "not_applicable" }]), undefined);
   assert.equal(partialCount([]), undefined);
+});
+
+test("offlineAvailable only off the host runner", () => {
+  assert.equal(offlineAvailable("docker"), true);
+  assert.equal(offlineAvailable("host"), false);
 });
