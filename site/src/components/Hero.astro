@@ -1,6 +1,6 @@
 ---
-import symbol from '../assets/brand/hugin-ci-symbol-dark.svg?raw';
 import Contours from './Contours.astro';
+import HeroBench from './HeroBench.astro';
 import CopyCommand from './CopyCommand.astro';
 import { t, localePath, type Locale } from '../i18n/index.ts';
 import { installCommands, desktopApp } from '../data/links.ts';
@@ -26,7 +26,7 @@ const d = t(locale);
       <a href={localePath(locale, desktopApp.path)}>{d.hero.desktop} <span class="hero__muted">({desktopApp.label[locale]})</span></a>
     </p>
   </div>
-  <div class="hero__mark" aria-hidden="true" set:html={symbol} />
+  <div class="hero__figure"><HeroBench locale={locale} /></div>
   </div>
 </section>
 
@@ -50,16 +50,16 @@ const d = t(locale);
   }
   .hero__inner {
     display: grid;
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
     align-items: center;
     gap: clamp(2rem, 6vw, 5rem);
     padding-block: clamp(3rem, 8vw, 6rem);
   }
   h1 {
-    font-size: var(--step-5);
+    font-size: min(var(--step-5), 5.4rem);
     line-height: 1.02;
     letter-spacing: -0.035em;
-    max-width: 12ch;
+    max-width: 13ch;
   }
   .hero__text {
     display: grid;
@@ -95,14 +95,10 @@ const d = t(locale);
   .hero__muted {
     color: var(--c-paper-dim);
   }
-  .hero__mark {
-    justify-self: end;
-    width: min(100%, 27rem);
-    filter: drop-shadow(0 40px 60px rgb(0 0 0 / 0.45));
-  }
-  .hero__mark :global(svg) {
-    width: 100%;
-    height: auto;
+  .hero__figure {
+    /* Bleeds a little past the column so the bench reads at full size. */
+    margin-inline-end: clamp(-7rem, -6vw, 0rem);
+    filter: drop-shadow(0 40px 60px rgb(0 0 0 / 0.35));
   }
   @media (max-width: 52rem) {
     .hero {
@@ -111,10 +107,8 @@ const d = t(locale);
     .hero__inner {
       grid-template-columns: minmax(0, 1fr);
     }
-    .hero__mark {
-      order: -1;
-      justify-self: start;
-      width: 7rem;
+    .hero__figure {
+      margin-inline: -6%;
     }
   }
 </style>

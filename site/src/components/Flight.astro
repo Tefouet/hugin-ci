@@ -125,7 +125,8 @@ const chapters = [
   .flight__raven {
     fill: var(--c-mint);
     transform: translateX(240.5px);
-    transition: transform 600ms cubic-bezier(0.34, 1.3, 0.5, 1);
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
   }
   .flight__labels {
     width: min(100%, 22rem);
@@ -147,9 +148,9 @@ const chapters = [
   [data-ready] .flight__fill--0 { transform: scaleX(var(--p0, 0)); }
   [data-ready] .flight__fill--1 { transform: scaleX(var(--p1, 0)); }
   [data-ready] .flight__fill--2 { transform: scaleX(var(--p2, 0)); }
-  [data-ready][data-active='0'] .flight__raven { transform: translateX(-19.5px); }
-  [data-ready][data-active='1'] .flight__raven { transform: translateX(240.5px); }
-  [data-ready][data-active='2'] .flight__raven { transform: translateX(500.5px); }
+  [data-ready][data-active='0'] .flight__raven { transform: translate(-19.5px, 0px); }
+  [data-ready][data-active='1'] .flight__raven { transform: translate(240.5px, 0px); }
+  [data-ready][data-active='2'] .flight__raven { transform: translate(500.5px, 0px); }
   [data-ready][data-active='0'] .flight__label--0,
   [data-ready][data-active='1'] .flight__label--1,
   [data-ready][data-active='2'] .flight__label--2 {

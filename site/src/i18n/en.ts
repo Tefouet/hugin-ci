@@ -20,6 +20,17 @@ export const en = {
     otherWays: 'Windows, Go and manual install',
     desktop: 'Desktop app',
   },
+  bench: {
+    label:
+      'An inspection bench for commits. Each crate is a commit: a scanner checks it for secrets, a press runs the tests, and a gate with a complexity gauge only opens when nothing got worse. Then it reaches origin.',
+    scan: 'git commit · scanning for secrets',
+    scanFail: 'git commit · ✗ 1 secret detected, the commit is refused',
+    press: 'git push · go vet, go test',
+    pressFail: 'git push · ✗ TestTotalWithDiscount = 1801, want 1800',
+    gate: 'git push · quality gate, compared with the last push',
+    gateFail: 'git push · ✗ Shipping complexity 15 > 12',
+    pass: 'git push · ✓ every check passed, main -> main',
+  },
   copy: {
     button: 'Copy',
     done: 'Copied',

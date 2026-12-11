@@ -22,6 +22,17 @@ export const fr: Dict = {
     otherWays: 'Windows, Go et installation manuelle',
     desktop: 'Application de bureau',
   },
+  bench: {
+    label:
+      'Un banc d’inspection pour les commits. Chaque caisse est un commit : un scanner y cherche des secrets, une presse lance les tests, et une barrière avec une jauge de complexité ne s’ouvre que si rien ne s’est dégradé. Ensuite seulement, elle arrive sur origin.',
+    scan: 'git commit · recherche de secrets',
+    scanFail: 'git commit · ✗ 1 secret détecté, le commit est refusé',
+    press: 'git push · go vet, go test',
+    pressFail: 'git push · ✗ TestTotalWithDiscount = 1801, want 1800',
+    gate: 'git push · barrière qualité, comparée au dernier push',
+    gateFail: 'git push · ✗ Shipping complexité 15 > 12',
+    pass: 'git push · ✓ tous les contrôles passent, main -> main',
+  },
   copy: {
     button: 'Copier',
     done: 'Copié',

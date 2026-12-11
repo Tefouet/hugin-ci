@@ -1,0 +1,148 @@
+---
+// The hero figure: an isometric inspection bench for commits, drawn at
+// build time with the anatomy kit (scripts/hero-figure/build.mjs) and moved
+// by src/scripts/hero-bench.ts from the model in hero-bench-model.ts.
+import figure from '../data/hero-figure.json';
+import { t, type Locale } from '../i18n/index.ts';
+import '../styles/iso.css';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const b = t(locale).bench;
+
+const svg = figure.svg.replace(/aria-label="[^"]*"/, `aria-label="${b.label.replace(/"/g, '&quot;')}"`);
+const common = { scan: b.scan, press: b.press, gate: b.gate };
+const steps = {
+  secret: { ...common, 'scan-fail': b.scanFail },
+  test: { ...common, 'press-fail': b.pressFail },
+  complexity: { ...common, 'gate-fail': b.gateFail },
+  pass: { ...common, pass: b.pass },
+};
+---
+<figure class="bench iso" data-bench data-geom={JSON.stringify(figure.geom)} data-steps={JSON.stringify(steps)}>
+  <div class="bench__stage" set:html={svg} />
+  <figcaption class="bench__readout"><span class="bench__dot" aria-hidden="true"></span><span data-bench-readout>{b.press}</span></figcaption>
+</figure>
+
+<script>
+  import '../scripts/hero-bench.ts';
+</script>
+
+<style>
+  .bench {
+    --anatomy-paper: #0c2018;
+    --anatomy-face: #14291f;
+    --anatomy-top: #183126;
+    --anatomy-shade-0: #0b1912;
+    --anatomy-shade-1: #0e1e16;
+    --anatomy-shade-2: #11241a;
+    --anatomy-shade-3: #142a1f;
+    --anatomy-lit-top: #1f3d2f;
+    --anatomy-lit-shade: #183326;
+    --anatomy-hi: #d8ebe0;
+    --anatomy-mid: #7a9a8b;
+    --anatomy-lo: #46655a;
+    --anatomy-faint: #2a4537;
+    --anatomy-lit: var(--c-mint);
+    --anatomy-halo: #010403;
+    --anatomy-halo-opacity: 0.85;
+    --anatomy-dot: #d8ebe0;
+    --anatomy-mono: var(--font-mono);
+    margin: 0;
+    display: grid;
+    gap: 0.25rem;
+  }
+  .bench__stage :global(svg) {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .bench :global(.raven-back) {
+    fill: #07110c;
+  }
+  .bench :global(.raven-front) {
+    fill: var(--c-raven);
+    stroke: var(--c-mint);
+    stroke-width: 0.6;
+  }
+  .bench :global(.raven-front path) {
+    vector-effect: non-scaling-stroke;
+  }
+  .bench :global(.hb-limit) {
+    stroke: var(--c-fail);
+  }
+
+  /* Lamps: off is the plain solid; the states recolour the cap. */
+  .bench :global([data-state] .hb-lamp .iso-top),
+  .bench :global([data-state] .hb-lamp .iso-shade) {
+    transition: fill 240ms ease-out;
+  }
+  .bench :global([data-state='run'] .hb-lamp .iso-top) {
+    fill: #e9d68a;
+    animation: bench-blink 520ms ease-in-out infinite alternate;
+  }
+  .bench :global([data-state='run'] .hb-lamp .iso-shade) {
+    fill: #9b8b4c;
+  }
+  .bench :global([data-state='ok'] .hb-lamp .iso-top),
+  .bench :global([data-part='origin-lamp'][data-state='ok'] .iso-top) {
+    fill: var(--c-mint);
+  }
+  .bench :global([data-state='ok'] .hb-lamp .iso-shade),
+  .bench :global([data-part='origin-lamp'][data-state='ok'] .iso-shade) {
+    fill: var(--c-green);
+  }
+  .bench :global([data-state='fail'] .hb-lamp .iso-top) {
+    fill: var(--c-fail);
+  }
+  .bench :global([data-state='fail'] .hb-lamp .iso-shade) {
+    fill: #a3463a;
+  }
+  @keyframes bench-blink {
+    to {
+      opacity: 0.45;
+    }
+  }
+
+  .bench__readout {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    justify-self: center;
+    max-width: 100%;
+    font-family: var(--font-mono);
+    font-size: var(--step--1);
+    color: var(--c-paper-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bench__dot {
+    flex: none;
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background: var(--c-mint);
+  }
+  .bench :global([data-slot][data-fail] .iso-edge) {
+    stroke: var(--c-fail);
+    transition: stroke 200ms ease-out;
+  }
+  [data-verdict='run'] .bench__dot {
+    background: #e9d68a;
+  }
+  [data-verdict='fail'] .bench__dot {
+    background: var(--c-fail);
+  }
+  [data-verdict='fail'] .bench__readout {
+    color: var(--c-paper);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bench :global([data-state='run'] .hb-lamp .iso-top) {
+      animation: none;
+    }
+  }
+</style>
