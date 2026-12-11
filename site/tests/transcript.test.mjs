@@ -51,3 +51,15 @@ test('every recorded scene parses with exactly one typed command first', () => {
       assert.equal(lines.filter((l) => l.kind === 'cmd').length, 1, `${lang}/${scene}`);
     }
 });
+
+test('gateExcerpt keeps the quality gate block of a recording, from its header to its verdict', async () => {
+  const { gateExcerpt } = await import('../src/scripts/transcript.ts');
+  for (const lang of ['en', 'fr']) {
+    const text = readFileSync(new URL(`../src/data/demo/${lang}/push-complexity.txt`, import.meta.url), 'utf8');
+    const lines = gateExcerpt(text);
+    assert.ok(lines.some((l) => l.includes('shipping.go:4') && l.includes('15 > 12')), lang);
+    assert.match(lines.at(-1), /^✗/, lang);
+    assert.ok(!lines.some((l) => l.startsWith('▶') || l.startsWith('──')), lang);
+    assert.ok(!lines.some((l) => l.includes('go test')), lang);
+  }
+});

@@ -1,0 +1,46 @@
+---
+import { t, localePath, type Locale } from '../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const d = t(locale);
+---
+<section class="section trust" aria-labelledby="trust-title">
+  <div class="wrap trust__grid">
+    <div class="section__head">
+      <h2 id="trust-title">{d.trust.title}</h2>
+      <p class="section__lead">{d.trust.lead}</p>
+      <p><a href={localePath(locale, 'docs/verify-a-release/')}>{d.trust.verify}</a></p>
+    </div>
+    <ul class="trust__list">
+      {d.trust.points.map((p) => <li>{p}</li>)}
+    </ul>
+  </div>
+</section>
+
+<style>
+  .trust__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: clamp(2rem, 6vw, 5rem);
+    align-items: start;
+  }
+  .trust__list {
+    margin: 0;
+    padding-left: 1.25rem;
+    display: grid;
+    gap: 1.1rem;
+    font-size: var(--step-1);
+    line-height: 1.45;
+  }
+  .trust__list li::marker {
+    color: var(--c-mint);
+  }
+  @media (max-width: 52rem) {
+    .trust__grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

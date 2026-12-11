@@ -1,0 +1,80 @@
+---
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import { t, localePath, type Locale } from '../i18n/index.ts';
+import { desktopApp } from '../data/links.ts';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const d = t(locale);
+// Real screenshots of the app, dropped into src/assets/app/. Missing ones are
+// simply not shown: no stand-in images.
+const files = import.meta.glob<{ default: ImageMetadata }>('../assets/app/*.png', { eager: true });
+const order = ['live', 'history', 'workflows', 'failure'] as const;
+const shots = order
+  .map((id) => ({ id, img: files[`../assets/app/${id}.png`]?.default, alt: d.desktop.shots[id] }))
+  .filter((s) => s.img);
+---
+<section class="section desktop" aria-labelledby="desktop-title">
+  <div class="wrap">
+    <div class="section__head">
+      <h2 id="desktop-title">{d.desktop.title}</h2>
+      <p class="section__lead">{d.desktop.lead}</p>
+      <p class="desktop__cta">
+        <a href={localePath(locale, desktopApp.path)}>{d.desktop.cta}</a>
+        <span>{d.desktop.note}</span>
+      </p>
+    </div>
+    {shots.length > 0 && (
+      <div class="desktop__shots">
+        {shots.map((s) => (
+          <figure>
+            <Image src={s.img!} alt="" widths={[640, 1100, 1600]} sizes="(max-width: 52rem) 100vw, 50vw" />
+            <figcaption>{s.alt}</figcaption>
+          </figure>
+        ))}
+      </div>
+    )}
+  </div>
+</section>
+
+<style>
+  .desktop__cta {
+    display: grid;
+    gap: 0.35rem;
+  }
+  .desktop__cta a {
+    font-weight: 700;
+    justify-self: start;
+  }
+  .desktop__cta span {
+    color: var(--c-paper-dim);
+    font-size: var(--step--1);
+  }
+  .desktop__shots {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(1.5rem, 4vw, 2.5rem);
+  }
+  figure {
+    margin: 0;
+    display: grid;
+    gap: 0.6rem;
+  }
+  figure img {
+    width: 100%;
+    height: auto;
+    border-radius: var(--radius-m);
+  }
+  figcaption {
+    font-size: var(--step--1);
+    color: var(--c-paper-dim);
+  }
+  @media (max-width: 52rem) {
+    .desktop__shots {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

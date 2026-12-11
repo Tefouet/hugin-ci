@@ -1,0 +1,139 @@
+---
+import shipping from '../../scripts/demo/shipping.go?raw';
+import { gateExcerpt, statusOf } from '../scripts/transcript.ts';
+import { t, localePath, type Locale } from '../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const d = t(locale);
+const files = import.meta.glob<string>('../data/demo/*/push-complexity.txt', { query: '?raw', import: 'default', eager: true });
+const output = gateExcerpt(files[`../data/demo/${locale}/push-complexity.txt`]);
+// The start of the new file, as git diff shows it: every line is added.
+const added = shipping.replace(/\n$/, '').split('\n').slice(0, 17);
+---
+<section class="section gate" aria-labelledby="gate-title">
+  <div class="wrap">
+    <div class="section__head">
+      <h2 id="gate-title">{d.gate.title}</h2>
+      <p class="section__lead">{d.gate.lead}</p>
+    </div>
+
+    <div class="gate__grid">
+      <figure class="gate__diff">
+        <figcaption>{d.gate.diffLabel}</figcaption>
+        <pre tabindex="0"><code><span class="gate__hunk">@@ -0,0 +1,34 @@</span>{'\n'}{added.map((l, i) => (
+          <span class={i === 3 ? 'gate__add gate__add--hit' : 'gate__add'}><span class="gate__no" aria-hidden="true">{String(i + 1).padStart(2, ' ')}</span><span aria-hidden="true">+</span>{l}{'\n'}</span>
+        ))}<span class="gate__hunk">…</span></code></pre>
+      </figure>
+
+      <div class="gate__side">
+        <figure class="gate__out">
+          <figcaption>{d.gate.outputLabel}</figcaption>
+          <pre tabindex="0"><code>{output.map((l) => <span class={`gate__line gate__line--${statusOf(l)}`}>{l}{'\n'}</span>)}</code></pre>
+        </figure>
+
+        <dl class="gate__rules">
+          {d.gate.rules.map((r) => (
+            <div>
+              <dt>{r.name}</dt>
+              <dd>{r.value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p class="gate__accept">{d.gate.accept}</p>
+        <p><a href={localePath(locale, 'docs/quality-gate/')}>{d.gate.more}</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .gate__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(1.5rem, 4vw, 3rem);
+    align-items: start;
+  }
+  figure {
+    margin: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+  }
+  figcaption {
+    font-size: var(--step--1);
+    color: var(--c-paper-dim);
+  }
+  pre {
+    margin: 0;
+    padding: 1rem 0;
+    overflow-x: auto;
+    background: var(--c-night);
+    border: 1px solid var(--c-line);
+    border-radius: var(--radius-m);
+    font-size: clamp(0.72rem, 0.66rem + 0.25vw, 0.82rem);
+    line-height: 1.6;
+    scrollbar-width: thin;
+  }
+  .gate__hunk {
+    display: block;
+    padding-inline: 1rem;
+    color: var(--c-paper-dim);
+  }
+  .gate__add {
+    display: block;
+    padding-inline: 1rem;
+    background: color-mix(in srgb, var(--c-green) 14%, transparent);
+    color: var(--c-paper);
+  }
+  .gate__add--hit {
+    background: color-mix(in srgb, var(--c-fail) 18%, transparent);
+    box-shadow: inset 3px 0 0 var(--c-fail);
+  }
+  .gate__no {
+    display: inline-block;
+    width: 2.5ch;
+    margin-right: 1ch;
+    color: var(--c-paper-dim);
+  }
+  .gate__out pre {
+    padding-inline: 1rem;
+    color: var(--c-paper-dim);
+  }
+  .gate__line--fail {
+    color: var(--c-fail);
+  }
+  .gate__line--pass {
+    color: var(--c-mint);
+  }
+  .gate__side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+  .gate__rules {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem 2rem;
+  }
+  .gate__rules dt {
+    font-weight: 700;
+  }
+  .gate__rules dd {
+    margin: 0;
+    color: var(--c-paper-dim);
+    font-size: var(--step--1);
+  }
+  .gate__accept {
+    color: var(--c-paper-dim);
+    max-width: 52ch;
+  }
+  @media (max-width: 52rem) {
+    .gate__grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

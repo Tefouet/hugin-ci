@@ -23,3 +23,15 @@ export function statusOf(line: string): Status {
   if (PASS.test(line)) return 'pass';
   return 'neutral';
 }
+
+/**
+ * The quality gate's own lines in a push recording: after the last "── "
+ * check header, up to and including its verdict line (✓ or ✗).
+ */
+export function gateExcerpt(text: string): string[] {
+  const lines = text.split('\n');
+  const start = lines.findLastIndex((l) => l.startsWith('── '));
+  if (start < 0) return [];
+  const end = lines.findIndex((l, i) => i > start && /^[✓✗–]/.test(l));
+  return lines.slice(start + 1, end < 0 ? undefined : end + 1);
+}
