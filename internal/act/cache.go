@@ -28,10 +28,11 @@ func purge(ctx context.Context, docker func(context.Context, ...string) ([]byte,
 		return nil
 	}
 	msg := strings.TrimSpace(string(out))
+	lower := strings.ToLower(msg)
 	switch {
-	case strings.Contains(msg, "no such volume"):
+	case strings.Contains(lower, "no such volume"):
 		return nil
-	case strings.Contains(msg, "volume is in use"):
+	case strings.Contains(lower, "volume is in use"), strings.Contains(lower, "volume is being used"):
 		return ErrPackageCacheInUse
 	case msg == "":
 		return err

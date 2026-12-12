@@ -346,7 +346,8 @@ func TestPackageCacheArgs(t *testing.T) {
 		}
 		return nil, os.ErrNotExist
 	}
-	args := packageCacheArgs("/repo", "/home/u", "/cfg", "", read)
+	plain := []workflows.Job{{ID: "a"}}
+	args := packageCacheArgs(plain, "/repo", "/home/u", "/cfg", "", read)
 	if len(args) < 2 || args[0] != "--container-options" || args[1] != "-v hugin-ci-packages:/var/cache/hugin-ci" {
 		t.Fatalf("no actrc: %v", args)
 	}
@@ -363,10 +364,26 @@ func TestPackageCacheArgs(t *testing.T) {
 			t.Errorf("missing --env %s in %v", env, args)
 		}
 	}
-	for _, line := range []string{"--container-options=--cpus 2", `--container-options "-m 1g"`} {
-		files["/home/u/.actrc"] = "-P x=y\n" + line + "\n"
-		if got := packageCacheArgs("/repo", "/home/u", "/cfg", "", read); got != nil {
+	// A job in a container of its own gets neither the volume nor, safely,
+	// the variables: act passes --env to every job.
+	if got := packageCacheArgs([]workflows.Job{{ID: "a"}, {ID: "b", Container: true}}, "/repo", "/home/u", "/cfg", "", read); got != nil {
+		t.Errorf("container job: %v", got)
+	}
+	// A variable the workflow sets keeps its value.
+	got := packageCacheArgs([]workflows.Job{{ID: "a", Env: []string{"GOCACHE"}}, {ID: "b"}}, "/repo", "/home/u", "/cfg", "", read)
+	if slices.Contains(got, "GOCACHE=/var/cache/hugin-ci/go/build") || !slices.Contains(got, "GOMODCACHE=/var/cache/hugin-ci/go/mod") {
+		t.Errorf("workflow env: %v", got)
+	}
+	// Own container options keep the user's setup; so do runner images that
+	// run as a user who cannot write to the volume.
+	for _, line := range []string{"--container-options=--cpus 2", `--container-options "-m 1g"`, "-P ubuntu-latest=ghcr.io/catthehacker/ubuntu:runner-22.04", "--platform=ubuntu-latest=catthehacker/ubuntu:runner-latest"} {
+		files["/home/u/.actrc"] = line + "\n"
+		if got := packageCacheArgs(plain, "/repo", "/home/u", "/cfg", "", read); got != nil {
 			t.Errorf("%q: %v", line, got)
 		}
+	}
+	files["/home/u/.actrc"] = "--container-architecture linux/amd64\n-P ubuntu-latest=catthehacker/ubuntu:act-latest\n"
+	if got := packageCacheArgs(plain, "/repo", "/home/u", "/cfg", "", read); got == nil {
+		t.Error("an unrelated actrc turned the cache off")
 	}
 }

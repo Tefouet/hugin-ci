@@ -227,6 +227,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     controls();
     try {
       await App.PurgePackageCache();
+      message.textContent = "";
       toast(t("app.workflow.cache.done"), "good");
     } catch (error) {
       message.textContent = errorText(error);

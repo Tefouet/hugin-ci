@@ -211,7 +211,7 @@ func (w Workflow) Run(ctx context.Context, event string, out io.Writer, onChange
 			args = append(args, "--network", "none")
 		}
 		if w.PackageCache {
-			args = append(args, packageCacheArgs(w.root, home, configDir, os.Getenv("XDG_CONFIG_HOME"), os.ReadFile)...)
+			args = append(args, packageCacheArgs(selected, w.root, home, configDir, os.Getenv("XDG_CONFIG_HOME"), os.ReadFile)...)
 		}
 		// Jobs that publish the same host port cannot run side by side.
 		if ports := w.SharedPorts(); len(ports) > 0 {
@@ -360,14 +360,34 @@ var packageEnv = []string{
 
 // packageCacheArgs mounts the package volume in the job containers and points
 // the package managers at it, so a second run installs from it instead of
-// the network. An actrc that sets container options keeps the user's choice.
-func packageCacheArgs(root, home, configDir, xdg string, read func(string) ([]byte, error)) []string {
+// the network. act passes --env to every job but ignores --container-options
+// for a job with a container of its own: such a run gets nothing, rather than
+// variables naming a folder its user may not create. A variable the workflow
+// sets keeps its value. An actrc with its own images (which may run as
+// another user than root) or container options keeps the user's setup.
+func packageCacheArgs(jobs []workflows.Job, root, home, configDir, xdg string, read func(string) ([]byte, error)) []string {
 	if actrcSets(root, home, configDir, xdg, read, "--container-options") {
 		return nil
 	}
+	for _, image := range actrcValues(root, home, configDir, xdg, read, "-P", "--platform") {
+		if strings.Contains(image, ":runner") {
+			return nil
+		}
+	}
+	set := map[string]bool{}
+	for _, job := range jobs {
+		if job.Container {
+			return nil
+		}
+		for _, name := range job.Env {
+			set[name] = true
+		}
+	}
 	args := []string{"--container-options", "-v " + PackageVolume + ":" + packageMount}
 	for _, env := range packageEnv {
-		args = append(args, "--env", env)
+		if name, _, _ := strings.Cut(env, "="); !set[name] {
+			args = append(args, "--env", env)
+		}
 	}
 	return args
 }
@@ -390,6 +410,33 @@ func actrcSets(root, home, configDir, xdg string, read func(string) ([]byte, err
 		}
 	}
 	return false
+}
+
+// actrcValues lists the values an actrc gives the flags, as "-P x=y",
+// "-P=x=y" or "--platform x=y".
+func actrcValues(root, home, configDir, xdg string, read func(string) ([]byte, error), flags ...string) []string {
+	var values []string
+	for _, path := range actrcPaths(root, home, configDir, xdg) {
+		b, err := read(path)
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			fields := strings.Fields(line)
+			if len(fields) == 0 {
+				continue
+			}
+			name, value, inline := strings.Cut(fields[0], "=")
+			if !slices.Contains(flags, name) {
+				continue
+			}
+			if !inline && len(fields) > 1 {
+				value = fields[1]
+			}
+			values = append(values, value)
+		}
+	}
+	return values
 }
 
 func fileExists(path string) bool {

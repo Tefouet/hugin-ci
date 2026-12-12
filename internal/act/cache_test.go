@@ -45,3 +45,17 @@ func TestPurgeReportsOtherFailures(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+func TestPurgeReadsOtherEngines(t *testing.T) {
+	for out, want := range map[string]error{
+		"Error: No such volume: hugin-ci-packages":                       nil,
+		"Error: hugin-ci-packages: volume is being used: container 3f2a": ErrPackageCacheInUse,
+	} {
+		err := purge(context.Background(), func(context.Context, ...string) ([]byte, error) {
+			return []byte(out), errors.New("exit status 1")
+		})
+		if !errors.Is(err, want) && err != want {
+			t.Errorf("%q: %v", out, err)
+		}
+	}
+}

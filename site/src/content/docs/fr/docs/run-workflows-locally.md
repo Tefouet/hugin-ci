@@ -57,12 +57,13 @@ Avec Docker, act copie le projet dans des conteneurs Linux neufs, sans ses dossi
 | Go | `GOMODCACHE`, `GOCACHE` |
 | pip | `PIP_CACHE_DIR` |
 
-La première exécution remplit le cache ; les suivantes installent depuis lui. Cela marche que le workflow utilise `actions/cache` ou non, et une fois rempli, il sert aussi aux [exécutions sans réseau](#sans-réseau).
+La première exécution remplit le cache ; les suivantes installent depuis lui, que le workflow utilise `actions/cache` ou non. Une fois rempli, npm, pnpm, Yarn et Go installent aussi depuis lui lors d’une [exécution sans réseau](#sans-réseau) ; pip interroge toujours l’index de paquets pour les versions, donc une installation pip a besoin du réseau.
 
 Le volume vit dans Docker et contient des builds Linux : rien n’est écrit dans votre projet, et votre propre `node_modules` n’est jamais réutilisé (il a été construit pour votre machine, pas pour le conteneur).
 
-- **Non couverts :** Rust (déplacer le dossier de Cargo casserait la toolchain de l’image du runner), `--runner host` (les jobs utilisent les caches de votre machine), et un job dont le `container:` définit des `options:` (act ignore alors les options ajoutées par hugin-ci).
-- **Votre actrc a le dernier mot :** si un actrc définit `--container-options`, hugin-ci n’ajoute rien.
+- **Non couverts :** Rust (déplacer le dossier de Cargo casserait la toolchain de l’image du runner) et `--runner host` (les jobs utilisent les caches de votre machine).
+- **Désactivé pour toute l’exécution :** quand un job sélectionné a son propre `container:`. act ignore le volume pour ce job mais lui donnerait quand même les variables, et un utilisateur qui ne peut pas créer le dossier échouerait alors à l’installation.
+- **Vos réglages ont le dernier mot :** une variable que le workflow ou le job définit dans `env:` garde sa valeur. Un actrc qui définit `--container-options`, ou une image de runner qui tourne avec un autre utilisateur que root (les tags `runner-*` de catthehacker), désactive le cache.
 - **Pour le désactiver :** `act: { package_cache: false }` dans `.hugin-ci.yml` ou dans votre `config.yml` utilisateur. Chacun des deux fichiers peut le désactiver ; aucun ne peut le réactiver.
 
 ### Purger le cache
@@ -88,7 +89,7 @@ act:
   network: none
 ```
 
-Les conteneurs des jobs sont alors lancés avec `act --network none` : une étape ne peut ni télécharger une dépendance ni envoyer quoi que ce soit dehors. Les dépendances déjà dans le [cache de paquets](#cache-de-paquets) s’installent quand même.
+Les conteneurs des jobs sont alors lancés avec `act --network none` : une étape ne peut ni télécharger une dépendance ni envoyer quoi que ce soit dehors. Les dépendances npm, pnpm, Yarn et Go déjà dans le [cache de paquets](#cache-de-paquets) s’installent quand même.
 
 - Chacun des deux fichiers peut activer la coupure ; aucun ne peut la désactiver.
 - L’[application de bureau](/fr/docs/desktop-app/) a le même interrupteur par projet dans Workflows.

@@ -936,11 +936,11 @@
   "act.flag.purgecache": "Remove the package cache of the workflow runs (Docker volume hugin-ci-packages); the next run fills it again",
   "act.err.purgeargs": "--purge-cache takes no workflow file.",
   "act.cache.purged": "Package cache purged: the next workflow run downloads the dependencies again.",
-  "act.cache.inuse": "The package cache is in use by a running workflow job. Stop the run, then purge again.",
+  "act.cache.inuse": "A workflow job container still uses the package cache. Stop the run, or remove the containers a stopped run left (docker ps -a), then purge again.",
   "act.cache.err": "Could not purge the package cache: %v",
   "app.workflow.cache.purge": "Purge package cache",
   "app.workflow.cache.confirm": "Confirm purge",
   "app.workflow.cache.hint": "Removes the dependencies kept between workflow runs (Docker volume hugin-ci-packages). The next run downloads them again.",
   "app.workflow.cache.done": "Package cache purged.",
-  "app.workflow.cache.inuse": "The package cache is in use by a running job. Stop the run, then purge again."
+  "app.workflow.cache.inuse": "A workflow job container still uses the package cache. Stop the run, or remove the containers a stopped run left (docker ps -a), then purge again."
 }

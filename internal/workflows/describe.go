@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -26,7 +27,11 @@ type Job struct {
 	HostPorts     []string // host ports its services and container publish ("5432")
 	// OwnNetwork is true when the job sets its own network: services (act
 	// creates a network for them) or container options that may name one.
-	OwnNetwork    bool
+	OwnNetwork bool
+	// Container is true when the job runs in a container of its own.
+	Container bool
+	// Env lists the variables the workflow and the job set, sorted.
+	Env           []string
 	Matrix        bool
 	MatrixKeys    []string
 	Steps         []Step
@@ -85,7 +90,9 @@ func describeFile(name string, src []byte) File {
 		if i > 0 {
 			f.Jobs[i-1].EndLine = job.Pos.Line - 1
 		}
-		f.Jobs = append(f.Jobs, describeJob(job))
+		described := describeJob(job)
+		described.Env = envNames(w.Env, job.Env)
+		f.Jobs = append(f.Jobs, described)
 	}
 	if len(jobs) > 0 {
 		// YAML accepts LF, CR and CRLF. A CRLF pair ends just one line.
@@ -117,6 +124,7 @@ func describeJob(node *actionlint.Job) Job {
 	if node.WorkflowCall != nil {
 		job.Uses = node.WorkflowCall.Uses.Value
 	}
+	job.Container = node.Container != nil
 	containers := []*actionlint.Container{node.Container}
 	if node.Services != nil && len(node.Services.Value) > 0 {
 		job.OwnNetwork = true
@@ -167,6 +175,22 @@ func describeJob(node *actionlint.Job) Job {
 		job.Steps = append(job.Steps, step)
 	}
 	return job
+}
+
+// envNames lists the variable names the env blocks set, sorted and without
+// duplicates. A block given as an expression sets names unknown in advance.
+func envNames(blocks ...*actionlint.Env) []string {
+	var names []string
+	for _, b := range blocks {
+		if b == nil {
+			continue
+		}
+		for _, v := range b.Vars {
+			names = append(names, v.Name.Value)
+		}
+	}
+	sort.Strings(names)
+	return slices.Compact(names)
 }
 
 // HostPort returns the host side of a published port mapping: "5432" for

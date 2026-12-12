@@ -936,11 +936,11 @@
   "act.flag.purgecache": "Supprimer le cache de paquets des exécutions de workflows (volume Docker hugin-ci-packages) ; la prochaine exécution le remplit à nouveau",
   "act.err.purgeargs": "--purge-cache ne prend pas de fichier de workflow.",
   "act.cache.purged": "Cache de paquets purgé : la prochaine exécution de workflow retéléchargera les dépendances.",
-  "act.cache.inuse": "Le cache de paquets est utilisé par un job de workflow en cours. Arrêtez l’exécution, puis purgez à nouveau.",
+  "act.cache.inuse": "Un conteneur de job de workflow utilise encore le cache de paquets. Arrêtez l’exécution, ou supprimez les conteneurs laissés par une exécution arrêtée (docker ps -a), puis purgez à nouveau.",
   "act.cache.err": "Impossible de purger le cache de paquets : %v",
   "app.workflow.cache.purge": "Purger le cache de paquets",
   "app.workflow.cache.confirm": "Confirmer la purge",
   "app.workflow.cache.hint": "Supprime les dépendances gardées entre les exécutions de workflows (volume Docker hugin-ci-packages). La prochaine exécution les retéléchargera.",
   "app.workflow.cache.done": "Cache de paquets purgé.",
-  "app.workflow.cache.inuse": "Le cache de paquets est utilisé par un job en cours. Arrêtez l’exécution, puis purgez à nouveau."
+  "app.workflow.cache.inuse": "Un conteneur de job de workflow utilise encore le cache de paquets. Arrêtez l’exécution, ou supprimez les conteneurs laissés par une exécution arrêtée (docker ps -a), puis purgez à nouveau."
 }

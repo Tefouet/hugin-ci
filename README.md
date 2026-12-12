@@ -517,10 +517,13 @@ dependency again on each run. hugin-ci mounts a Docker volume,
 `hugin-ci-packages`, in the job containers and points npm, pnpm, Yarn, Go and
 pip at it (`npm_config_cache`, `npm_config_store_dir`, `YARN_CACHE_FOLDER`,
 `GOMODCACHE`, `GOCACHE`, `PIP_CACHE_DIR`). The first run fills it, the next
-ones install from it, with or without `actions/cache`, and without network
-once filled. It holds Linux builds inside Docker: nothing is written in the
-project. Rust, `--runner host` and jobs whose `container:` sets `options:` are
-not covered; an actrc that sets `--container-options` keeps your choice.
+ones install from it, with or without `actions/cache` (npm, pnpm, Yarn and Go
+also without network once filled; pip still needs the index). It holds Linux
+builds inside Docker: nothing is written in the project. Rust and
+`--runner host` are not covered, and a run with a job that has its own
+`container:` gets no cache. A variable the workflow sets in `env:` keeps its
+value; an actrc that sets `--container-options`, or a `runner-*` image (not
+root), turns the cache off.
 `act: { package_cache: false }` in either configuration file turns it off.
 `hugin-ci act --purge-cache`, or **Purge package cache** in the app's
 Workflows screen, empties it; a purge is refused while a running job uses it.
@@ -530,7 +533,8 @@ Workflows screen, empties it; a purge is refused while a running job uses it.
 `hugin-ci act ci.yml --offline`, or `act: { network: none }` in
 `.hugin-ci.yml` or your user `config.yml`, runs the job containers with
 `act --network none`: a step cannot download a dependency nor send anything
-out (dependencies already in the package cache still install). Either file can turn the cut-off on; neither can turn it back off. The
+out (npm, pnpm, Yarn and Go dependencies already in the package cache still
+install). Either file can turn the cut-off on; neither can turn it back off. The
 app has the same switch per project in Workflows. The log's first line says
 the network is cut, and a job that fails on a DNS or connection error gets a
 hint saying so.
@@ -649,6 +653,7 @@ been verified.
 | `uninstall [--repo]` | Remove the hooks |
 | `doctor` | Check Git, the installed hooks, `core.hooksPath` conflicts, the tools each language needs and the optional quality tools; say what to fix |
 | `act <file> [--event EVENT] [--job ID] [--runner docker\|host] [--offline]` | Run a local workflow, or one job and the jobs it needs, and record its jobs |
+| `act --purge-cache` | Empty the package cache of the workflow runs |
 | `verify` | Run the push checks, quality gate included, without pushing |
 | `accept` | Record the current quality degradations in `.hugin-ci/accepted.json` (you commit it) |
 | `scan [--profile quick\|full\|release] [--out DIR] [--open]` | Analyse the whole project and write a quality report; never blocks |

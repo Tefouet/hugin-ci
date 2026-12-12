@@ -2,6 +2,7 @@ package workflows
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -142,5 +143,34 @@ func TestDescribeKeepsJobsWithSemanticErrors(t *testing.T) {
 	}
 	if len(files) != 1 || files[0].ParseError != "" || len(files[0].Jobs) != 1 || files[0].Jobs[0].ID != "build" {
 		t.Fatalf("got %+v", files)
+	}
+}
+
+func TestDescribeCacheFacts(t *testing.T) {
+	f := describeFile("ci.yml", []byte(`on: push
+env:
+  GOCACHE: /tmp/go
+jobs:
+  plain:
+    runs-on: ubuntu-latest
+    env:
+      npm_config_cache: .npm
+    steps:
+      - run: npm ci
+  boxed:
+    runs-on: ubuntu-latest
+    container: node:22
+    steps:
+      - run: npm ci
+`))
+	if f.ParseError != "" {
+		t.Fatal(f.ParseError)
+	}
+	plain, boxed := f.Jobs[0], f.Jobs[1]
+	if plain.Container || !boxed.Container {
+		t.Fatalf("container: plain %v, boxed %v", plain.Container, boxed.Container)
+	}
+	if !slices.Equal(plain.Env, []string{"GOCACHE", "npm_config_cache"}) || !slices.Equal(boxed.Env, []string{"GOCACHE"}) {
+		t.Fatalf("env: plain %v, boxed %v", plain.Env, boxed.Env)
 	}
 }

@@ -551,10 +551,13 @@ Docker, `hugin-ci-packages`, dans les conteneurs des jobs et y dirige npm,
 pnpm, Yarn, Go et pip (`npm_config_cache`, `npm_config_store_dir`,
 `YARN_CACHE_FOLDER`, `GOMODCACHE`, `GOCACHE`, `PIP_CACHE_DIR`). La première
 exécution le remplit, les suivantes installent depuis lui, avec ou sans
-`actions/cache`, et sans réseau une fois rempli. Il contient des builds Linux,
-dans Docker : rien n'est écrit dans le projet. Rust, `--runner host` et les jobs
-dont le `container:` définit des `options:` ne sont pas couverts ; un actrc qui
-définit `--container-options` garde ton choix. `act: { package_cache: false }`
+`actions/cache` (npm, pnpm, Yarn et Go aussi sans réseau une fois rempli ; pip
+a toujours besoin de l'index). Il contient des builds Linux, dans Docker : rien
+n'est écrit dans le projet. Rust et `--runner host` ne sont pas couverts, et une
+exécution avec un job qui a son propre `container:` n'a pas de cache. Une
+variable que le workflow définit dans `env:` garde sa valeur ; un actrc qui
+définit `--container-options`, ou une image `runner-*` (pas root), désactive le
+cache. `act: { package_cache: false }`
 dans l'un des deux fichiers de configuration le désactive.
 `hugin-ci act --purge-cache`, ou **Purger le cache de paquets** dans l'écran
 Workflows de l'application, le vide ; la purge est refusée tant qu'un job en
@@ -565,8 +568,8 @@ cours l'utilise.
 `hugin-ci act ci.yml --offline`, ou `act: { network: none }` dans
 `.hugin-ci.yml` ou dans ton `config.yml` utilisateur, lance les conteneurs
 des jobs avec `act --network none` : une étape ne peut ni télécharger une
-dépendance ni envoyer quoi que ce soit dehors (les dépendances déjà dans le
-cache de paquets s'installent quand même). Chacun des deux fichiers peut
+dépendance ni envoyer quoi que ce soit dehors (les dépendances npm, pnpm, Yarn et Go
+déjà dans le cache de paquets s'installent quand même). Chacun des deux fichiers peut
 activer la coupure ; aucun ne peut la désactiver. L'application a le même
 interrupteur par projet dans Workflows. La première ligne du journal indique
 que le réseau est coupé, et un job qui échoue sur une erreur DNS ou de
@@ -696,6 +699,7 @@ compilation sur macOS a été vérifiée.
 | `uninstall [--repo]` | Retirer les hooks |
 | `doctor` | Vérifier Git, les hooks installés, les conflits de `core.hooksPath`, les outils de chaque langage et les outils de qualité facultatifs ; dire quoi corriger |
 | `act <fichier> [--event ÉVÉNEMENT] [--job ID] [--runner docker\|host] [--offline]` | Exécuter un workflow en local, ou un job et ceux dont il a besoin, et enregistrer ses jobs |
+| `act --purge-cache` | Vider le cache de paquets des exécutions de workflows |
 | `verify` | Lancer les contrôles du push, barrière qualité comprise, sans pousser |
 | `accept` | Enregistrer les dégradations de qualité actuelles dans `.hugin-ci/accepted.json`. Validez ce fichier avec un commit. |
 | `scan [--profile quick\|full\|release] [--out DOSSIER] [--open]` | Analyser tout le projet et écrire un rapport qualité ; ne bloque jamais |
