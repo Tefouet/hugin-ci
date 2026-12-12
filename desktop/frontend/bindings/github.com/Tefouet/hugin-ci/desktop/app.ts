@@ -160,6 +160,14 @@ export function Projects(): $CancellablePromise<$models.ProjectView[]> {
     });
 }
 
+/**
+ * PurgePackageCache removes the dependencies kept between workflow runs
+ * (the Docker volume hugin-ci-packages); the next run downloads them again.
+ */
+export function PurgePackageCache(): $CancellablePromise<void> {
+    return $Call.ByID(3468146318);
+}
+
 export function Quality(root: string): $CancellablePromise<services$0.QualityView> {
     return $Call.ByID(2813411086, root).then(($result: any) => {
         return $$createType11($result);

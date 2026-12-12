@@ -223,6 +223,20 @@ func (a *App) ActOffline(root string) bool { return a.projects.ActOffline(root) 
 // or off.
 func (a *App) SetActOffline(root string, on bool) error { return a.projects.SetActOffline(root, on) }
 
+// PurgePackageCache removes the dependencies kept between workflow runs
+// (the Docker volume hugin-ci-packages); the next run downloads them again.
+func (a *App) PurgePackageCache() error {
+	return purgeError(act.PurgePackageCache(a.native.Context()))
+}
+
+// purgeError says in the app's words that a running job holds the cache.
+func purgeError(err error) error {
+	if errors.Is(err, act.ErrPackageCacheInUse) {
+		return errors.New(i18n.T("app.workflow.cache.inuse"))
+	}
+	return err
+}
+
 // BusyPorts lists the host ports a workflow publishes that something on this
 // machine already holds, with who holds them and how to free them. On the
 // host runner no container publishes a port: the list is empty.

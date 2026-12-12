@@ -4,12 +4,14 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/Tefouet/hugin-ci/desktop/services"
+	"github.com/Tefouet/hugin-ci/internal/act"
 	"github.com/Tefouet/hugin-ci/internal/i18n"
 )
 
@@ -67,5 +69,18 @@ func TestSetPreferenceSwitchesLanguage(t *testing.T) {
 	}
 	if _, err := a.SetPreference("theme", "sepia"); err == nil {
 		t.Fatal("unknown theme accepted")
+	}
+}
+
+func TestPurgeErrorSaysTheCacheIsInUse(t *testing.T) {
+	if err := purgeError(act.ErrPackageCacheInUse); err == nil || err.Error() != i18n.T("app.workflow.cache.inuse") {
+		t.Fatalf("in use: %v", err)
+	}
+	if err := purgeError(nil); err != nil {
+		t.Fatalf("nil: %v", err)
+	}
+	other := errors.New("docker down")
+	if err := purgeError(other); err != other {
+		t.Fatalf("other: %v", err)
 	}
 }
