@@ -43,6 +43,10 @@ type Config struct {
 // can turn it back to "host".
 type Act struct {
 	Network string
+	// PackageCache mounts the hugin-ci-packages volume in the job
+	// containers (default true). Either file can turn it off; neither can
+	// turn it back on.
+	PackageCache bool
 }
 
 type Hooks struct {
@@ -166,7 +170,8 @@ type fileConfig struct {
 		Trust *string `yaml:"trust"`
 	} `yaml:"hooks"`
 	Act *struct {
-		Network *string `yaml:"network"`
+		Network      *string `yaml:"network"`
+		PackageCache *bool   `yaml:"package_cache"`
 	} `yaml:"act"`
 }
 
@@ -179,7 +184,7 @@ func defaults() Config {
 		Timeout:  15 * time.Minute,
 		Tools:    Tools{Download: true},
 		Hooks:    Hooks{Trust: "warn"},
-		Act:      Act{Network: "host"},
+		Act:      Act{Network: "host", PackageCache: true},
 		Scan:     Scan{Period: 182 * 24 * time.Hour, Hotspots: 10, Profile: "quick"},
 		Quality: Quality{
 			Coverage:    80,
@@ -356,6 +361,9 @@ func apply(cfg *Config, path string, user bool) error {
 		default:
 			return errors.New(i18n.T("config.err.actnetwork", path, v))
 		}
+	}
+	if fc.Act != nil && fc.Act.PackageCache != nil && !*fc.Act.PackageCache {
+		cfg.Act.PackageCache = false // never undoes a false from the other file
 	}
 	if fc.Security != nil {
 		if fc.Security.Offline != nil {

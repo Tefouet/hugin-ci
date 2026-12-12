@@ -280,6 +280,7 @@ func Act(ctx context.Context, e Env, file, event, job string) int {
 	}
 	w.Steps = h.steps()
 	w.Host = e.ActHost
+	w.PackageCache = cfg.Act.PackageCache
 	if offline {
 		w.Network = "none"
 	}

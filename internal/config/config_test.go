@@ -458,3 +458,19 @@ func TestConfigActNetwork(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+func TestConfigActPackageCache(t *testing.T) {
+	if cfg := mustLoad(t, "", ""); !cfg.Act.PackageCache {
+		t.Fatal("default off")
+	}
+	for _, c := range []struct{ user, project string }{
+		{"act:\n  package_cache: false\n", ""},
+		{"", "act:\n  package_cache: false\n"},
+		{"act:\n  package_cache: false\n", "act:\n  package_cache: true\n"},
+		{"act:\n  package_cache: true\n", "act:\n  package_cache: false\n"},
+	} {
+		if cfg := mustLoad(t, c.user, c.project); cfg.Act.PackageCache {
+			t.Errorf("user %q, project %q: still on", c.user, c.project)
+		}
+	}
+}

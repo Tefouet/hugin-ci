@@ -137,3 +137,34 @@ func TestActOfflineRefusesJobsWithTheirOwnNetwork(t *testing.T) {
 		t.Fatal("act was not started for a selection without such a job")
 	}
 }
+
+func TestActPackageCache(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX scripts")
+	}
+	for _, c := range []struct {
+		name   string
+		host   bool
+		config string
+		want   bool
+	}{
+		{"docker", false, "", true},
+		{"host", true, "", false},
+		{"config off", false, "act:\n  package_cache: false\n", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := actJobHarness(t, jobsWorkflow)
+			args := argsAct(t)
+			t.Setenv("HOME", t.TempDir())
+			if err := os.WriteFile(filepath.Join(h.env.Dir, ".hugin-ci.yml"), []byte("lang: fr\n"+c.config), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			h.env.ActHost = c.host
+			Act(context.Background(), h.env, "ci.yml", "push", "")
+			data, _ := os.ReadFile(args)
+			if got := strings.Contains(string(data), "hugin-ci-packages"); got != c.want {
+				t.Fatalf("package volume in act args = %v, want %v: %q", got, c.want, data)
+			}
+		})
+	}
+}
