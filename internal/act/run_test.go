@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -333,6 +334,39 @@ echo '{"jobID":"a","msg":"end","jobResult":"success"}'
 		data, _ := os.ReadFile(filepath.Join(root, "args"))
 		if got := strings.Contains(string(data), "--network none"); got != tc.want || (tc.host && strings.Contains(string(data), "--network")) {
 			t.Errorf("network %q host %v: args %q", tc.network, tc.host, data)
+		}
+	}
+}
+
+func TestPackageCacheArgs(t *testing.T) {
+	files := map[string]string{}
+	read := func(path string) ([]byte, error) {
+		if s, ok := files[path]; ok {
+			return []byte(s), nil
+		}
+		return nil, os.ErrNotExist
+	}
+	args := packageCacheArgs("/repo", "/home/u", "/cfg", "", read)
+	if len(args) < 2 || args[0] != "--container-options" || args[1] != "-v hugin-ci-packages:/var/cache/hugin-ci" {
+		t.Fatalf("no actrc: %v", args)
+	}
+	for _, env := range []string{
+		"npm_config_cache=/var/cache/hugin-ci/npm",
+		"npm_config_store_dir=/var/cache/hugin-ci/pnpm",
+		"YARN_CACHE_FOLDER=/var/cache/hugin-ci/yarn",
+		"GOMODCACHE=/var/cache/hugin-ci/go/mod",
+		"GOCACHE=/var/cache/hugin-ci/go/build",
+		"PIP_CACHE_DIR=/var/cache/hugin-ci/pip",
+	} {
+		i := slices.Index(args, env)
+		if i < 1 || args[i-1] != "--env" {
+			t.Errorf("missing --env %s in %v", env, args)
+		}
+	}
+	for _, line := range []string{"--container-options=--cpus 2", `--container-options "-m 1g"`} {
+		files["/home/u/.actrc"] = "-P x=y\n" + line + "\n"
+		if got := packageCacheArgs("/repo", "/home/u", "/cfg", "", read); got != nil {
+			t.Errorf("%q: %v", line, got)
 		}
 	}
 }

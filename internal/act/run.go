@@ -37,6 +37,9 @@ type Workflow struct {
 	// Network "none" runs the job containers without network (act
 	// --network none). Ignored in Host mode: there is no container.
 	Network string
+	// PackageCache mounts the package volume in the job containers
+	// (PackageVolume). Ignored in Host mode.
+	PackageCache bool
 
 	files []workflows.File // the repository's workflows, for local calls
 }
@@ -207,6 +210,9 @@ func (w Workflow) Run(ctx context.Context, event string, out io.Writer, onChange
 		if w.Network == "none" {
 			args = append(args, "--network", "none")
 		}
+		if w.PackageCache {
+			args = append(args, packageCacheArgs(w.root, home, configDir, os.Getenv("XDG_CONFIG_HOME"), os.ReadFile)...)
+		}
 		// Jobs that publish the same host port cannot run side by side.
 		if ports := w.SharedPorts(); len(ports) > 0 {
 			fmt.Fprintln(out, i18n.T("act.serial", strings.Join(ports, ", ")))
@@ -329,6 +335,45 @@ func actrcPaths(root, home, configDir, xdg string) []string {
 // --pull=false it still pulls an image that is missing. An actrc that sets
 // the pull flag keeps the user's choice.
 func pullArgs(root, home, configDir, xdg string, read func(string) ([]byte, error)) []string {
+	if actrcSets(root, home, configDir, xdg, read, "--pull", "-p") {
+		return nil
+	}
+	return []string{"--pull=false"}
+}
+
+// PackageVolume is the Docker volume that keeps the package managers' caches
+// between workflow runs. It lives in Docker, built for Linux: nothing is
+// written in the project or on the host disk.
+const PackageVolume = "hugin-ci-packages"
+
+const packageMount = "/var/cache/hugin-ci"
+
+// packageEnv points each package manager at its folder of the volume.
+var packageEnv = []string{
+	"npm_config_cache=" + packageMount + "/npm",
+	"npm_config_store_dir=" + packageMount + "/pnpm",
+	"YARN_CACHE_FOLDER=" + packageMount + "/yarn",
+	"GOMODCACHE=" + packageMount + "/go/mod",
+	"GOCACHE=" + packageMount + "/go/build",
+	"PIP_CACHE_DIR=" + packageMount + "/pip",
+}
+
+// packageCacheArgs mounts the package volume in the job containers and points
+// the package managers at it, so a second run installs from it instead of
+// the network. An actrc that sets container options keeps the user's choice.
+func packageCacheArgs(root, home, configDir, xdg string, read func(string) ([]byte, error)) []string {
+	if actrcSets(root, home, configDir, xdg, read, "--container-options") {
+		return nil
+	}
+	args := []string{"--container-options", "-v " + PackageVolume + ":" + packageMount}
+	for _, env := range packageEnv {
+		args = append(args, "--env", env)
+	}
+	return args
+}
+
+// actrcSets tells whether an actrc act reads sets one of the flags.
+func actrcSets(root, home, configDir, xdg string, read func(string) ([]byte, error), flags ...string) bool {
 	for _, path := range actrcPaths(root, home, configDir, xdg) {
 		b, err := read(path)
 		if err != nil {
@@ -339,12 +384,12 @@ func pullArgs(root, home, configDir, xdg string, read func(string) ([]byte, erro
 			if len(fields) == 0 {
 				continue
 			}
-			if name, _, _ := strings.Cut(fields[0], "="); name == "--pull" || name == "-p" {
-				return nil
+			if name, _, _ := strings.Cut(fields[0], "="); slices.Contains(flags, name) {
+				return true
 			}
 		}
 	}
-	return []string{"--pull=false"}
+	return false
 }
 
 func fileExists(path string) bool {
