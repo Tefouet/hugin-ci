@@ -39,6 +39,34 @@ Without any actrc, hugin-ci gives act the `catthehacker/ubuntu` runner images pi
 
 An actrc keeps your own images. `hugin-ci doctor` says which applies.
 
+## Package cache
+
+In Docker, act copies the project into fresh Linux containers without its git-ignored folders (`node_modules`, `.venv`…), and the workflow's install step (`npm ci`, `pnpm install`, `pip install`) then downloads every dependency again. To avoid that, hugin-ci mounts a Docker volume, `hugin-ci-packages`, in the job containers and points the package managers at it:
+
+| Tool | Variable |
+|---|---|
+| npm | `npm_config_cache` |
+| pnpm | `npm_config_store_dir` |
+| Yarn | `YARN_CACHE_FOLDER` |
+| Go | `GOMODCACHE`, `GOCACHE` |
+| pip | `PIP_CACHE_DIR` |
+
+The first run fills the cache; the next ones install from it. It works whether or not the workflow uses `actions/cache`, and once filled, it also serves [runs without network](#without-network).
+
+The volume lives in Docker and holds Linux builds: nothing is written in your project, and your own `node_modules` is never reused (it was built for your machine, not the container).
+
+- **Not covered:** Rust (moving Cargo's folder would break the toolchain of the runner image), `--runner host` (jobs use your machine's own caches), and a job whose `container:` sets `options:` (act then ignores the options hugin-ci adds).
+- **Your actrc wins:** if an actrc sets `--container-options`, hugin-ci adds nothing.
+- **Turn it off** with `act: { package_cache: false }` in `.hugin-ci.yml` or your user `config.yml`. Either file can turn it off; neither can turn it back on.
+
+### Purge the cache
+
+```sh
+hugin-ci act --purge-cache
+```
+
+Or **Purge package cache** in the app's Workflows screen (a second click confirms). The next run downloads the dependencies again. A purge is refused while a running job uses the cache. `docker volume rm hugin-ci-packages` does the same.
+
 ## Without network
 
 Cut the job containers off from the network with either:
@@ -51,7 +79,7 @@ act:
   network: none
 ```
 
-The job containers then run with `act --network none`: a step cannot download a dependency nor send anything out.
+The job containers then run with `act --network none`: a step cannot download a dependency nor send anything out. Dependencies already in the [package cache](#package-cache) still install.
 
 Either file can turn the cut-off on; neither can turn it back off. The app has the same switch per project in Workflows.
 

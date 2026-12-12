@@ -45,6 +45,34 @@ Un actrc garde vos propres images. `hugin-ci doctor` indique lequel des deux s�
 - `docker` (défaut) : dans des conteneurs, comme sur GitHub ;
 - `host` : sur cette machine, sans Docker, de façon moins fidèle.
 
+## Cache de paquets
+
+Avec Docker, act copie le projet dans des conteneurs Linux neufs, sans ses dossiers ignorés par Git (`node_modules`, `.venv`…), et l’étape d’installation du workflow (`npm ci`, `pnpm install`, `pip install`) retélécharge alors toutes les dépendances. Pour l’éviter, hugin-ci monte un volume Docker, `hugin-ci-packages`, dans les conteneurs des jobs et y dirige les gestionnaires de paquets :
+
+| Outil | Variable |
+|---|---|
+| npm | `npm_config_cache` |
+| pnpm | `npm_config_store_dir` |
+| Yarn | `YARN_CACHE_FOLDER` |
+| Go | `GOMODCACHE`, `GOCACHE` |
+| pip | `PIP_CACHE_DIR` |
+
+La première exécution remplit le cache ; les suivantes installent depuis lui. Cela marche que le workflow utilise `actions/cache` ou non, et une fois rempli, il sert aussi aux [exécutions sans réseau](#sans-réseau).
+
+Le volume vit dans Docker et contient des builds Linux : rien n’est écrit dans votre projet, et votre propre `node_modules` n’est jamais réutilisé (il a été construit pour votre machine, pas pour le conteneur).
+
+- **Non couverts :** Rust (déplacer le dossier de Cargo casserait la toolchain de l’image du runner), `--runner host` (les jobs utilisent les caches de votre machine), et un job dont le `container:` définit des `options:` (act ignore alors les options ajoutées par hugin-ci).
+- **Votre actrc a le dernier mot :** si un actrc définit `--container-options`, hugin-ci n’ajoute rien.
+- **Pour le désactiver :** `act: { package_cache: false }` dans `.hugin-ci.yml` ou dans votre `config.yml` utilisateur. Chacun des deux fichiers peut le désactiver ; aucun ne peut le réactiver.
+
+### Purger le cache
+
+```sh
+hugin-ci act --purge-cache
+```
+
+Ou **Purger le cache de paquets** dans l’écran Workflows de l’application (un second clic confirme). La prochaine exécution retéléchargera les dépendances. La purge est refusée tant qu’un job en cours utilise le cache. `docker volume rm hugin-ci-packages` fait la même chose.
+
 ## Sans réseau
 
 Pour couper le réseau des jobs, utilisez au choix :
@@ -60,7 +88,7 @@ act:
   network: none
 ```
 
-Les conteneurs des jobs sont alors lancés avec `act --network none` : une étape ne peut ni télécharger une dépendance ni envoyer quoi que ce soit dehors.
+Les conteneurs des jobs sont alors lancés avec `act --network none` : une étape ne peut ni télécharger une dépendance ni envoyer quoi que ce soit dehors. Les dépendances déjà dans le [cache de paquets](#cache-de-paquets) s’installent quand même.
 
 - Chacun des deux fichiers peut activer la coupure ; aucun ne peut la désactiver.
 - L’[application de bureau](/fr/docs/desktop-app/) a le même interrupteur par projet dans Workflows.

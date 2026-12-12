@@ -509,12 +509,28 @@ changes nothing. An actrc keeps your own images; `hugin-ci doctor` says which
 applies.
 If either prerequisite is missing, the run exits with code 2 and records the reason for each job.
 
+### Package cache
+
+In Docker, act copies the project without its git-ignored folders
+(`node_modules`, `.venv`…), so the workflow's install step downloaded every
+dependency again on each run. hugin-ci mounts a Docker volume,
+`hugin-ci-packages`, in the job containers and points npm, pnpm, Yarn, Go and
+pip at it (`npm_config_cache`, `npm_config_store_dir`, `YARN_CACHE_FOLDER`,
+`GOMODCACHE`, `GOCACHE`, `PIP_CACHE_DIR`). The first run fills it, the next
+ones install from it, with or without `actions/cache`, and without network
+once filled. It holds Linux builds inside Docker: nothing is written in the
+project. Rust, `--runner host` and jobs whose `container:` sets `options:` are
+not covered; an actrc that sets `--container-options` keeps your choice.
+`act: { package_cache: false }` in either configuration file turns it off.
+`hugin-ci act --purge-cache`, or **Purge package cache** in the app's
+Workflows screen, empties it; a purge is refused while a running job uses it.
+
 ### Without network
 
 `hugin-ci act ci.yml --offline`, or `act: { network: none }` in
 `.hugin-ci.yml` or your user `config.yml`, runs the job containers with
 `act --network none`: a step cannot download a dependency nor send anything
-out. Either file can turn the cut-off on; neither can turn it back off. The
+out (dependencies already in the package cache still install). Either file can turn the cut-off on; neither can turn it back off. The
 app has the same switch per project in Workflows. The log's first line says
 the network is cut, and a job that fails on a DNS or connection error gets a
 hint saying so.

@@ -31,7 +31,7 @@ Il faut que `act` soit accessible dans le `PATH` et que le moteur Docker soit en
 - **Exécuter ce job** lance le job sélectionné et les jobs dont il a besoin, comme `--job`.
 - Une fois le job exécuté, **Relancer ce job** le répète.
 
-Workflows a aussi, par projet, l’interrupteur qui coupe le réseau des jobs (voir [Sans réseau](/fr/docs/run-workflows-locally/#sans-réseau)).
+Workflows a aussi, par projet, l’interrupteur qui coupe le réseau des jobs (voir [Sans réseau](/fr/docs/run-workflows-locally/#sans-réseau)), et un bouton **Purger le cache de paquets** qui vide les [dépendances gardées entre les exécutions](/fr/docs/run-workflows-locally/#cache-de-paquets) (un second clic confirme).
 
 ## Résumé de l’échec
 

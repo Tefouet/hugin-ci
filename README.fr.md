@@ -542,12 +542,31 @@ déplacé sur Docker Hub ne change rien. Un actrc garde tes propres images ;
 `hugin-ci doctor` indique lequel des deux s'applique.
 Si un prérequis manque, la commande renvoie le code 2 et enregistre le motif pour chaque job.
 
+### Cache de paquets
+
+Avec Docker, act copie le projet sans ses dossiers ignorés par Git
+(`node_modules`, `.venv`…) : l'étape d'installation du workflow retéléchargeait
+donc toutes les dépendances à chaque exécution. hugin-ci monte un volume
+Docker, `hugin-ci-packages`, dans les conteneurs des jobs et y dirige npm,
+pnpm, Yarn, Go et pip (`npm_config_cache`, `npm_config_store_dir`,
+`YARN_CACHE_FOLDER`, `GOMODCACHE`, `GOCACHE`, `PIP_CACHE_DIR`). La première
+exécution le remplit, les suivantes installent depuis lui, avec ou sans
+`actions/cache`, et sans réseau une fois rempli. Il contient des builds Linux,
+dans Docker : rien n'est écrit dans le projet. Rust, `--runner host` et les jobs
+dont le `container:` définit des `options:` ne sont pas couverts ; un actrc qui
+définit `--container-options` garde ton choix. `act: { package_cache: false }`
+dans l'un des deux fichiers de configuration le désactive.
+`hugin-ci act --purge-cache`, ou **Purger le cache de paquets** dans l'écran
+Workflows de l'application, le vide ; la purge est refusée tant qu'un job en
+cours l'utilise.
+
 ### Sans réseau
 
 `hugin-ci act ci.yml --offline`, ou `act: { network: none }` dans
 `.hugin-ci.yml` ou dans ton `config.yml` utilisateur, lance les conteneurs
 des jobs avec `act --network none` : une étape ne peut ni télécharger une
-dépendance ni envoyer quoi que ce soit dehors. Chacun des deux fichiers peut
+dépendance ni envoyer quoi que ce soit dehors (les dépendances déjà dans le
+cache de paquets s'installent quand même). Chacun des deux fichiers peut
 activer la coupure ; aucun ne peut la désactiver. L'application a le même
 interrupteur par projet dans Workflows. La première ligne du journal indique
 que le réseau est coupé, et un job qui échoue sur une erreur DNS ou de
