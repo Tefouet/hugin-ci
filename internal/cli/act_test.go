@@ -113,7 +113,7 @@ func actHistory(t *testing.T, data string, code int) (record.RunInfo, []record.E
 }
 
 func TestHookActRecordsJobs(t *testing.T) {
-	_, data := actFixture(t, `[ "$#" = 6 ] && [ "$*" = 'pull_request -W .github/workflows/ci.yml --json --action-offline-mode --pull=false' ] && [ -f .github/workflows/ci.yml ] || exit 8
+	_, data := actFixture(t, `[ "$#" = 20 ] && [ "$*" = 'pull_request -W .github/workflows/ci.yml --json --action-offline-mode --pull=false --container-options -v hugin-ci-packages:/var/cache/hugin-ci --env npm_config_cache=/var/cache/hugin-ci/npm --env npm_config_store_dir=/var/cache/hugin-ci/pnpm --env YARN_CACHE_FOLDER=/var/cache/hugin-ci/yarn --env GOMODCACHE=/var/cache/hugin-ci/go/mod --env GOCACHE=/var/cache/hugin-ci/go/build --env PIP_CACHE_DIR=/var/cache/hugin-ci/pip' ] && [ -f .github/workflows/ci.yml ] || exit 8
 echo '{"jobID":"a","msg":"compiled","jobResult":"success"}'
 echo '{"jobID":"inner","msg":"called job","jobResult":"failure"}'
 echo 'plain diagnostic' >&2
@@ -325,7 +325,7 @@ exec /bin/sleep 60`, "exit 0")
 }
 
 func TestHookActJobFlag(t *testing.T) {
-	_, data := actFixture(t, `[ "$#" = 8 ] && [ "$*" = 'push -W .github/workflows/ci.yml --json --action-offline-mode --pull=false -j b' ] || exit 8
+	_, data := actFixture(t, `[ "$#" = 22 ] && [ "$*" = 'push -W .github/workflows/ci.yml --json --action-offline-mode --pull=false --container-options -v hugin-ci-packages:/var/cache/hugin-ci --env npm_config_cache=/var/cache/hugin-ci/npm --env npm_config_store_dir=/var/cache/hugin-ci/pnpm --env YARN_CACHE_FOLDER=/var/cache/hugin-ci/yarn --env GOMODCACHE=/var/cache/hugin-ci/go/mod --env GOCACHE=/var/cache/hugin-ci/go/build --env PIP_CACHE_DIR=/var/cache/hugin-ci/pip -j b' ] || exit 8
 echo '{"jobID":"b","msg":"ok","jobResult":"success"}'`, `exit 0`)
 	if r := runCLI(t, "", "act", "ci.yml", "--job", "b"); r.code != 0 {
 		t.Fatalf("CLI %+v", r)
@@ -355,5 +355,29 @@ exit 0`, `exit 0`)
 	actHistory(t, data, 0)
 	if r := runCLI(t, "", "act", "ci.yml", "--offline", "--runner", "host"); r.code != 2 {
 		t.Fatalf("host + offline %+v", r)
+	}
+}
+
+func TestActPurgeCache(t *testing.T) {
+	actFixture(t, "exit 0", `echo "$@" >> "$HOME/docker-args"
+exit 0`)
+	r := runCLI(t, "", "act", "--purge-cache")
+	if r.code != 0 || !strings.Contains(r.stdout, i18n.T("act.cache.purged")) {
+		t.Fatalf("CLI %+v", r)
+	}
+	data, _ := os.ReadFile(filepath.Join(os.Getenv("HOME"), "docker-args"))
+	if strings.TrimSpace(string(data)) != "volume rm "+act.PackageVolume {
+		t.Fatalf("docker args %q", data)
+	}
+	if r := runCLI(t, "", "act", "--purge-cache", "ci.yml"); r.code != 2 || !strings.Contains(r.stderr, i18n.T("act.err.purgeargs")) {
+		t.Fatalf("with a workflow %+v", r)
+	}
+}
+
+func TestActPurgeCacheInUse(t *testing.T) {
+	actFixture(t, "exit 0", `echo "Error response from daemon: remove hugin-ci-packages: volume is in use - [3f2a]" >&2
+exit 1`)
+	if r := runCLI(t, "", "act", "--purge-cache"); r.code != 1 || !strings.Contains(r.stderr, i18n.T("act.cache.inuse")) {
+		t.Fatalf("CLI %+v", r)
 	}
 }
