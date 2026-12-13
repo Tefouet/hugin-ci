@@ -205,19 +205,7 @@ func (w Workflow) Run(ctx context.Context, event string, out io.Writer, onChange
 	if w.Host {
 		args = append(args, hostArgs(selected)...)
 	} else {
-		args = append(args, platformArgs(w.root, home, configDir, os.Getenv("XDG_CONFIG_HOME"), fileExists)...)
-		args = append(args, pullArgs(w.root, home, configDir, os.Getenv("XDG_CONFIG_HOME"), os.ReadFile)...)
-		if w.Network == "none" {
-			args = append(args, "--network", "none")
-		}
-		if w.PackageCache {
-			args = append(args, packageCacheArgs(selected, w.root, home, configDir, os.Getenv("XDG_CONFIG_HOME"), os.ReadFile)...)
-		}
-		// Jobs that publish the same host port cannot run side by side.
-		if ports := w.SharedPorts(); len(ports) > 0 {
-			fmt.Fprintln(out, i18n.T("act.serial", strings.Join(ports, ", ")))
-			args = append(args, "--concurrent-jobs", "1")
-		}
+		args = append(args, w.dockerArgs(selected, home, configDir, out)...)
 	}
 	if w.Job != "" {
 		args = append(args, "-j", w.Job)
@@ -280,6 +268,25 @@ var defaultPlatforms = func() []string {
 	}
 	return ps
 }()
+
+// dockerArgs are the arguments of a run in Docker containers.
+func (w Workflow) dockerArgs(selected []workflows.Job, home, configDir string, out io.Writer) []string {
+	xdg := os.Getenv("XDG_CONFIG_HOME")
+	args := platformArgs(w.root, home, configDir, xdg, fileExists)
+	args = append(args, pullArgs(w.root, home, configDir, xdg, os.ReadFile)...)
+	if w.Network == "none" {
+		args = append(args, "--network", "none")
+	}
+	if w.PackageCache {
+		args = append(args, packageCacheArgs(selected, w.root, home, configDir, xdg, os.ReadFile)...)
+	}
+	// Jobs that publish the same host port cannot run side by side.
+	if ports := w.SharedPorts(); len(ports) > 0 {
+		fmt.Fprintln(out, i18n.T("act.serial", strings.Join(ports, ", ")))
+		args = append(args, "--concurrent-jobs", "1")
+	}
+	return args
+}
 
 // platformArgs maps the GitHub runners to images when act has no configuration.
 // Without one act asks interactively and, with no terminal to answer, exits
@@ -394,22 +401,7 @@ func packageCacheArgs(jobs []workflows.Job, root, home, configDir, xdg string, r
 
 // actrcSets tells whether an actrc act reads sets one of the flags.
 func actrcSets(root, home, configDir, xdg string, read func(string) ([]byte, error), flags ...string) bool {
-	for _, path := range actrcPaths(root, home, configDir, xdg) {
-		b, err := read(path)
-		if err != nil {
-			continue
-		}
-		for _, line := range strings.Split(string(b), "\n") {
-			fields := strings.Fields(line)
-			if len(fields) == 0 {
-				continue
-			}
-			if name, _, _ := strings.Cut(fields[0], "="); slices.Contains(flags, name) {
-				return true
-			}
-		}
-	}
-	return false
+	return len(actrcValues(root, home, configDir, xdg, read, flags...)) > 0
 }
 
 // actrcValues lists the values an actrc gives the flags, as "-P x=y",

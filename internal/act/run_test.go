@@ -137,12 +137,7 @@ func TestPlatformArgsOnlyWithoutConfig(t *testing.T) {
 
 func TestPullArgsKeepLocalImagesUnlessConfigured(t *testing.T) {
 	files := map[string]string{}
-	read := func(path string) ([]byte, error) {
-		if s, ok := files[path]; ok {
-			return []byte(s), nil
-		}
-		return nil, os.ErrNotExist
-	}
+	read := fakeRead(files)
 	pull := func() []string { return pullArgs("/repo", "/home/u", "/cfg", "", read) }
 	if got := pull(); len(got) != 1 || got[0] != "--pull=false" {
 		t.Fatalf("no config: %v", got)
@@ -338,16 +333,28 @@ echo '{"jobID":"a","msg":"end","jobResult":"success"}'
 	}
 }
 
-func TestPackageCacheArgs(t *testing.T) {
-	files := map[string]string{}
-	read := func(path string) ([]byte, error) {
+// fakeRead reads the files of the map: an actrc in a test.
+func fakeRead(files map[string]string) func(string) ([]byte, error) {
+	return func(path string) ([]byte, error) {
 		if s, ok := files[path]; ok {
 			return []byte(s), nil
 		}
 		return nil, os.ErrNotExist
 	}
-	plain := []workflows.Job{{ID: "a"}}
-	args := packageCacheArgs(plain, "/repo", "/home/u", "/cfg", "", read)
+}
+
+func cacheArgs(jobs []workflows.Job, actrc string) []string {
+	files := map[string]string{}
+	if actrc != "" {
+		files["/home/u/.actrc"] = actrc
+	}
+	return packageCacheArgs(jobs, "/repo", "/home/u", "/cfg", "", fakeRead(files))
+}
+
+var plainJobs = []workflows.Job{{ID: "a"}}
+
+func TestPackageCacheArgs(t *testing.T) {
+	args := cacheArgs(plainJobs, "")
 	if len(args) < 2 || args[0] != "--container-options" || args[1] != "-v hugin-ci-packages:/var/cache/hugin-ci" {
 		t.Fatalf("no actrc: %v", args)
 	}
@@ -359,31 +366,36 @@ func TestPackageCacheArgs(t *testing.T) {
 		"GOCACHE=/var/cache/hugin-ci/go/build",
 		"PIP_CACHE_DIR=/var/cache/hugin-ci/pip",
 	} {
-		i := slices.Index(args, env)
-		if i < 1 || args[i-1] != "--env" {
+		if i := slices.Index(args, env); i < 1 || args[i-1] != "--env" {
 			t.Errorf("missing --env %s in %v", env, args)
 		}
 	}
-	// A job in a container of its own gets neither the volume nor, safely,
-	// the variables: act passes --env to every job.
-	if got := packageCacheArgs([]workflows.Job{{ID: "a"}, {ID: "b", Container: true}}, "/repo", "/home/u", "/cfg", "", read); got != nil {
+}
+
+// A job in a container of its own gets neither the volume nor, safely, the
+// variables: act passes --env to every job.
+func TestPackageCacheArgsContainerJob(t *testing.T) {
+	if got := cacheArgs([]workflows.Job{{ID: "a"}, {ID: "b", Container: true}}, ""); got != nil {
 		t.Errorf("container job: %v", got)
 	}
-	// A variable the workflow sets keeps its value.
-	got := packageCacheArgs([]workflows.Job{{ID: "a", Env: []string{"GOCACHE"}}, {ID: "b"}}, "/repo", "/home/u", "/cfg", "", read)
+}
+
+func TestPackageCacheArgsKeepWorkflowEnv(t *testing.T) {
+	got := cacheArgs([]workflows.Job{{ID: "a", Env: []string{"GOCACHE"}}, {ID: "b"}}, "")
 	if slices.Contains(got, "GOCACHE=/var/cache/hugin-ci/go/build") || !slices.Contains(got, "GOMODCACHE=/var/cache/hugin-ci/go/mod") {
 		t.Errorf("workflow env: %v", got)
 	}
-	// Own container options keep the user's setup; so do runner images that
-	// run as a user who cannot write to the volume.
+}
+
+// Own container options keep the user's setup; so do runner images that run
+// as a user who cannot write to the volume.
+func TestPackageCacheArgsActrc(t *testing.T) {
 	for _, line := range []string{"--container-options=--cpus 2", `--container-options "-m 1g"`, "-P ubuntu-latest=ghcr.io/catthehacker/ubuntu:runner-22.04", "--platform=ubuntu-latest=catthehacker/ubuntu:runner-latest"} {
-		files["/home/u/.actrc"] = line + "\n"
-		if got := packageCacheArgs(plain, "/repo", "/home/u", "/cfg", "", read); got != nil {
+		if got := cacheArgs(plainJobs, line+"\n"); got != nil {
 			t.Errorf("%q: %v", line, got)
 		}
 	}
-	files["/home/u/.actrc"] = "--container-architecture linux/amd64\n-P ubuntu-latest=catthehacker/ubuntu:act-latest\n"
-	if got := packageCacheArgs(plain, "/repo", "/home/u", "/cfg", "", read); got == nil {
-		t.Error("an unrelated actrc turned the cache off")
+	if cacheArgs(plainJobs, "--container-architecture linux/amd64\n-P ubuntu-latest=catthehacker/ubuntu:act-latest\n") == nil {
+		t.Error("a root image turned the cache off")
 	}
 }

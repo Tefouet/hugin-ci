@@ -78,16 +78,25 @@ func TestActNetworkFromConfig(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX scripts")
 	}
+	if data := actArgsWith(t, "act:\n  network: none\n", false); !strings.Contains(data, "--network none") {
+		t.Fatalf("act args %q", data)
+	}
+}
+
+// actArgsWith runs the jobs workflow with the project configuration and
+// returns the arguments act received.
+func actArgsWith(t *testing.T, config string, host bool) string {
+	t.Helper()
 	h := actJobHarness(t, jobsWorkflow)
 	args := argsAct(t)
 	t.Setenv("HOME", t.TempDir())
-	if err := os.WriteFile(filepath.Join(h.env.Dir, ".hugin-ci.yml"), []byte("lang: fr\nact:\n  network: none\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(h.env.Dir, ".hugin-ci.yml"), []byte("lang: fr\n"+config), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	h.env.ActHost = host
 	Act(context.Background(), h.env, "ci.yml", "push", "")
-	if data, _ := os.ReadFile(args); !strings.Contains(string(data), "--network none") {
-		t.Fatalf("act args %q", data)
-	}
+	data, _ := os.ReadFile(args)
+	return string(data)
 }
 
 func TestWriteFailureHint(t *testing.T) {
@@ -153,16 +162,8 @@ func TestActPackageCache(t *testing.T) {
 		{"config off", false, "act:\n  package_cache: false\n", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			h := actJobHarness(t, jobsWorkflow)
-			args := argsAct(t)
-			t.Setenv("HOME", t.TempDir())
-			if err := os.WriteFile(filepath.Join(h.env.Dir, ".hugin-ci.yml"), []byte("lang: fr\n"+c.config), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			h.env.ActHost = c.host
-			Act(context.Background(), h.env, "ci.yml", "push", "")
-			data, _ := os.ReadFile(args)
-			if got := strings.Contains(string(data), "hugin-ci-packages"); got != c.want {
+			data := actArgsWith(t, c.config, c.host)
+			if got := strings.Contains(data, "hugin-ci-packages"); got != c.want {
 				t.Fatalf("package volume in act args = %v, want %v: %q", got, c.want, data)
 			}
 		})

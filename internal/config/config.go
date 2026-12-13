@@ -169,10 +169,12 @@ type fileConfig struct {
 	Hooks *struct {
 		Trust *string `yaml:"trust"`
 	} `yaml:"hooks"`
-	Act *struct {
-		Network      *string `yaml:"network"`
-		PackageCache *bool   `yaml:"package_cache"`
-	} `yaml:"act"`
+	Act *fileAct `yaml:"act"`
+}
+
+type fileAct struct {
+	Network      *string `yaml:"network"`
+	PackageCache *bool   `yaml:"package_cache"`
 }
 
 func defaults() Config {
@@ -211,6 +213,24 @@ func Load(repoRoot, userConfigDir string) (Config, error) {
 		}
 	}
 	return cfg, nil
+}
+
+// applyAct merges a file's act section. Either file can cut the network or
+// turn the package cache off; neither undoes what the other set.
+func applyAct(cfg *Config, path string, a *fileAct) error {
+	if a.Network != nil {
+		switch v := *a.Network; v {
+		case "none":
+			cfg.Act.Network = v
+		case "host":
+		default:
+			return errors.New(i18n.T("config.err.actnetwork", path, v))
+		}
+	}
+	if a.PackageCache != nil && !*a.PackageCache {
+		cfg.Act.PackageCache = false
+	}
+	return nil
 }
 
 // apply merges one file into cfg. The tools key counts only in the user file.
@@ -353,17 +373,10 @@ func apply(cfg *Config, path string, user bool) error {
 			return errors.New(i18n.T("config.err.hookstrust", path, v))
 		}
 	}
-	if fc.Act != nil && fc.Act.Network != nil {
-		switch v := *fc.Act.Network; v {
-		case "none":
-			cfg.Act.Network = v
-		case "host": // never undoes a "none" from the other file
-		default:
-			return errors.New(i18n.T("config.err.actnetwork", path, v))
+	if fc.Act != nil {
+		if err := applyAct(cfg, path, fc.Act); err != nil {
+			return err
 		}
-	}
-	if fc.Act != nil && fc.Act.PackageCache != nil && !*fc.Act.PackageCache {
-		cfg.Act.PackageCache = false // never undoes a false from the other file
 	}
 	if fc.Security != nil {
 		if fc.Security.Offline != nil {
