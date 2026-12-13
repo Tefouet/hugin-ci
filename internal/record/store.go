@@ -196,31 +196,40 @@ func (r *Run) Finish(code int) error {
 }
 
 func (s *Store) prune(now time.Time) error {
-	rows, err := s.db.Query(`SELECT id FROM runs WHERE ended IS NOT NULL AND (started < ? OR id NOT IN
+	ids, err := s.runIDs(`SELECT id FROM runs WHERE ended IS NOT NULL AND (started < ? OR id NOT IN
 		(SELECT id FROM runs WHERE ended IS NOT NULL ORDER BY started DESC, rowid DESC LIMIT ?))`,
 		unix(now.Add(-keepRunsAge)), keepRuns)
 	if err != nil {
 		return err
 	}
+	if err := s.deleteRuns(ids); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`DELETE FROM cache WHERE at < ?`, unix(now.Add(-keepCacheAge)))
+	return err
+}
+
+func (s *Store) runIDs(query string, args ...any) ([]string, error) {
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 	var ids []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
+			return nil, err
 		}
 		ids = append(ids, id)
 	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return err
-	}
-	rows.Close()
+	return ids, rows.Err()
+}
+
+// deleteRuns removes runs with their events, provenance, log and steps.
+func (s *Store) deleteRuns(ids []string) error {
 	for _, id := range ids {
-		if _, err := s.db.Exec(`DELETE FROM events WHERE run_id=?`, id); err != nil {
-			return err
-		}
-		for _, table := range []string{"run_info", "run_tools"} {
+		for _, table := range []string{"events", "run_info", "run_tools"} {
 			if _, err := s.db.Exec(`DELETE FROM `+table+` WHERE run_id=?`, id); err != nil {
 				return err
 			}
@@ -231,8 +240,7 @@ func (s *Store) prune(now time.Time) error {
 		os.Remove(s.logFile(id))
 		os.Remove(s.stepsFile(id))
 	}
-	_, err = s.db.Exec(`DELETE FROM cache WHERE at < ?`, unix(now.Add(-keepCacheAge)))
-	return err
+	return nil
 }
 
 const runColumns = `id,project,branch,kind,source,started,ended,code,pid,

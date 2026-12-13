@@ -73,7 +73,7 @@ func TestSetPreferenceSwitchesLanguage(t *testing.T) {
 }
 
 func TestPurgeErrorSaysTheCacheIsInUse(t *testing.T) {
-	if err := purgeError(act.ErrPackageCacheInUse); err == nil || err.Error() != i18n.T("app.workflow.cache.inuse") {
+	if err := purgeError(act.ErrInUse); err == nil || err.Error() != i18n.T("app.workflow.cache.inuse") {
 		t.Fatalf("in use: %v", err)
 	}
 	if err := purgeError(nil); err != nil {

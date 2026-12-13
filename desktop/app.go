@@ -40,6 +40,7 @@ type App struct {
 	security       *services.Security
 	trust          *services.Trust
 	projects       *services.Projects
+	storage        *services.Storage
 	launcher       *services.Launcher
 	env            []string // the children's environment, with the login PATH
 	installing     sync.Map // tool names being installed
@@ -57,6 +58,7 @@ func newApp(dataDir string) *App {
 	a := &App{
 		live:           services.NewLive(dataDir, record.PIDAlive, time.Now),
 		history:        services.NewHistory(dataDir, record.PIDAlive),
+		storage:        services.NewStorage(dataDir, record.PIDAlive),
 		quality:        services.NewQuality(dataDir),
 		security:       services.NewSecurity(dataDir),
 		trust:          services.NewTrust(dataDir, userConfigDir()),
@@ -229,9 +231,15 @@ func (a *App) PurgePackageCache() error {
 	return purgeError(act.PurgePackageCache(a.native.Context()))
 }
 
+// StorageView measures what hugin-ci and act keep between runs.
+func (a *App) StorageView() (services.StorageView, error) { return a.storage.View() }
+
+// PurgeStorage empties one item of the Storage screen.
+func (a *App) PurgeStorage(item string) error { return a.storage.Purge(a.native.Context(), item) }
+
 // purgeError says in the app's words that a running job holds the cache.
 func purgeError(err error) error {
-	if errors.Is(err, act.ErrPackageCacheInUse) {
+	if errors.Is(err, act.ErrInUse) {
 		return errors.New(i18n.T("app.workflow.cache.inuse"))
 	}
 	return err

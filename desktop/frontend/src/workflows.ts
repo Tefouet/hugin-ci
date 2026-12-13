@@ -11,9 +11,8 @@ import { failureBlock } from "./failure-block";
 import { exitText, launchLabel, t } from "./i18n";
 import { status } from "./live";
 import { needsChain, offlineAvailable } from "./job-run";
-import { purgeConfirm } from "./purge-confirm";
 import { logWriter } from "./log";
-import { button, cardHead, el, empty, errorText, iconButton, notice, pageHead, projectOptions, toast, when } from "./ui";
+import { button, cardHead, confirmButton, el, empty, errorText, iconButton, notice, pageHead, projectOptions, toast, when } from "./ui";
 
 function issues(items: Issue[]) {
   const section = el("section");
@@ -157,15 +156,10 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
   const run = iconButton("play", t("app.workflow.run"), () => void launch(false), "primary");
   const stop = button(t("app.project.stop"), () => void launch(true));
   // The dependencies kept between Docker runs: a second click confirms.
-  const purge = button(t("app.workflow.cache.purge"), () => {
-    if (confirmPurge.click() === "armed") purgeLabel();
-  }, "quiet");
+  // The dependencies kept between Docker runs: a second click confirms.
+  const purge = confirmButton(t("app.workflow.cache.purge"), t("app.workflow.cache.confirm"),
+    () => void purgeCache(), "quiet danger");
   purge.title = t("app.workflow.cache.hint");
-  const purgeLabel = () => {
-    purge.textContent = t(confirmPurge.armed() ? "app.workflow.cache.confirm" : "app.workflow.cache.purge");
-    purge.dataset.armed = String(confirmPurge.armed());
-  };
-  const confirmPurge = purgeConfirm(() => void purgeCache(), 4000, undefined, undefined, purgeLabel);
   toolbar.append(check, event, runner, offlineSwitch, run, stop, purge);
   const message = notice("");
   const launchInfo = el("div");
@@ -222,13 +216,6 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
   let projectVersion = 0, loadVersion = 0, matchVersion = 0;
   let busy = false, saving = false, loading = false, purging = false;
 
-  // A run holds the volume: no purge then, and no armed button left behind.
-  function purgeState(running: boolean) {
-    purge.disabled = purging || running;
-    if (purge.disabled) confirmPurge.reset();
-    purgeLabel();
-  }
-
   async function purgeCache() {
     purging = true;
     controls();
@@ -252,7 +239,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     event.disabled = !file || !event.options.length;
     runner.disabled = !project || !!active?.Active;
     offline.disabled = !project || !!active?.Active || !offlineAvailable(runner.value);
-    purgeState(!!active?.Active);
+    purge.disabled = purging || !!active?.Active; // a run holds the volume
     run.disabled = busy || !project?.CLIFound || !!active?.Active || !file || !!file.File.ParseError
       || !event.value;
     for (const control of [jobRun, ...rerunJobs]) if (control) control.disabled = run.disabled;

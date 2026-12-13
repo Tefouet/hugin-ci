@@ -168,6 +168,13 @@ export function PurgePackageCache(): $CancellablePromise<void> {
     return $Call.ByID(3468146318);
 }
 
+/**
+ * PurgeStorage empties one item of the Storage screen.
+ */
+export function PurgeStorage(item: string): $CancellablePromise<void> {
+    return $Call.ByID(1987646165, item);
+}
+
 export function Quality(root: string): $CancellablePromise<services$0.QualityView> {
     return $Call.ByID(2813411086, root).then(($result: any) => {
         return $$createType11($result);
@@ -306,6 +313,15 @@ export function StopCheck(root: string): $CancellablePromise<void> {
     return $Call.ByID(982986351, root);
 }
 
+/**
+ * StorageView measures what hugin-ci and act keep between runs.
+ */
+export function StorageView(): $CancellablePromise<services$0.StorageView> {
+    return $Call.ByID(3408371023).then(($result: any) => {
+        return $$createType15($result);
+    });
+}
+
 export function Strings(): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(44296233).then(($result: any) => {
         return $$createType8($result);
@@ -317,7 +333,7 @@ export function Strings(): $CancellablePromise<{ [_ in string]?: string }> {
  */
 export function TrustPending(root: string): $CancellablePromise<services$0.TrustView> {
     return $Call.ByID(2926322436, root).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType16($result);
     });
 }
 
@@ -327,7 +343,7 @@ export function WorkflowRun(root: string, file: string): $CancellablePromise<str
 
 export function Workflows(root: string): $CancellablePromise<services$0.WorkflowsView> {
     return $Call.ByID(1215623801, root).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType17($result);
     });
 }
 
@@ -347,5 +363,6 @@ const $$createType11 = services$0.QualityView.createFrom;
 const $$createType12 = services$0.ScanProgressView.createFrom;
 const $$createType13 = services$0.SecurityView.createFrom;
 const $$createType14 = services$0.StepsView.createFrom;
-const $$createType15 = services$0.TrustView.createFrom;
-const $$createType16 = services$0.WorkflowsView.createFrom;
+const $$createType15 = services$0.StorageView.createFrom;
+const $$createType16 = services$0.TrustView.createFrom;
+const $$createType17 = services$0.WorkflowsView.createFrom;

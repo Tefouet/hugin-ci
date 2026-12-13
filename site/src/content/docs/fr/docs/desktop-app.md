@@ -53,6 +53,17 @@ Sous le graphique figurent le détail du dernier score et le nombre de TODO/FIXM
 
 L’écran Qualité a aussi un bouton Installer à côté de chaque outil d’analyse manquant.
 
+## Stockage
+
+**Stockage** montre ce que hugin-ci et act gardent entre les exécutions, et purge chaque partie séparément (un second clic confirme) :
+
+- **Caches des workflows** : le [cache de paquets](/fr/docs/run-workflows-locally/#cache-de-paquets), le volume `act-toolcache` d’act, le stockage d’`actions/cache` et les actions téléchargées (`~/.cache/actcache` et `~/.cache/act`, ou sous `XDG_CACHE_HOME`). La prochaine exécution de workflow les retélécharge.
+- **Historique et journaux** : toutes les exécutions terminées et leurs journaux, dans tous les projets. Une exécution en cours garde son enregistrement. C’est irréversible.
+- **Cache des résultats** : les contrôles réussis dont hugin-ci se souvient pour sauter un contrôle sur un contenu déjà validé. Le prochain push relance tous les contrôles.
+- **Images des runners** : les images de runner épinglées, environ 1 à 2 Go chacune. La prochaine exécution de workflow les retélécharge.
+
+Les tailles couvrent les dossiers et l’historique ; Docker ne donne pas la taille d’un volume à moindre coût, l’écran nomme donc les volumes et les images. Les purges attendent la fin d’une exécution en cours, et un volume ou une image qu’un conteneur utilise encore (une exécution arrêtée peut en laisser un, voir `docker ps -a`) est signalé comme tel.
+
 ## Configuration
 
 L’application conserve les racines des dépôts dans le tableau `projects` du fichier `desktop.json`, dans le [répertoire de données](/fr/docs/history-and-logs/#emplacement).

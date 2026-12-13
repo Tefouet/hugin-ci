@@ -526,7 +526,8 @@ value; an actrc that sets `--container-options`, or a `runner-*` image (not
 root), turns the cache off.
 `act: { package_cache: false }` in either configuration file turns it off.
 `hugin-ci act --purge-cache`, or **Purge package cache** in the app's
-Workflows screen, empties it; a purge is refused while a running job uses it.
+Workflows screen (or **Storage**, which also purges the history, the result
+cache and the runner images), empties it; a purge is refused while a running job uses it.
 
 ### Without network
 

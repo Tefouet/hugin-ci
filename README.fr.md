@@ -560,7 +560,8 @@ définit `--container-options`, ou une image `runner-*` (pas root), désactive l
 cache. `act: { package_cache: false }`
 dans l'un des deux fichiers de configuration le désactive.
 `hugin-ci act --purge-cache`, ou **Purger le cache de paquets** dans l'écran
-Workflows de l'application, le vide ; la purge est refusée tant qu'un job en
+Workflows de l'application (ou **Stockage**, qui purge aussi l'historique, le
+cache des résultats et les images des runners), le vide ; la purge est refusée tant qu'un job en
 cours l'utilise.
 
 ### Sans réseau

@@ -238,7 +238,6 @@ button.run-head:focus-visible { outline-offset: -2px; }
 .last-run-link:hover:enabled { background: var(--hover); }
 .actions { margin: 14px 0 2px; gap: 8px; }
 .quiet { border-color: transparent; background: transparent; color: var(--muted); font-weight: 500; }
-.quiet[data-armed="true"], .quiet[data-armed="true"]:hover:enabled { border-color: var(--failed); color: var(--failed); }
 .quiet:hover:enabled { background: var(--hover); color: var(--ink); }
 .quiet.danger:hover:enabled:not([data-armed]) { color: var(--failed); }
 

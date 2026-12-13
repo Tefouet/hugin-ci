@@ -61,7 +61,7 @@ func purgePackageCache(cmd *cobra.Command, args []string) error {
 		return codeErr(2)
 	}
 	switch err := act.PurgePackageCache(cmd.Context()); {
-	case errors.Is(err, act.ErrPackageCacheInUse):
+	case errors.Is(err, act.ErrInUse):
 		fmt.Fprintln(cmd.ErrOrStderr(), i18n.T("act.cache.inuse"))
 		return codeErr(1)
 	case err != nil:

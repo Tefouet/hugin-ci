@@ -8,11 +8,12 @@ import { overviewView } from "./overview";
 import { projectsView } from "./projects";
 import { qualityView } from "./quality";
 import { securityView } from "./security";
+import { storageView } from "./storage";
 import { workflowsView } from "./workflows";
 import { button, el, errorText, icon, notice, segmented, tickClocks, toast } from "./ui";
 
 const main = document.querySelector("main")!;
-const pages = ["live", "history", "projects", "workflows", "quality", "security"] as const;
+const pages = ["live", "history", "projects", "workflows", "quality", "security", "storage"] as const;
 type Page = typeof pages[number];
 
 // The saved theme overrides the system appearance; no value follows the system.
@@ -21,7 +22,7 @@ function applyTheme(theme: string) {
   else delete document.documentElement.dataset.theme;
 }
 
-const navOrder: Page[] = ["live", "history", "workflows", "quality", "security", "projects"];
+const navOrder: Page[] = ["live", "history", "workflows", "quality", "security", "projects", "storage"];
 
 async function start() {
   const [strings, canStop, prefs] = await Promise.all([App.Strings(), App.CanStop(), App.Preferences()]);
@@ -37,6 +38,8 @@ async function start() {
   let workflows: ReturnType<typeof workflowsView> | undefined;
   let quality: ReturnType<typeof qualityView> | undefined;
   let security: ReturnType<typeof securityView> | undefined;
+  let storage: ReturnType<typeof storageView> | undefined;
+  let wasRunning = false;
 
   const openRun = (id: string) => open("history", id);
 
@@ -49,6 +52,8 @@ async function start() {
     quality = undefined;
     security?.close();
     security = undefined;
+    storage?.close();
+    storage = undefined;
     workflows = undefined;
     history = undefined;
     projects = undefined;
@@ -62,6 +67,7 @@ async function start() {
     else if (page === "workflows") workflows = workflowsView(main, canStop, snapshot, openRun);
     else if (page === "quality") quality = qualityView(main);
     else if (page === "security") security = securityView(main);
+    else if (page === "storage") storage = storageView(main);
     else overview = overviewView(main, snapshot, openRun);
     // A short settle when the screen changes; live refreshes of the same screen stay still.
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -71,7 +77,7 @@ async function start() {
   }
 
   const groups: [string, Page[]][] = [["runs", ["live", "history"]], ["analysis", ["workflows", "quality", "security"]],
-    ["setup", ["projects"]]];
+    ["setup", ["projects", "storage"]]];
   const foot = document.querySelector<HTMLElement>(".sidebar-foot")!;
   const cliState = el("span", "cli-state");
   let theme = prefs.theme ?? "";
@@ -168,6 +174,9 @@ async function start() {
     history?.live(state);
     projects?.live(state);
     workflows?.live(state);
+    // Purges wait for runs to end: the screen follows when one starts or ends.
+    if ((running > 0) !== wasRunning) void storage?.refresh();
+    wasRunning = running > 0;
   }
 
   Events.On(event.Live, e => update(e.data));

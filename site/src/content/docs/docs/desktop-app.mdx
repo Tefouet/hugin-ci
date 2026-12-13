@@ -54,6 +54,17 @@ Below the chart, inspect the latest scan's score breakdown and TODO/FIXME count.
 
 The Quality screen also has an Install button next to each missing [optional tool](/docs/quality-gate/#optional-tools).
 
+## Storage
+
+**Storage** shows what hugin-ci and act keep between runs, and purges each part on its own (a second click confirms):
+
+- **Workflow caches**: the [package cache](/docs/run-workflows-locally/#package-cache), act's `act-toolcache` volume, the `actions/cache` store and the downloaded actions (`~/.cache/actcache` and `~/.cache/act`, or under `XDG_CACHE_HOME`). The next workflow run downloads them again.
+- **History and logs**: every finished run with its log, in all projects. A run in progress keeps its record. This cannot be undone.
+- **Result cache**: the passing checks hugin-ci remembers to skip a check on content it already passed. The next push runs every check again.
+- **Runner images**: the pinned runner images, about 1 to 2 GB each. The next workflow run pulls them again.
+
+The sizes cover the folders and the history; Docker does not give the size of a volume cheaply, so the screen names the volumes and images instead. Purges wait while a run is in progress, and a volume or an image that a container still uses (a stopped run can leave one behind, see `docker ps -a`) is reported as such.
+
 ## Configuration
 
 The app stores repository roots in the `projects` array of `desktop.json` in the [data directory](/docs/history-and-logs/#data-directory).

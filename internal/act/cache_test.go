@@ -32,7 +32,7 @@ func TestPurgeOfAVolumeInUse(t *testing.T) {
 	err := purge(context.Background(), func(context.Context, ...string) ([]byte, error) {
 		return []byte("Error response from daemon: remove hugin-ci-packages: volume is in use - [3f2a]\n"), errors.New("exit status 1")
 	})
-	if !errors.Is(err, ErrPackageCacheInUse) {
+	if !errors.Is(err, ErrInUse) {
 		t.Fatalf("err %v", err)
 	}
 }
@@ -41,7 +41,7 @@ func TestPurgeReportsOtherFailures(t *testing.T) {
 	err := purge(context.Background(), func(context.Context, ...string) ([]byte, error) {
 		return []byte("Cannot connect to the Docker daemon\n"), errors.New("exit status 1")
 	})
-	if err == nil || errors.Is(err, ErrPackageCacheInUse) || !strings.Contains(err.Error(), "Cannot connect to the Docker daemon") {
+	if err == nil || errors.Is(err, ErrInUse) || !strings.Contains(err.Error(), "Cannot connect to the Docker daemon") {
 		t.Fatalf("err %v", err)
 	}
 }
@@ -49,7 +49,7 @@ func TestPurgeReportsOtherFailures(t *testing.T) {
 func TestPurgeReadsOtherEngines(t *testing.T) {
 	for out, want := range map[string]error{
 		"Error: No such volume: hugin-ci-packages":                       nil,
-		"Error: hugin-ci-packages: volume is being used: container 3f2a": ErrPackageCacheInUse,
+		"Error: hugin-ci-packages: volume is being used: container 3f2a": ErrInUse,
 	} {
 		err := purge(context.Background(), func(context.Context, ...string) ([]byte, error) {
 			return []byte(out), errors.New("exit status 1")
