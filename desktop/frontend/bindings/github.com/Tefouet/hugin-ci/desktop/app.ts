@@ -17,6 +17,9 @@ import * as failsum$0 from "../internal/failsum/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as record$0 from "../internal/record/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as storage$0 from "../internal/storage/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -316,7 +319,7 @@ export function StopCheck(root: string): $CancellablePromise<void> {
 /**
  * StorageView measures what hugin-ci and act keep between runs.
  */
-export function StorageView(): $CancellablePromise<services$0.StorageView> {
+export function StorageView(): $CancellablePromise<storage$0.View> {
     return $Call.ByID(3408371023).then(($result: any) => {
         return $$createType15($result);
     });
@@ -363,6 +366,6 @@ const $$createType11 = services$0.QualityView.createFrom;
 const $$createType12 = services$0.ScanProgressView.createFrom;
 const $$createType13 = services$0.SecurityView.createFrom;
 const $$createType14 = services$0.StepsView.createFrom;
-const $$createType15 = services$0.StorageView.createFrom;
+const $$createType15 = storage$0.View.createFrom;
 const $$createType16 = services$0.TrustView.createFrom;
 const $$createType17 = services$0.WorkflowsView.createFrom;

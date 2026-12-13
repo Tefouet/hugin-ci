@@ -1,5 +1,5 @@
 import * as App from "../bindings/github.com/Tefouet/hugin-ci/desktop/app";
-import type { StorageView } from "../bindings/github.com/Tefouet/hugin-ci/desktop/services/models";
+import type { View as StorageView } from "../bindings/github.com/Tefouet/hugin-ci/internal/storage/models";
 import { t } from "./i18n";
 import { formatBytes } from "./storage-model";
 import { cardHead, confirmButton, el, errorText, notice, pageHead, toast } from "./ui";
@@ -11,14 +11,14 @@ export function storageView(panel: HTMLElement) {
   const lang = t("app.lang");
   const bytes = (n: number) => formatBytes(n, lang);
   const items: Item[] = [
-    { id: "workflows", title: "app.storage.workflows", icon: "workflows", hint: "app.storage.workflows.hint",
-      size: v => t("app.storage.workflows.size", bytes(v.WorkflowBytes)) },
-    { id: "history", title: "app.storage.history", icon: "history", hint: "app.storage.history.hint",
-      size: v => t("app.storage.history.size", v.Runs, bytes(v.LogBytes)) },
-    { id: "results", title: "app.storage.results", icon: "refresh", hint: "app.storage.results.hint",
-      size: v => t("app.storage.results.size", v.Passed) },
-    { id: "images", title: "app.storage.images", icon: "download", hint: "app.storage.images.hint",
-      size: v => t("app.storage.images.size", (v.Images ?? []).length) },
+    { id: "workflows", title: "storage.workflows", icon: "workflows", hint: "storage.workflows.hint",
+      size: v => t("storage.workflows.size", bytes(v.WorkflowBytes)) },
+    { id: "history", title: "storage.history", icon: "history", hint: "storage.history.hint",
+      size: v => t("storage.history.size", v.Runs, bytes(v.LogBytes)) },
+    { id: "results", title: "storage.results", icon: "refresh", hint: "storage.results.hint",
+      size: v => t("storage.results.size", v.Passed) },
+    { id: "images", title: "storage.images", icon: "download", hint: "storage.images.hint",
+      size: v => t("storage.images.size", (v.Images ?? []).length) },
   ];
   const message = notice("");
   const running = el("p", "meta");

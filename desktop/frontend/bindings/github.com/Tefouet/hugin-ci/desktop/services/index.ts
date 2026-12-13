@@ -26,7 +26,6 @@ export {
     SecurityView,
     Series,
     StepsView,
-    StorageView,
     ToolView,
     TrendView,
     TrustView,

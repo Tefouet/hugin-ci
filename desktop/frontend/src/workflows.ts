@@ -216,6 +216,11 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
   let projectVersion = 0, loadVersion = 0, matchVersion = 0;
   let busy = false, saving = false, loading = false, purging = false;
 
+  // A run holds the volume: no purge while one is going.
+  function purgeState(running?: boolean) {
+    purge.disabled = purging || !!running;
+  }
+
   async function purgeCache() {
     purging = true;
     controls();
@@ -239,7 +244,7 @@ export function workflowsView(panel: HTMLElement, canStop: boolean, snapshot?: L
     event.disabled = !file || !event.options.length;
     runner.disabled = !project || !!active?.Active;
     offline.disabled = !project || !!active?.Active || !offlineAvailable(runner.value);
-    purge.disabled = purging || !!active?.Active; // a run holds the volume
+    purgeState(active?.Active);
     run.disabled = busy || !project?.CLIFound || !!active?.Active || !file || !!file.File.ParseError
       || !event.value;
     for (const control of [jobRun, ...rerunJobs]) if (control) control.disabled = run.disabled;

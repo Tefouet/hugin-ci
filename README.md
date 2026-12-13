@@ -655,6 +655,7 @@ been verified.
 | `doctor` | Check Git, the installed hooks, `core.hooksPath` conflicts, the tools each language needs and the optional quality tools; say what to fix |
 | `act <file> [--event EVENT] [--job ID] [--runner docker\|host] [--offline]` | Run a local workflow, or one job and the jobs it needs, and record its jobs |
 | `act --purge-cache` | Empty the package cache of the workflow runs |
+| `storage`, `storage purge <item>` | Show what hugin-ci and act keep between runs; purge `workflows`, `history`, `results` or `images` |
 | `verify` | Run the push checks, quality gate included, without pushing |
 | `accept` | Record the current quality degradations in `.hugin-ci/accepted.json` (you commit it) |
 | `scan [--profile quick\|full\|release] [--out DIR] [--open]` | Analyse the whole project and write a quality report; never blocks |

@@ -56,7 +56,7 @@ The Quality screen also has an Install button next to each missing [optional too
 
 ## Storage
 
-**Storage** shows what hugin-ci and act keep between runs, and purges each part on its own (a second click confirms):
+**Storage** shows what hugin-ci and act keep between runs, and purges each part on its own (a second click confirms). `hugin-ci storage` does the same in a terminal, with `hugin-ci storage purge <item>`:
 
 - **Workflow caches**: the [package cache](/docs/run-workflows-locally/#package-cache), act's `act-toolcache` volume, the `actions/cache` store and the downloaded actions (`~/.cache/actcache` and `~/.cache/act`, or under `XDG_CACHE_HOME`). The next workflow run downloads them again.
 - **History and logs**: every finished run with its log, in all projects. A run in progress keeps its record. This cannot be undone.

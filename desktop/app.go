@@ -21,6 +21,7 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/notify"
 	"github.com/Tefouet/hugin-ci/internal/paths"
 	"github.com/Tefouet/hugin-ci/internal/record"
+	"github.com/Tefouet/hugin-ci/internal/storage"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -40,7 +41,7 @@ type App struct {
 	security       *services.Security
 	trust          *services.Trust
 	projects       *services.Projects
-	storage        *services.Storage
+	storage        *storage.Storage
 	launcher       *services.Launcher
 	env            []string // the children's environment, with the login PATH
 	installing     sync.Map // tool names being installed
@@ -58,7 +59,7 @@ func newApp(dataDir string) *App {
 	a := &App{
 		live:           services.NewLive(dataDir, record.PIDAlive, time.Now),
 		history:        services.NewHistory(dataDir, record.PIDAlive),
-		storage:        services.NewStorage(dataDir, record.PIDAlive),
+		storage:        storage.New(dataDir, record.PIDAlive),
 		quality:        services.NewQuality(dataDir),
 		security:       services.NewSecurity(dataDir),
 		trust:          services.NewTrust(dataDir, userConfigDir()),
@@ -232,7 +233,7 @@ func (a *App) PurgePackageCache() error {
 }
 
 // StorageView measures what hugin-ci and act keep between runs.
-func (a *App) StorageView() (services.StorageView, error) { return a.storage.View() }
+func (a *App) StorageView() (storage.View, error) { return a.storage.View() }
 
 // PurgeStorage empties one item of the Storage screen.
 func (a *App) PurgeStorage(item string) error { return a.storage.Purge(a.native.Context(), item) }

@@ -55,7 +55,7 @@ L’écran Qualité a aussi un bouton Installer à côté de chaque outil d’an
 
 ## Stockage
 
-**Stockage** montre ce que hugin-ci et act gardent entre les exécutions, et purge chaque partie séparément (un second clic confirme) :
+**Stockage** montre ce que hugin-ci et act gardent entre les exécutions, et purge chaque partie séparément (un second clic confirme). `hugin-ci storage` fait de même dans un terminal, avec `hugin-ci storage purge <élément>` :
 
 - **Caches des workflows** : le [cache de paquets](/fr/docs/run-workflows-locally/#cache-de-paquets), le volume `act-toolcache` d’act, le stockage d’`actions/cache` et les actions téléchargées (`~/.cache/actcache` et `~/.cache/act`, ou sous `XDG_CACHE_HOME`). La prochaine exécution de workflow les retélécharge.
 - **Historique et journaux** : toutes les exécutions terminées et leurs journaux, dans tous les projets. Une exécution en cours garde son enregistrement. C’est irréversible.

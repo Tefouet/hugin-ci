@@ -1219,59 +1219,6 @@ export class StepsView {
 }
 
 /**
- * StorageView is what each item keeps. Docker volumes and images have no
- * cheap size: the screen names them instead.
- */
-export class StorageView {
-    "WorkflowBytes": number;
-    "Runs": number;
-    "LogBytes": number;
-    "Passed": number;
-    "Images": string[];
-
-    /**
-     * a run is going: purges wait
-     */
-    "Running": boolean;
-
-    /** Creates a new StorageView instance. */
-    constructor($$source: Partial<StorageView> = {}) {
-        if (!("WorkflowBytes" in $$source)) {
-            this["WorkflowBytes"] = 0;
-        }
-        if (!("Runs" in $$source)) {
-            this["Runs"] = 0;
-        }
-        if (!("LogBytes" in $$source)) {
-            this["LogBytes"] = 0;
-        }
-        if (!("Passed" in $$source)) {
-            this["Passed"] = 0;
-        }
-        if (!("Images" in $$source)) {
-            this["Images"] = [];
-        }
-        if (!("Running" in $$source)) {
-            this["Running"] = false;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new StorageView instance from a string or object.
-     */
-    static createFrom($$source: any = {}): StorageView {
-        const $$createField4_0 = $$createType0;
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("Images" in $$parsedSource) {
-            $$parsedSource["Images"] = $$createField4_0($$parsedSource["Images"]);
-        }
-        return new StorageView($$parsedSource as Partial<StorageView>);
-    }
-}
-
-/**
  * ToolView says whether a security tool ran, with its version and the date
  * of its vulnerability database when it reports one.
  */

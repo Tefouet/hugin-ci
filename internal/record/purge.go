@@ -16,10 +16,8 @@ type Usage struct {
 // Usage measures the history and the result cache.
 func (s *Store) Usage() (Usage, error) {
 	var u Usage
-	if err := s.db.QueryRow(`SELECT count(*) FROM runs WHERE code IS NOT NULL`).Scan(&u.Runs); err != nil {
-		return u, err
-	}
-	if err := s.db.QueryRow(`SELECT count(*) FROM cache`).Scan(&u.Passed); err != nil {
+	if err := s.db.QueryRow(`SELECT (SELECT count(*) FROM runs WHERE code IS NOT NULL), (SELECT count(*) FROM cache)`).
+		Scan(&u.Runs, &u.Passed); err != nil {
 		return u, err
 	}
 	entries, _ := os.ReadDir(filepath.Join(s.dir, "logs"))

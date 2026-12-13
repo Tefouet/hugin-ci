@@ -1,4 +1,6 @@
-package services
+// Package storage measures and purges what hugin-ci and act keep between
+// runs, for the CLI's storage command and the app's Storage screen.
+package storage
 
 import (
 	"context"
@@ -9,17 +11,20 @@ import (
 	"github.com/Tefouet/hugin-ci/internal/record"
 )
 
-// The items of the Storage screen.
+// The items, in the order they are shown.
 const (
-	StorageWorkflows = "workflows" // package and tool volumes, act's caches
-	StorageHistory   = "history"   // finished runs and their logs
-	StorageResults   = "results"   // remembered passing checks
-	StorageImages    = "images"    // the pinned runner images
+	Workflows = "workflows" // package and tool volumes, act's caches
+	History   = "history"   // finished runs and their logs
+	Results   = "results"   // remembered passing checks
+	Images    = "images"    // the pinned runner images
 )
 
-// StorageView is what each item keeps. Docker volumes and images have no
+// Items lists the items in the order they are shown.
+var Items = []string{Workflows, History, Results, Images}
+
+// View is what each item keeps. Docker volumes and images have no
 // cheap size: the screen names them instead.
-type StorageView struct {
+type View struct {
 	WorkflowBytes int64
 	Runs          int
 	LogBytes      int64
@@ -37,12 +42,12 @@ type Storage struct {
 	purgeImages    func(context.Context) error
 }
 
-func NewStorage(dataDir string, alive func(int) bool) *Storage {
+func New(dataDir string, alive func(int) bool) *Storage {
 	return &Storage{dataDir, alive, act.WorkflowCacheBytes, act.PurgeWorkflowCaches, act.PurgeRunnerImages}
 }
 
-func (s *Storage) View() (StorageView, error) {
-	v := StorageView{WorkflowBytes: s.workflowBytes(), Images: act.RunnerImages()}
+func (s *Storage) View() (View, error) {
+	v := View{WorkflowBytes: s.workflowBytes(), Images: act.RunnerImages()}
 	store, err := record.Open(s.dataDir)
 	if err != nil {
 		return v, err
@@ -63,22 +68,22 @@ func (s *Storage) Purge(ctx context.Context, item string) error {
 	}
 	defer store.Close()
 	if store.Running(s.alive) {
-		return errors.New(i18n.T("app.storage.running"))
+		return errors.New(i18n.T("storage.running"))
 	}
 	switch item {
-	case StorageHistory:
+	case History:
 		_, err = store.ClearHistory()
-	case StorageResults:
+	case Results:
 		_, err = store.ClearPassed()
-	case StorageWorkflows:
+	case Workflows:
 		err = s.purgeWorkflows(ctx)
-	case StorageImages:
+	case Images:
 		err = s.purgeImages(ctx)
 	default:
-		return errors.New(i18n.T("app.storage.unknown", item))
+		return errors.New(i18n.T("storage.unknown", item))
 	}
 	if errors.Is(err, act.ErrInUse) {
-		return errors.New(i18n.T("app.storage.inuse"))
+		return errors.New(i18n.T("storage.inuse"))
 	}
 	return err
 }

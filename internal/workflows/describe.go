@@ -111,14 +111,7 @@ func describeJob(node *actionlint.Job) Job {
 	if node.Name != nil {
 		job.Name = node.Name.Value
 	}
-	if runner := node.RunsOn; runner != nil {
-		for _, label := range runner.Labels {
-			job.RunsOn = append(job.RunsOn, matrixValues(node.Strategy, label.Value)...)
-		}
-		if runner.LabelsExpr != nil {
-			job.RunsOn = append(job.RunsOn, matrixValues(node.Strategy, runner.LabelsExpr.Value)...)
-		}
-	}
+	job.RunsOn = runnerLabels(node)
 	for _, need := range node.Needs {
 		job.Needs = append(job.Needs, need.Value)
 	}
@@ -160,13 +153,7 @@ func describeJob(node *actionlint.Job) Job {
 	}
 	if node.Strategy != nil && node.Strategy.Matrix != nil {
 		job.Matrix = true
-		for key, row := range node.Strategy.Matrix.Rows {
-			if row.Name != nil {
-				key = row.Name.Value
-			}
-			job.MatrixKeys = append(job.MatrixKeys, key)
-		}
-		sort.Strings(job.MatrixKeys)
+		job.MatrixKeys = matrixKeys(node.Strategy.Matrix)
 	}
 	for _, s := range node.Steps {
 		var step Step
@@ -183,6 +170,36 @@ func describeJob(node *actionlint.Job) Job {
 
 var matrixRef = regexp.MustCompile(`^\$\{\{\s*matrix\.([A-Za-z_][\w-]*)\s*\}\}$`)
 
+// runnerLabels lists the job's runs-on labels, matrix values expanded.
+func runnerLabels(node *actionlint.Job) []string {
+	runner := node.RunsOn
+	if runner == nil {
+		return nil
+	}
+	var labels []string
+	for _, label := range runner.Labels {
+		labels = append(labels, matrixValues(node.Strategy, label.Value)...)
+	}
+	if runner.LabelsExpr != nil {
+		labels = append(labels, matrixValues(node.Strategy, runner.LabelsExpr.Value)...)
+	}
+	return labels
+}
+
+// matrixKeys lists the matrix's keys, sorted. A row given as an expression
+// has no name node: its map key stands in.
+func matrixKeys(m *actionlint.Matrix) []string {
+	var keys []string
+	for key, row := range m.Rows {
+		if row.Name != nil {
+			key = row.Name.Value
+		}
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
 // matrixValues expands a runs-on label that is a matrix value ("${{
 // matrix.os }}") to the values the matrix gives it, includes too, in order
 // and without duplicates. A label the matrix does not settle stays as is.
@@ -192,45 +209,75 @@ func matrixValues(strategy *actionlint.Strategy, label string) []string {
 		return []string{label}
 	}
 	key := strings.ToLower(m[1])
-	var values []string
-	add := func(v actionlint.RawYAMLValue) bool {
-		str, ok := v.(*actionlint.RawYAMLString)
-		if !ok || strings.Contains(str.Value, "${{") {
-			return false
-		}
-		if !slices.Contains(values, str.Value) {
-			values = append(values, str.Value)
-		}
-		return true
-	}
-	matrix := strategy.Matrix
-	if row := matrix.Rows[key]; row != nil {
-		if row.Expression != nil {
-			return []string{label}
-		}
-		for _, v := range row.Values {
-			if !add(v) {
-				return []string{label}
-			}
-		}
-	}
-	if inc := matrix.Include; inc != nil {
-		if inc.Expression != nil {
-			return []string{label}
-		}
-		for _, c := range inc.Combinations {
-			if c.Expression != nil {
-				return []string{label}
-			}
-			if a := c.Assigns[key]; a != nil && !add(a.Value) {
-				return []string{label}
-			}
-		}
-	}
-	if len(values) == 0 {
+	row, rowOK := rowValues(strategy.Matrix.Rows[key])
+	inc, incOK := includeValues(strategy.Matrix.Include, key)
+	values := append(row, inc...)
+	if !rowOK || !incOK || len(values) == 0 {
 		return []string{label}
 	}
-	return values
+	return uniq(values)
+}
+
+// rowValues are a row's literal values; false when one is not literal.
+func rowValues(row *actionlint.MatrixRow) ([]string, bool) {
+	if row == nil {
+		return nil, true
+	}
+	if row.Expression != nil {
+		return nil, false
+	}
+	var values []string
+	for _, v := range row.Values {
+		s, ok := literal(v)
+		if !ok {
+			return nil, false
+		}
+		values = append(values, s)
+	}
+	return values, true
+}
+
+// includeValues are the literal values the include entries give the key.
+func includeValues(inc *actionlint.MatrixCombinations, key string) ([]string, bool) {
+	if inc == nil {
+		return nil, true
+	}
+	if inc.Expression != nil {
+		return nil, false
+	}
+	var values []string
+	for _, c := range inc.Combinations {
+		if c.Expression != nil {
+			return nil, false
+		}
+		if a := c.Assigns[key]; a != nil {
+			s, ok := literal(a.Value)
+			if !ok {
+				return nil, false
+			}
+			values = append(values, s)
+		}
+	}
+	return values, true
+}
+
+func literal(v actionlint.RawYAMLValue) (string, bool) {
+	s, ok := v.(*actionlint.RawYAMLString)
+	if !ok || strings.Contains(s.Value, "${{") {
+		return "", false
+	}
+	return s.Value, true
+}
+
+// uniq keeps the first of each value, in order.
+func uniq(values []string) []string {
+	var out []string
+	for _, v := range values {
+		if !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // envNames lists the variable names the env blocks set, sorted and without

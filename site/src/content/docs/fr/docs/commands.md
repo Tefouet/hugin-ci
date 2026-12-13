@@ -10,6 +10,7 @@ description: Les commandes de hugin-ci et leurs options.
 | `doctor [--verbose]` | Vérifier Git, les hooks installés, les conflits de `core.hooksPath`, les outils de chaque langage et les outils de qualité facultatifs ; dire quoi corriger |
 | `act <fichier> [--event ÉVÉNEMENT] [--job ID] [--runner docker\|host] [--offline]` | Exécuter un workflow en local, ou un job et ceux dont il a besoin, et enregistrer ses jobs |
 | `act --purge-cache` | Vider le [cache de paquets](/fr/docs/run-workflows-locally/#cache-de-paquets) des exécutions de workflows. |
+| `storage`, `storage purge <élément>` | Afficher ce que hugin-ci et act gardent entre les exécutions, et purger un élément : `workflows`, `history`, `results` ou `images`. Voir [l’écran Stockage de l’application](/fr/docs/desktop-app/#stockage). |
 | `verify` | Lancer les contrôles du push, barrière qualité comprise, sans pousser |
 | `accept` | Enregistrer les dégradations de qualité actuelles dans `.hugin-ci/accepted.json`. Validez ce fichier avec un commit. |
 | `scan [--profile quick\|full\|release] [--out DOSSIER] [--open]` | Analyser tout le projet et écrire un rapport qualité ; ne bloque jamais |

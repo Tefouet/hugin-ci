@@ -1,4 +1,4 @@
-package services
+package storage
 
 import (
 	"context"
@@ -52,7 +52,7 @@ func TestStorageView(t *testing.T) {
 func TestStoragePurge(t *testing.T) {
 	st, _, calls := storageFixture(t, false)
 	ctx := context.Background()
-	for _, item := range []string{StorageHistory, StorageResults, StorageWorkflows} {
+	for _, item := range []string{History, Results, Workflows} {
 		if err := st.Purge(ctx, item); err != nil {
 			t.Fatalf("%s: %v", item, err)
 		}
@@ -60,7 +60,7 @@ func TestStoragePurge(t *testing.T) {
 	if v, _ := st.View(); v.Runs != 0 || v.Passed != 0 {
 		t.Fatalf("after purge %+v", v)
 	}
-	if err := st.Purge(ctx, StorageImages); err == nil || err.Error() != i18n.T("app.storage.inuse") {
+	if err := st.Purge(ctx, Images); err == nil || err.Error() != i18n.T("storage.inuse") {
 		t.Fatalf("images in use: %v", err)
 	}
 	if len(*calls) != 2 {
@@ -76,11 +76,26 @@ func TestStoragePurgeRefusedDuringARun(t *testing.T) {
 	if v, _ := st.View(); !v.Running {
 		t.Fatal("running run not seen")
 	}
-	err := st.Purge(context.Background(), StorageWorkflows)
-	if err == nil || err.Error() != i18n.T("app.storage.running") || len(*calls) != 0 {
+	err := st.Purge(context.Background(), Workflows)
+	if err == nil || err.Error() != i18n.T("storage.running") || len(*calls) != 0 {
 		t.Fatalf("err %v, calls %v", err, *calls)
 	}
 	if errors.Is(err, act.ErrInUse) {
 		t.Fatal("wrong error")
+	}
+}
+
+func TestFormatBytes(t *testing.T) {
+	for _, c := range []struct {
+		n    int64
+		lang string
+		want string
+	}{
+		{0, "en", "0 B"}, {1023, "en", "1023 B"}, {1536, "en", "1.5 KB"}, {5 << 30, "en", "5 GB"},
+		{1536, "fr", "1,5 Ko"}, {2359296, "fr", "2,3 Mo"},
+	} {
+		if got := FormatBytes(c.n, c.lang); got != c.want {
+			t.Errorf("%d %s: %q, want %q", c.n, c.lang, got, c.want)
+		}
 	}
 }
