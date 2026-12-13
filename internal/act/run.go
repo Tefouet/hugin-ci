@@ -303,8 +303,8 @@ func platformArgs(root, home, configDir, xdg string, exists func(string) bool) [
 // hostArgs maps the runner labels to this machine ("-self-hosted" in act).
 // Command-line platforms come after the actrc ones, so they win. Windows
 // labels stay unmapped, as in Docker mode: a Windows job cannot run here.
-// A label from an expression (a matrix "os") cannot be known in advance;
-// the usual GitHub labels cover it.
+// A matrix label comes expanded to its values; one the workflow does not
+// settle (an expression) is left to the usual GitHub labels.
 func hostArgs(jobs []workflows.Job) []string {
 	labels := []string{"ubuntu-latest", "ubuntu-24.04", "ubuntu-22.04", "ubuntu-20.04", "macos-latest"}
 	for _, job := range jobs {

@@ -174,3 +174,45 @@ jobs:
 		t.Fatalf("env: plain %v, boxed %v", plain.Env, boxed.Env)
 	}
 }
+
+func TestDescribeRunnerFromMatrix(t *testing.T) {
+	f := describeFile("ci.yml", []byte(`on: push
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        include:
+          - os: windows-latest
+          - os: macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: go test
+  listed:
+    strategy:
+      matrix:
+        os: [ubuntu-22.04]
+    runs-on: [self-hosted, "${{ matrix.os }}"]
+    steps:
+      - run: go test
+  unknown:
+    strategy:
+      matrix:
+        os: ${{ fromJSON(inputs.oses) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: go test
+`))
+	if f.ParseError != "" {
+		t.Fatal(f.ParseError)
+	}
+	for i, want := range [][]string{
+		{"ubuntu-latest", "macos-latest", "windows-latest"},
+		{"self-hosted", "ubuntu-22.04"},
+		{"${{ matrix.os }}"},
+	} {
+		if got := f.Jobs[i].RunsOn; !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", f.Jobs[i].ID, got, want)
+		}
+	}
+}

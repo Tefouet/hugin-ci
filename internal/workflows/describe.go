@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -112,10 +113,10 @@ func describeJob(node *actionlint.Job) Job {
 	}
 	if runner := node.RunsOn; runner != nil {
 		for _, label := range runner.Labels {
-			job.RunsOn = append(job.RunsOn, label.Value)
+			job.RunsOn = append(job.RunsOn, matrixValues(node.Strategy, label.Value)...)
 		}
 		if runner.LabelsExpr != nil {
-			job.RunsOn = append(job.RunsOn, runner.LabelsExpr.Value)
+			job.RunsOn = append(job.RunsOn, matrixValues(node.Strategy, runner.LabelsExpr.Value)...)
 		}
 	}
 	for _, need := range node.Needs {
@@ -159,8 +160,11 @@ func describeJob(node *actionlint.Job) Job {
 	}
 	if node.Strategy != nil && node.Strategy.Matrix != nil {
 		job.Matrix = true
-		for _, row := range node.Strategy.Matrix.Rows {
-			job.MatrixKeys = append(job.MatrixKeys, row.Name.Value)
+		for key, row := range node.Strategy.Matrix.Rows {
+			if row.Name != nil {
+				key = row.Name.Value
+			}
+			job.MatrixKeys = append(job.MatrixKeys, key)
 		}
 		sort.Strings(job.MatrixKeys)
 	}
@@ -175,6 +179,58 @@ func describeJob(node *actionlint.Job) Job {
 		job.Steps = append(job.Steps, step)
 	}
 	return job
+}
+
+var matrixRef = regexp.MustCompile(`^\$\{\{\s*matrix\.([A-Za-z_][\w-]*)\s*\}\}$`)
+
+// matrixValues expands a runs-on label that is a matrix value ("${{
+// matrix.os }}") to the values the matrix gives it, includes too, in order
+// and without duplicates. A label the matrix does not settle stays as is.
+func matrixValues(strategy *actionlint.Strategy, label string) []string {
+	m := matrixRef.FindStringSubmatch(label)
+	if m == nil || strategy == nil || strategy.Matrix == nil {
+		return []string{label}
+	}
+	key := strings.ToLower(m[1])
+	var values []string
+	add := func(v actionlint.RawYAMLValue) bool {
+		str, ok := v.(*actionlint.RawYAMLString)
+		if !ok || strings.Contains(str.Value, "${{") {
+			return false
+		}
+		if !slices.Contains(values, str.Value) {
+			values = append(values, str.Value)
+		}
+		return true
+	}
+	matrix := strategy.Matrix
+	if row := matrix.Rows[key]; row != nil {
+		if row.Expression != nil {
+			return []string{label}
+		}
+		for _, v := range row.Values {
+			if !add(v) {
+				return []string{label}
+			}
+		}
+	}
+	if inc := matrix.Include; inc != nil {
+		if inc.Expression != nil {
+			return []string{label}
+		}
+		for _, c := range inc.Combinations {
+			if c.Expression != nil {
+				return []string{label}
+			}
+			if a := c.Assigns[key]; a != nil && !add(a.Value) {
+				return []string{label}
+			}
+		}
+	}
+	if len(values) == 0 {
+		return []string{label}
+	}
+	return values
 }
 
 // envNames lists the variable names the env blocks set, sorted and without
